@@ -22,6 +22,9 @@ func (a *InstallCDIOperator) Execute(rt connector.Runtime) (result error) {
 	}
 
 	runner := anishared.NewLocalRunner(rt)
+	if _, err := runner.Cmd("kubectl apply --server-side --force-conflicts -f "+anishared.ShellQuote(chart+"/crds"), true); err != nil {
+		return fmt.Errorf("apply CDI operator CRDs: %w", err)
+	}
 
 	cmd := "helm upgrade --install cdi-operator " + chart + " --namespace cdi --create-namespace" + options + " --wait --timeout 15m"
 	if _, err := runner.Cmd(cmd, true); err != nil {

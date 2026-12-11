@@ -28,6 +28,9 @@ func (a *InstallKFPArgo) Execute(rt connector.Runtime) (result error) {
 	}
 
 	runner := anishared.NewLocalRunner(rt)
+	if _, err = runner.Cmd("kubectl apply --server-side --force-conflicts -f "+anishared.ShellQuote(chart+"/crds"), true); err != nil {
+		return fmt.Errorf("apply KFP argo CRDs: %w", err)
+	}
 	command := "helm upgrade --install ani-kfp-argo " + chart + " --namespace kubeflow --create-namespace" + options + " --wait --wait-for-jobs --timeout 15m"
 	if _, err = runner.Cmd(command, true); err != nil {
 		return fmt.Errorf("install KFP argo: %w", err)
@@ -97,6 +100,9 @@ func (a *InstallKFPBackend) Execute(rt connector.Runtime) (result error) {
 	}
 
 	runner := anishared.NewLocalRunner(rt)
+	if _, err = runner.Cmd("kubectl apply --server-side --force-conflicts -f "+anishared.ShellQuote(chart+"/crds"), true); err != nil {
+		return fmt.Errorf("apply KFP CRDs: %w", err)
+	}
 	command := "helm upgrade --install ani-kfp " + chart + " --namespace kubeflow --create-namespace" + options + " --wait --wait-for-jobs --timeout 15m"
 	if _, err = runner.Cmd(command, true); err != nil {
 		return fmt.Errorf("install KFP backend: %w", err)

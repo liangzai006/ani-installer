@@ -77,6 +77,8 @@ Higress 保留官方 Chart，其内置可观测套件和 Console 继续关闭（
 
 ## Helm 负责的初始化
 
+Inference、KFP、KFP Argo 和 CDI Operator 在各自 Helm 安装或升级前，先以 `kubectl apply --server-side --force-conflicts -f <chart>/crds/` 更新 CRD，再执行 Helm。回滚 Chart 不会自动回滚 CRD；回滚前须确认旧版本控制器兼容当前 CRD、已存储版本及已有自定义资源，必要时先备份和迁移资源，不能直接删除 CRD。
+
 Resource 对象存储配置、Session Gateway 凭据、Observability 日志读取身份、Fluent Bit 索引初始化、Model/ModelDev/KFP/Milvus 的 RustFS 桶和身份、业务数据库迁移均由现有 Chart 或准备 Release 的 Hook 完成。
 
 Milvus 默认仍使用 RustFS；可选 RGW 分支由原存储准备 Task 安装 `ani-ceph-rgw` Chart，管理共享 Certificate、CephObjectStore 和 `ani-rgw-retain` StorageClass。Milvus 的 ObjectBucketClaim 随 Milvus Chart 创建，保留原桶名、Retain 策略及 Rook 生成的凭据引用；副本数从现场 Ceph 配置传入，其他固定参数放在 Chart 中。不再在 Go 中生成临时 RGW YAML 或单独 apply，没有新增 Module、Task 或初始化 Job。
