@@ -65,7 +65,7 @@ minio:
 {{- end }}
   port: {{ .Values.minio.service.port }}
   accessKeyID: {{ .Values.minio.accessKey }}
-  secretAccessKey: {{ .Values.minio.secretKey }}
+  secretAccessKey: {{ required "minio.secretKey is required when using internal MinIO" .Values.minio.secretKey }}
   useSSL: {{ .Values.minio.tls.enabled }}
   bucketName: {{ .Values.minio.bucketName }}
   rootPath: {{ .Values.minio.rootPath }}

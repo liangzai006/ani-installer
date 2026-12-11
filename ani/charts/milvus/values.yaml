@@ -453,7 +453,7 @@ minio:
     tag: RELEASE.2024-12-18T13-15-44Z
     pullPolicy: IfNotPresent
   accessKey: minioadmin
-  secretKey: minioadmin
+  secretKey: ''
   existingSecret: ''
   bucketName: milvus-bucket
   rootPath: file

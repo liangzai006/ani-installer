@@ -83,6 +83,8 @@ Resource 对象存储配置、Session Gateway 凭据、Observability 日志读�
 
 Milvus 默认仍使用 RustFS；可选 RGW 分支由原存储准备 Task 安装 `ani-ceph-rgw` Chart，管理共享 Certificate、CephObjectStore 和 `ani-rgw-retain` StorageClass。Milvus 的 ObjectBucketClaim 随 Milvus Chart 创建，保留原桶名、Retain 策略及 Rook 生成的凭据引用；副本数从现场 Ceph 配置传入，其他固定参数放在 Chart 中。不再在 Go 中生成临时 RGW YAML 或单独 apply，没有新增 Module、Task 或初始化 Job。
 
+如改用 Milvus 内置 MinIO，须设置 `minio.secretKey`；Chart 不再提供弱密码默认值。默认 RustFS 安装不使用该配置。
+
 Governance 依次执行数据库迁移、原生 `/app/bin/admin init`、Deployment。接口登记、VM 镜像权限、平台管理员网络权限及管理员账号由 Gov 自身首次初始化提供；已移除安装器的补充授权 Job、四份 SQL、对应参数和按 Release revision 强制滚动的注解。已有初始化完成标记时，Gov 原生初始化保留原数据。 本批直接使用包含这些原生 seed 的新版 Gov/Admin 镜像；未恢复安装器补充授权。Gov/Resource 的 Kubernetes RPC 发现和多副本 Pod 身份、Inference 的原生挂载配置、Ceph 容量采集随所属 Chart 同步。
 
 Model、Inference、Governance、ACC 和 ModelDev 的表结构由各自 Chart 的 Atlas Hook 管理，共用同一个 `arigaio/atlas:1.3.0-community-alpine` 镜像。五者使用同名 `templates/hooks/database-migration.yaml`、无迁移 ConfigMap：先由业务新镜像的 `initContainer: export-migrations` 将内置的 `migrations/*.sql` 与 `atlas.sum` 导出到内存卷 `/migrations`，再由统一的 `arigaio/atlas` 主容器直接执行 `/atlas migrate apply`（凭据统一由 `DATABASE_DSN` 注入）。全新安装从第一份 SQL 开始，后续重跑、升级、跨版本升级和失败续装均由 Atlas 根据 `public.atlas_schema_revisions` 自动处理，不依赖 `kk` 即可独立 `helm upgrade`。ModelDev 原 `ani-modeldev-schema` Release 已合入业务 Chart，ACC 与 ModelDev 建库阶段统一使用 `ALTER DEFAULT PRIVILEGES` 授权。Resource 的 Instance、Network、Image、VM、Sandbox 仍由 Chart Hook 调用新版服务原生迁移入口；其中 VM 迁移还包含 Go 数据转换及源码校验，不能仅用 SQL 替代。已有凭据保留；Hook 更新运行配置后通过 Chart 的 Pod 模板更新生效，不额外增加重启 Task。
