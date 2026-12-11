@@ -1,0 +1,21 @@
+{{- if and (ne .Values.service.type "NodePort") .Values.service.nodePort -}}
+{{- fail "service.nodePort requires service.type=NodePort" -}}
+{{- end -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ani-boss-console.fullname" . | quote }}
+  labels:
+    {{- include "ani-boss-console.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+      protocol: TCP
+      {{- if and (eq .Values.service.type "NodePort") .Values.service.nodePort }}
+      nodePort: {{ .Values.service.nodePort }}
+      {{- end }}
+  selector:
+    {{- include "ani-boss-console.selectorLabels" . | nindent 4 }}

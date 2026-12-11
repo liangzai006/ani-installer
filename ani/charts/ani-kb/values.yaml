@@ -1,0 +1,34 @@
+global:
+  imageRegistry: ""
+  namespaceRewrite: {}
+image:
+  repository: registry.example.invalid/ani/kb-service
+  tag: main-3c23588-readyz-20261210-2019
+ragImage:
+  repository: registry.example.invalid/ani/rag-engine
+  tag: main-3c23588
+atlasImage:
+  repository: docker.io/arigaio/atlas
+  tag: 1.3.0-community-alpine
+bootstrapImage:
+  repository: docker.io/library/postgres
+  tag: 17.11-bookworm
+hookImage:
+  repository: docker.io/natsio/nats-box
+  tag: 0.19.7
+embeddingModel: qwen3-embedding-0.6b
+uploadClose:
+  legacyMaxTTLSeconds: 0
+  maxRequestDurationSeconds: 0
+  maxRequestDurationVerified: false
+serverTLS:
+  secretName: ani-kb-grpc-server-tls
+  serverName: ani-kb.ani.internal
+database:
+  server:
+    namespace: ani-platform
+    service: postgresql
+    adminSecret: ani-postgres-admin
+    passwordKey: postgres-password
+  migrationSecret: ani-kb-migration
+  runtimeSecret: ani-kb-database

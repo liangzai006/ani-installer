@@ -1,0 +1,1 @@
+CREATE DATABASE ani_resource_image OWNER ani_resource_image_owner;

@@ -1,0 +1,202 @@
+{{- if and .Values.logs.enabled .Values.logs.credentialsManaged }}
+{{- $name := "ani-observability-log-reader" }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-20"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ printf "%s-opensearch-%s" $name .Release.Namespace | trunc 63 | trimSuffix "-" }}
+  namespace: {{ .Values.logs.opensearchNamespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-20"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [{{ .Values.logs.opensearchCASecret | quote }}, {{ .Values.logs.opensearchAdminSecret | quote }}]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ printf "%s-opensearch-%s" $name .Release.Namespace | trunc 63 | trimSuffix "-" }}
+  namespace: {{ .Values.logs.opensearchNamespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-19"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ printf "%s-opensearch-%s" $name .Release.Namespace | trunc 63 | trimSuffix "-" }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ printf "%s-redis-%s" $name .Release.Namespace | trunc 63 | trimSuffix "-" }}
+  namespace: {{ .Values.logs.redisNamespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-20"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [{{ .Values.logs.redisSecretName | quote }}]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ printf "%s-redis-%s" $name .Release.Namespace | trunc 63 | trimSuffix "-" }}
+  namespace: {{ .Values.logs.redisNamespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-19"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ printf "%s-redis-%s" $name .Release.Namespace | trunc 63 | trimSuffix "-" }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-20"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [{{ .Values.logs.credentialsSecretName | quote }}]
+    verbs: [get, patch]
+  # Create cannot be restricted by resourceNames. The temporary Hook posts
+  # only its configured Secret and cannot list/delete secrets in this namespace.
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-19"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-20"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+data:
+  configure.sh: |
+    {{- .Files.Get "files/configure-logs.sh" | nindent 4 }}
+  reader-role.json: |
+    {{- .Files.Get "files/opensearch-reader-role.json" | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  template:
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: true
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: configure
+          image: {{ include "ani-observability.registryImage" (dict "root" $ "image" (printf "%v" (printf "%s:%s" (required "hookImage.repository is required" .Values.hookImage.repository) (required "hookImage.tag is required" .Values.hookImage.tag)))) | quote }}
+          imagePullPolicy: {{ .Values.hookImage.pullPolicy }}
+          command: ["/bin/sh", "/scripts/configure.sh"]
+          env:
+            - name: OBS_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: CREDENTIALS_SECRET
+              value: {{ .Values.logs.credentialsSecretName | quote }}
+            - name: OPENSEARCH_NAMESPACE
+              value: {{ .Values.logs.opensearchNamespace | quote }}
+            - name: OPENSEARCH_CA_SECRET
+              value: {{ .Values.logs.opensearchCASecret | quote }}
+            - name: OPENSEARCH_ADMIN_SECRET
+              value: {{ .Values.logs.opensearchAdminSecret | quote }}
+            - name: OPENSEARCH_ENDPOINT
+              value: {{ required "logs.opensearchEndpoint is required" .Values.logs.opensearchEndpoint | quote }}
+            - name: INDEX_PREFIX
+              value: {{ .Values.logs.indexPrefix | quote }}
+            - name: REDIS_NAMESPACE
+              value: {{ .Values.logs.redisNamespace | quote }}
+            - name: REDIS_SECRET
+              value: {{ .Values.logs.redisSecretName | quote }}
+            - name: REDIS_PASSWORD_KEY
+              value: {{ .Values.logs.redisPasswordKey | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+            - name: work
+              mountPath: /work
+      volumes:
+        - name: script
+          configMap:
+            name: {{ $name }}
+        - name: work
+          emptyDir:
+            medium: Memory
+{{- end }}

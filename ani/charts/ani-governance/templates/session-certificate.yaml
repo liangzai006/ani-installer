@@ -1,0 +1,19 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ani-governance-session-client
+  namespace: {{ .Release.Namespace }}
+spec:
+  secretName: ani-governance-session-client-tls
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  uris:
+    - spiffe://ani.internal/service/ani-governance
+  usages:
+    - digital signature
+    - client auth
+  issuerRef:
+    name: {{ .Values.certificate.issuerRef.name }}
+    kind: {{ .Values.certificate.issuerRef.kind }}

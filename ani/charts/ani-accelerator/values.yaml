@@ -1,0 +1,94 @@
+global:
+  imageRegistry: ""
+  namespaceRewrite: {}
+
+# The installer replaces the repository host with the configured KK Registry.
+image:
+  repository: registry.example.invalid/ani/ani-accelerator-service
+  tag: main-10b0221-atlas
+  digest: ""
+  pullPolicy: IfNotPresent
+# Reuses the PostgreSQL image for migration and credential preparation.
+bootstrapImage:
+  repository: registry.example.invalid/library/postgres
+  tag: 17.11-bookworm
+  digest: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ani-accelerator-service
+replicaCount: 1
+
+database:
+  server:
+    namespace: ani-platform
+    service: postgresql
+    adminSecret: ani-postgres-admin
+    passwordKey: postgres-password
+  hookImage:
+    repository: docker.io/natsio/nats-box
+    tag: 0.19.7
+  runtimeSecret: ani-accelerator-database
+  runtimeDSNKey: dsn
+  # Dedicated restricted migration login, mounted only by the Helm hook Job.
+  migrationSecret: ani-accelerator-migration
+
+tls:
+  serverSecret: ani-accelerator-server-tls
+  caSecret: ani-accelerator-server-tls
+  caKey: ca.crt
+signing:
+  # Persistent random bytes, at least 32 bytes. Never regenerate on upgrade.
+  cursorSecret: ani-accelerator-cursor
+  cursorKey: cursor-key
+security:
+  # The runtime requires exact registered DNS identities, with a single DNS
+  # SAN and no URI/IP/email SAN on each client leaf certificate.
+  governanceDNSName: ani-governance
+  inferenceDNSName: ani-inference-service
+  resourceDNSName: ani-resource-service
+  modeldevDNSName: ani-modeldev-service
+  # Empty disables the node-agent identity in this CPU-only profile.
+  nodeAgentDNSName: ""
+provider:
+  # Enable the projected Kubernetes identity when using a local GPU provider.
+  kubernetesIdentity: true
+  connections:
+    - ref: local-kubernetes
+      api_server: https://kubernetes.default.svc
+      server_name: kubernetes.default.svc
+      ca_file: /var/run/ani/kubernetes/ca.crt
+      token_file: /var/run/ani/kubernetes/token
+      plugin_namespace: kube-system
+      plugin_selector: name=volcano-device-plugin
+      plugin_container: volcano-device-plugin
+accelerator:
+  maxReplicas: 16
+  freshnessSeconds: 120
+  collectIntervalSeconds: 10
+observability:
+  address: ani-observability-service.ani-system.svc.cluster.local:19090
+  serverName: ani-observability-service
+  clientSecret: ani-accelerator-client-tls
+  timeout: 3s
+service:
+  name: ani-accelerator-grpc
+  grpcPort: 19090
+  adminPort: 19091
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+atlasImage:
+  repository: docker.io/arigaio/atlas
+  tag: 1.3.0-community-alpine
+  pullPolicy: IfNotPresent

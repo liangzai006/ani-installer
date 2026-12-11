@@ -1,0 +1,189 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ani-model.fullname" . }}
+  labels:
+    {{- include "ani-model.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "ani-model.fullname" . }}
+  template:
+    metadata:
+      labels:
+        {{- include "ani-model.labels" . | nindent 8 }}
+    spec:
+      serviceAccountName: ani-model-service
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: model
+          image: {{ include "ani-model.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-model.image" .))) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: ANI_SERVER_GRPC_ADDR
+              value: 0.0.0.0:19090
+            - name: ANI_SERVER_GRPC_TIMEOUT
+              value: 30s
+            - name: ANI_SERVER_ADMIN_ADDR
+              value: 0.0.0.0:19091
+            - name: ANI_MODEL_SERVER_CA_FILE
+              value: /var/run/ani-model-tls/{{ .Values.tls.caKey }}
+            - name: ANI_MODEL_SERVER_CERT_FILE
+              value: /var/run/ani-model-tls/{{ .Values.tls.certKey }}
+            - name: ANI_MODEL_SERVER_KEY_FILE
+              value: /var/run/ani-model-tls/{{ .Values.tls.keyKey }}
+            - name: ANI_DATABASE_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.existingSecret }}
+                  key: {{ .Values.database.secretKey }}
+            {{- if eq .Values.storage.mode "direct" }}
+            {{- $finetuningLimit := required "storage.finetuningMaxContentBytes is required for direct storage" .Values.storage.finetuningMaxContentBytes | toString }}
+            {{- $finetuningLimitInt := int64 $finetuningLimit }}
+            {{- if or (not (regexMatch "^[1-9][0-9]{0,18}$" $finetuningLimit)) (le $finetuningLimitInt 0) (gt $finetuningLimitInt 9223372036835377151) }}
+            {{- fail "storage.finetuningMaxContentBytes must be between 1 and 9223372036835377151 bytes" }}
+            {{- end }}
+            - name: MODELDEV_MAX_CONTENT_BYTES
+              value: {{ $finetuningLimit | quote }}
+            - name: ANI_MINIO_ENDPOINT
+              value: {{ required "storage.direct.endpoint is required for direct storage" .Values.storage.direct.endpoint | quote }}
+            - name: ANI_MINIO_SECURE
+              value: {{ .Values.storage.direct.secure | quote }}
+            - name: ANI_MINIO_BUCKET
+              value: {{ .Values.storage.direct.bucket | quote }}
+            - name: ANI_MINIO_TENANT_BUCKETS
+              value: {{ .Values.storage.direct.tenantBuckets | quote }}
+            - name: ANI_MINIO_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.storage.direct.existingSecret }}
+                  key: {{ .Values.storage.direct.accessKeyKey }}
+            - name: ANI_MINIO_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.storage.direct.existingSecret }}
+                  key: {{ .Values.storage.direct.secretKeyKey }}
+            {{- else if eq .Values.storage.mode "grpc" }}
+            - name: ANI_STORAGE_GRPC_ADDR
+              value: {{ required "storage.grpc.address is required for grpc storage" .Values.storage.grpc.address | quote }}
+            - name: ANI_STORAGE_GRPC_SERVER_NAME
+              value: {{ required "storage.grpc.serverName is required for grpc storage" .Values.storage.grpc.serverName | quote }}
+            {{- if .Values.storage.grpc.caCertSecret }}
+            - name: ANI_STORAGE_GRPC_CA_CERT
+              value: /var/run/ani-storage-ca/{{ .Values.storage.grpc.caCertKey }}
+            {{- end }}
+            {{- else }}
+            {{- fail "storage.mode must be direct or grpc" }}
+            {{- end }}
+            - name: ANI_IMPORT_KUBERNETES_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: ANI_IMPORT_JOB_IMAGE
+              value: {{ include "ani-model.importImage" . | quote }}
+            - name: ANI_IMPORT_STORAGE_CLASS
+              value: {{ .Values.import.storageClass | quote }}
+            {{- if .Values.caBundle.enabled }}
+            - name: ANI_IMPORT_CA_CONFIGMAP
+              value: {{ .Values.caBundle.existingConfigMap | quote }}
+            - name: ANI_IMPORT_CA_KEY
+              value: {{ .Values.caBundle.key | quote }}
+            {{- end }}
+            - name: ANI_IMPORT_WORKER_OWNER
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            {{- with .Values.import.providerSecret }}
+            - name: ANI_IMPORT_PROVIDER_SECRET
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.import.modelscopeBaseURL }}
+            - name: ANI_MODELSCOPE_BASE_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.import.huggingfaceBaseURL }}
+            - name: ANI_HUGGINGFACE_BASE_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.inference.grpcAddress }}
+            - name: ANI_INFERENCE_GRPC_ADDR
+              value: {{ . | quote }}
+            - name: ANI_INFERENCE_CA_FILE
+              value: {{ printf "%s/%s" (trim $.Values.inference.tls.mountPath) (trim $.Values.inference.tls.caKey) | quote }}
+            - name: ANI_INFERENCE_CERT_FILE
+              value: {{ printf "%s/%s" (trim $.Values.inference.tls.mountPath) (trim $.Values.inference.tls.certKey) | quote }}
+            - name: ANI_INFERENCE_KEY_FILE
+              value: {{ printf "%s/%s" (trim $.Values.inference.tls.mountPath) (trim $.Values.inference.tls.keyKey) | quote }}
+            - name: ANI_INFERENCE_SERVER_NAME
+              value: {{ required "inference.serverName is required when inference.grpcAddress is set" (trim $.Values.inference.serverName) | quote }}
+            {{- end }}
+          ports:
+            - name: grpc
+              containerPort: 19090
+            - name: admin
+              containerPort: 19091
+          volumeMounts:
+            - name: model-server-tls
+              mountPath: /var/run/ani-model-tls
+              readOnly: true
+          {{- if .Values.inference.grpcAddress }}
+            - name: inference-tls
+              mountPath: {{ .Values.inference.tls.mountPath | quote }}
+              readOnly: true
+          {{- end }}
+          {{- if .Values.caBundle.enabled }}
+            - name: public-ca-certificates
+              mountPath: /etc/ssl/certs
+              readOnly: true
+          {{- end }}
+          {{- if .Values.storage.grpc.caCertSecret }}
+            - name: storage-ca
+              mountPath: /var/run/ani-storage-ca
+              readOnly: true
+          {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: admin
+            {{- toYaml .Values.probes.readiness | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: admin
+            {{- toYaml .Values.probes.liveness | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: model-server-tls
+          secret:
+            secretName: {{ required "tls.existingSecret is required" .Values.tls.existingSecret }}
+      {{- if .Values.inference.grpcAddress }}
+        - name: inference-tls
+          secret:
+            secretName: {{ required "inference.tls.existingSecret is required when inference.grpcAddress is set" (trim .Values.inference.tls.existingSecret) }}
+      {{- end }}
+      {{- if .Values.caBundle.enabled }}
+        - name: public-ca-certificates
+          configMap:
+            name: {{ .Values.caBundle.existingConfigMap }}
+            items:
+              - key: {{ .Values.caBundle.key }}
+                path: ca-certificates.crt
+      {{- end }}
+      {{- with .Values.storage.grpc.caCertSecret }}
+        - name: storage-ca
+          secret:
+            secretName: {{ . }}
+      {{- end }}
+      nodeSelector:
+        {{- toYaml .Values.nodeSelector | nindent 8 }}
+      tolerations:
+        {{- toYaml .Values.tolerations | nindent 8 }}
+      affinity:
+        {{- toYaml .Values.affinity | nindent 8 }}

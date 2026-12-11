@@ -1,0 +1,21 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ani-session-gateway-server
+spec:
+  secretName: ani-session-gateway-server-tls
+  dnsNames: [ani-session-gateway]
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  usages: [digital signature, server auth]
+  issuerRef: {name: {{ .Values.issuer | quote }}, kind: ClusterIssuer}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ani-session-gateway-client
+spec:
+  secretName: ani-session-gateway-client-tls
+  uris: ["spiffe://ani.internal/service/ani-session-gateway"]
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  usages: [digital signature, client auth]
+  issuerRef: {name: {{ .Values.issuer | quote }}, kind: ClusterIssuer}

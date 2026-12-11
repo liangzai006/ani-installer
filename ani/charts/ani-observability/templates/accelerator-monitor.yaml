@@ -1,0 +1,24 @@
+{{- if .Values.acceleratorEnabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ani-accelerator-current-bindings
+  namespace: {{ .Values.metricsNamespace }}
+  labels:
+    release: ani-metrics
+spec:
+  namespaceSelector:
+    matchNames: [ani-system]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ani-accelerator
+      app.kubernetes.io/instance: ani-accelerator
+  endpoints:
+    - port: admin
+      path: /metrics
+      interval: 15s
+      metricRelabelings:
+        - sourceLabels: [__name__]
+          regex: ani_acc_gpu_binding_info
+          action: keep
+{{- end }}

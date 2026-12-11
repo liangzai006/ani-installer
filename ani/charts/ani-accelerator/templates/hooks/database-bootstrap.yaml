@@ -1,0 +1,225 @@
+{{- $name := printf "%s-database-%s" (include "ani-accelerator.fullname" .) .Release.Namespace | trunc 63 | trimSuffix "-" -}}
+{{- $server := .Values.database.server -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ $server.namespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-50"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-50"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames:
+      - {{ .Values.database.runtimeSecret | quote }}
+      - {{ .Values.database.migrationSecret | quote }}
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-49"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $server.namespace }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  namespace: {{ $server.namespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-50"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+data:
+  prepare.sh: |
+{{ .Files.Get "database/prepare.sh" | indent 4 }}
+  bootstrap.sh: |
+{{ .Files.Get "database/bootstrap.sh" | indent 4 }}
+  migrate.sh: |
+{{ .Files.Get "database/migrate.sh" | indent 4 }}
+  atlas.hcl: |
+{{ .Files.Get "database/atlas.hcl" | indent 4 }}
+  migration-preflight.sql: |
+{{ .Files.Get "database/migration-preflight.sql" | indent 4 }}
+  gpu-input.json: |
+{{ .Files.Get "database/inputs/gpu.json" | indent 4 }}
+  cluster-input.json: |
+{{ .Files.Get "database/inputs/cluster.json" | indent 4 }}
+{{- range $directory := list "bootstrap" "access" }}
+{{- range $path, $_ := $.Files.Glob (printf "database/%s/*" $directory) }}
+  {{ $directory }}-{{ base $path }}: |
+{{ $.Files.Get $path | indent 4 }}
+{{- end }}
+{{- end }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  namespace: {{ $server.namespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-30"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 900
+  template:
+    spec:
+      serviceAccountName: {{ $name }}
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+{{ toYaml . | indent 8 }}
+      {{- end }}
+      initContainers:
+        - name: export-migrations
+          image: {{ include "ani-accelerator.registryImage" (dict "root" . "image" (include "ani-accelerator.image" .Values.image)) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["export-migrations", "/materials"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: materials
+              mountPath: /materials
+        - name: atlas
+          image: {{ include "ani-accelerator.registryImage" (dict "root" . "image" (printf "%s:%s" .Values.atlasImage.repository .Values.atlasImage.tag)) | quote }}
+          command: ["/bin/sh", "-ec", "cp /atlas /tools/atlas; chmod 0555 /tools/atlas"]
+          securityContext:
+            runAsNonRoot: false
+            runAsUser: 0
+            runAsGroup: 0
+          volumeMounts:
+            - name: tools
+              mountPath: /tools
+        - name: credentials
+          image: {{ include "ani-accelerator.registryImage" (dict "root" . "image" (printf "%s:%s" .Values.database.hookImage.repository .Values.database.hookImage.tag)) | quote }}
+          command: ["/bin/sh", "/database/prepare.sh"]
+          env:
+            - name: ACCELERATOR_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: ACCELERATOR_MIGRATION_SECRET
+              value: {{ .Values.database.migrationSecret | quote }}
+            - name: ACCELERATOR_MIGRATION_KEY
+              value: {{ "dsn" | quote }}
+            - name: ACCELERATOR_RUNTIME_SECRET
+              value: {{ .Values.database.runtimeSecret | quote }}
+            - name: ACCELERATOR_RUNTIME_KEY
+              value: {{ "dsn" | quote }}
+            - name: POSTGRES_SERVICE
+              value: {{ $server.service | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: database
+              mountPath: /database
+              readOnly: true
+            - name: admin
+              mountPath: /admin
+              readOnly: true
+            - name: work
+              mountPath: /work
+      containers:
+        - name: bootstrap
+          image: {{ include "ani-accelerator.registryImage" (dict "root" . "image" (include "ani-accelerator.image" .Values.bootstrapImage)) | quote }}
+          command: ["/bin/sh", "/database/bootstrap.sh"]
+          env:
+            - name: ATLAS_NO_UPDATE_NOTIFIER
+              value: "1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: database
+              mountPath: /database
+              readOnly: true
+            - name: tools
+              mountPath: /tools
+              readOnly: true
+            - name: work
+              mountPath: /work
+            - name: tmp
+              mountPath: /tmp
+            - name: materials
+              mountPath: /materials
+              readOnly: true
+      volumes:
+        - name: database
+          configMap:
+            name: {{ $name }}
+            items:
+              - key: prepare.sh
+                path: prepare.sh
+              - key: bootstrap.sh
+                path: bootstrap.sh
+              - key: migrate.sh
+                path: migrate.sh
+              - key: atlas.hcl
+                path: atlas.hcl
+              - key: migration-preflight.sql
+                path: migration-preflight.sql
+              - key: gpu-input.json
+                path: inputs/gpu.json
+              - key: cluster-input.json
+                path: inputs/cluster.json
+{{- range $directory := list "bootstrap" "access" }}
+{{- range $path, $_ := $.Files.Glob (printf "database/%s/*" $directory) }}
+              - key: {{ $directory }}-{{ base $path }}
+                path: {{ $directory }}/{{ base $path }}
+{{- end }}
+{{- end }}
+        - name: admin
+          secret:
+            secretName: {{ $server.adminSecret }}
+            items:
+              - key: {{ $server.passwordKey }}
+                path: password
+        - name: tools
+          emptyDir:
+            medium: Memory
+        - name: materials
+          emptyDir:
+            medium: Memory
+        - name: work
+          emptyDir:
+            medium: Memory
+        - name: tmp
+          emptyDir:
+            medium: Memory

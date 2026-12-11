@@ -1,0 +1,222 @@
+{{- $nv := .Values.nvidiaExporter | default dict -}}
+{{- if $nv.enabled }}
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: ani-gpu-nvml-v11
+  namespace: {{ .Values.metricsNamespace }}
+  labels:
+    app.kubernetes.io/name: ani-gpu-nvml-v11
+    app.kubernetes.io/part-of: ani-gpu-monitoring
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ani-gpu-nvml-v11
+  updateStrategy:
+    type: {{ default "RollingUpdate" .Values.nvidiaExporter.updateStrategy }}
+    {{- if eq (default "RollingUpdate" .Values.nvidiaExporter.updateStrategy) "RollingUpdate" }}
+    rollingUpdate:
+      maxUnavailable: 1
+    {{- end }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ani-gpu-nvml-v11
+        app.kubernetes.io/part-of: ani-gpu-monitoring
+    spec:
+      automountServiceAccountToken: false
+      {{- if .Values.nvidiaExporter.runtimeClassName }}
+      runtimeClassName: {{ .Values.nvidiaExporter.runtimeClassName | quote }}
+      {{- end }}
+      nodeSelector:
+        {{- toYaml .Values.nvidiaExporter.nodeSelector | nindent 8 }}
+      restartPolicy: Always
+      dnsPolicy: ClusterFirst
+      schedulerName: default-scheduler
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      tolerations:
+        - effect: NoSchedule
+          key: node-role.kubernetes.io/control-plane
+          operator: Exists
+        - effect: NoSchedule
+          key: volcano.sh/gpu-memory
+          operator: Exists
+      containers:
+        - name: exporter
+          image: {{ include "ani-observability.registryImage" (dict "root" $ "image" (printf "%s:%s" .Values.nvidiaExporter.image.repository .Values.nvidiaExporter.image.tag)) | quote }}
+          imagePullPolicy: {{ .Values.nvidiaExporter.image.pullPolicy }}
+          args:
+            - --collect.backend=nvml
+            - --web.listen-address=:{{ .Values.nvidiaExporter.port }}
+            - --collect.timeout=5s
+            - --query-field-names=uuid,index,name,driver_version,pci.bus_id,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,power.draw.average,power.draw.instant,ecc.mode.current,ecc.errors.corrected.volatile.total,ecc.errors.corrected.aggregate.total,ecc.errors.uncorrected.volatile.total,ecc.errors.uncorrected.aggregate.total,retired_pages.single_bit_ecc.count,retired_pages.double_bit.count,remapped_rows.correctable,remapped_rows.uncorrectable,remapped_rows.pending,remapped_rows.failure
+          env:
+            - name: NVIDIA_VISIBLE_DEVICES
+              value: all
+            - name: NVIDIA_DRIVER_CAPABILITIES
+              value: utility
+          ports:
+            - name: gpu-metrics
+              containerPort: {{ .Values.nvidiaExporter.port }}
+              protocol: TCP
+          livenessProbe:
+            failureThreshold: 3
+            httpGet:
+              path: /-/healthy
+              port: gpu-metrics
+              scheme: HTTP
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            successThreshold: 1
+            timeoutSeconds: 1
+          readinessProbe:
+            failureThreshold: 3
+            httpGet:
+              path: /-/ready
+              port: gpu-metrics
+              scheme: HTTP
+            periodSeconds: 10
+            successThreshold: 1
+            timeoutSeconds: 1
+          resources:
+            {{- toYaml .Values.nvidiaExporter.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ani-gpu-nvml-v11
+  namespace: {{ .Values.metricsNamespace }}
+  labels:
+    app.kubernetes.io/name: ani-gpu-nvml-v11
+    app.kubernetes.io/part-of: ani-gpu-monitoring
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  type: ClusterIP
+  internalTrafficPolicy: Cluster
+  selector:
+    app.kubernetes.io/name: ani-gpu-nvml-v11
+  ports:
+    - name: gpu-metrics
+      port: {{ .Values.nvidiaExporter.port }}
+      targetPort: gpu-metrics
+      protocol: TCP
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ani-gpu-nvml-v11
+  namespace: {{ .Values.metricsNamespace }}
+  labels:
+    app.kubernetes.io/name: ani-gpu-nvml-v11
+    app.kubernetes.io/part-of: ani-gpu-monitoring
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    release: ani-metrics
+spec:
+  namespaceSelector:
+    matchNames:
+      - {{ .Values.metricsNamespace }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ani-gpu-nvml-v11
+      app.kubernetes.io/part-of: ani-gpu-monitoring
+  endpoints:
+    - port: gpu-metrics
+      path: /metrics
+      interval: {{ .Values.nvidiaExporter.interval }}
+      scrapeTimeout: {{ .Values.nvidiaExporter.scrapeTimeout }}
+      honorLabels: true
+      relabelings:
+        - action: replace
+          sourceLabels:
+            - __meta_kubernetes_pod_node_name
+          targetLabel: node
+      metricRelabelings:
+        - action: keep
+          regex: nvidia_smi_(gpu_info|utilization_gpu_ratio|memory_(used|total)_bytes|temperature_gpu|power_draw_(instant|average)_watts|power_draw_watts|energy_joules_total|ecc_.*|retired_pages_.*|remapped_rows_.*|xid_.*|last_collect_.*|nvml_return_code|failed_scrapes_total)|process_start_time_seconds
+          sourceLabels:
+            - __name__
+        - action: replace
+          replacement: {{ .Values.clusterID | quote }}
+          targetLabel: ani_cluster_id
+        - action: replace
+          regex: nvidia_smi_utilization_gpu_ratio
+          replacement: ratio
+          sourceLabels:
+            - __name__
+          targetLabel: source_unit
+        - action: replace
+          regex: nvidia_smi_memory_.*_bytes
+          replacement: bytes
+          sourceLabels:
+            - __name__
+          targetLabel: source_unit
+        - action: replace
+          regex: nvidia_smi_temperature_gpu
+          replacement: celsius
+          sourceLabels:
+            - __name__
+          targetLabel: source_unit
+        - action: replace
+          regex: nvidia_smi_power_draw.*_watts
+          replacement: watts
+          sourceLabels:
+            - __name__
+          targetLabel: source_unit
+        - action: replace
+          regex: nvidia_smi_energy_joules_total
+          replacement: joules
+          sourceLabels:
+            - __name__
+          targetLabel: source_unit
+        - action: replace
+          regex: nvidia_smi_(last_collect_success_timestamp_seconds|xid_last_timestamp_seconds)
+          replacement: unix_seconds
+          sourceLabels:
+            - __name__
+          targetLabel: source_unit
+        - action: replace
+          replacement: nvml
+          targetLabel: ani_gpu_source
+        - action: replace
+          sourceLabels:
+            - node
+          targetLabel: ani_node_name
+        {{- range .Values.acceleratorNodes }}
+        - action: replace
+          regex: {{ regexQuoteMeta .name | quote }}
+          replacement: {{ .uid | quote }}
+          sourceLabels:
+            - node
+          targetLabel: ani_node_uid
+        {{- end }}
+        - action: replace
+          replacement: volcano-hami-mib-v1
+          targetLabel: adapter_id
+        - action: replace
+          replacement: PHYSICAL_DEVICE
+          targetLabel: device_kind
+        - action: replace
+          regex: \s*(?i:GPU-)?(\S+)\s*
+          replacement: $1
+          sourceLabels:
+            - uuid
+          targetLabel: device_uid
+        - action: lowercase
+          sourceLabels:
+            - device_uid
+          targetLabel: device_uid
+{{- end }}

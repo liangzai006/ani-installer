@@ -1,0 +1,322 @@
+global:
+  imageRegistry: ""
+  namespaceRewrite: {}
+
+ani:
+  inferenceOnly: true
+kserve:
+  version: v0.16.0
+  agent:
+    image: registry.example.invalid/kserve/agent
+    tag: v0.16.0
+  router:
+    image: registry.example.invalid/kserve/router
+    tag: v0.16.0
+    imagePullPolicy: IfNotPresent
+    imagePullSecrets: []
+  service:
+    serviceClusterIPNone: false
+  storage:
+    image: registry.example.invalid/kserve/storage-initializer
+    tag: v0.16.0
+    resources:
+      requests:
+        memory: 100Mi
+        cpu: 100m
+      limits:
+        memory: 1Gi
+        cpu: '1'
+    containerSecurityContext:
+      allowPrivilegeEscalation: false
+      privileged: false
+      runAsNonRoot: true
+      capabilities:
+        drop:
+        - ALL
+    enableModelcar: false
+    uidModelcar: 1010
+    cpuModelcar: 10m
+    memoryModelcar: 15Mi
+    caBundleConfigMapName: ''
+    caBundleVolumeMountPath: /etc/ssl/custom-certs
+    storageSpecSecretName: storage-config
+    storageSecretNameAnnotation: serving.kserve.io/secretName
+    s3:
+      accessKeyIdName: AWS_ACCESS_KEY_ID
+      secretAccessKeyName: AWS_SECRET_ACCESS_KEY
+      endpoint: ''
+      useHttps: ''
+      region: ''
+      verifySSL: ''
+      useVirtualBucket: ''
+      useAnonymousCredential: ''
+      CABundle: ''
+  metricsaggregator:
+    enableMetricAggregation: 'false'
+    enablePrometheusScraping: 'false'
+  controller:
+    deploymentMode: Standard
+    rbacProxyImage: registry.example.invalid/brancz/kube-rbac-proxy:v0.18.0
+    rbacProxy:
+      resources:
+        limits:
+          cpu: 100m
+          memory: 300Mi
+        requests:
+          cpu: 100m
+          memory: 300Mi
+      securityContext:
+        allowPrivilegeEscalation: false
+        privileged: false
+        capabilities:
+          drop:
+          - ALL
+        readOnlyRootFilesystem: true
+        runAsNonRoot: true
+    labels: {}
+    podLabels: {}
+    annotations: {}
+    podAnnotations: {}
+    serviceAnnotations: {}
+    webhookServiceAnnotations: {}
+    securityContext:
+      runAsNonRoot: true
+      seccompProfile:
+        type: RuntimeDefault
+    containerSecurityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+      privileged: false
+      readOnlyRootFilesystem: true
+      runAsNonRoot: true
+    metricsBindAddress: 127.0.0.1
+    metricsBindPort: '8080'
+    gateway:
+      domain: example.com
+      additionalIngressDomains: []
+      domainTemplate: '{{ if and (eq (len .Namespace) 43) (eq (printf "%.7s" .Namespace) "tenant-") }}{{ .Name }}.{{
+        .Namespace }}.{{ .IngressDomain }}{{ else }}{{ .Name }}-{{ .Namespace }}.{{ .IngressDomain }}{{ end }}'
+      urlScheme: http
+      disableIstioVirtualHost: true
+      disableIngressCreation: true
+      localGateway:
+        gateway: knative-serving/knative-local-gateway
+        gatewayService: knative-local-gateway.istio-system.svc.cluster.local
+        knativeGatewayService: ''
+      ingressGateway:
+        enableGatewayApi: true
+        kserveGateway: higress-system/ani-higress
+        createGateway: false
+        gateway: knative-serving/knative-ingress-gateway
+        className: istio
+    nodeSelector: {}
+    tolerations: []
+    topologySpreadConstraints: []
+    affinity: {}
+    image: registry.example.invalid/kserve/kserve-controller
+    tag: v0.16.0
+    imagePullSecrets: []
+    resources:
+      limits:
+        cpu: '1'
+        memory: 1Gi
+      requests:
+        cpu: 100m
+        memory: 256Mi
+    knativeAddressableResolver:
+      enabled: false
+  servingruntime:
+    modelNamePlaceholder: '{{.Name}}'
+    tensorflow:
+      disabled: false
+      image: tensorflow/serving
+      tag: 2.6.2
+      imagePullSecrets: []
+      securityContext:
+        runAsUser: 1000
+        allowPrivilegeEscalation: false
+        privileged: false
+        runAsNonRoot: true
+        capabilities:
+          drop:
+          - ALL
+    mlserver:
+      disabled: false
+      image: docker.io/seldonio/mlserver
+      tag: 1.5.0
+      modelClassPlaceholder: '{{.Labels.modelClass}}'
+      imagePullSecrets: []
+      securityContext:
+        allowPrivilegeEscalation: false
+        privileged: false
+        runAsNonRoot: true
+        capabilities:
+          drop:
+          - ALL
+    sklearnserver:
+      disabled: false
+      image: kserve/sklearnserver
+      tag: v0.16.0
+      imagePullSecrets: []
+      securityContext:
+        allowPrivilegeEscalation: false
+        privileged: false
+        runAsNonRoot: true
+        capabilities:
+          drop:
+          - ALL
+    xgbserver:
+      disabled: false
+      image: kserve/xgbserver
+      tag: v0.16.0
+      imagePullSecrets: []
+      securityContext:
+        allowPrivilegeEscalation: false
+        privileged: false
+        runAsNonRoot: true
+        capabilities:
+          drop:
+          - ALL
+    huggingfaceserver:
+      disabled: false
+      image: kserve/huggingfaceserver
+      tag: v0.16.0
+      imagePullSecrets: []
+      securityContext:
+        allowPrivilegeEscalation: false
+        privileged: false
+        runAsNonRoot: true
+        capabilities:
+          drop:
+          - ALL
+      lmcacheUseExperimental: 'True'
+      devShm:
+        enabled: false
+        sizeLimit: ''
+      hostIPC:
+        enabled: false
+    huggingfaceserver_multinode:
+      disabled: false
+      imagePullSecrets: []
+      securityContext:
+        allowPrivilegeEscalation: false
+        privileged: false
+        runAsNonRoot: true
+        capabilities:
+          drop:
+          - ALL
+      shm:
+        enabled: true
+        sizeLimit: 3Gi
+    tritonserver:
+      disabled: false
+      image: nvcr.io/nvidia/tritonserver
+      tag: 23.05-py3
+      imagePullSecrets: []
+      securityContext:
+        runAsUser: 1000
+        allowPrivilegeEscalation: false
+        privileged: false
+        runAsNonRoot: true
+        capabilities:
+          drop:
+          - ALL
+    pmmlserver:
+      disabled: false
+      image: kserve/pmmlserver
+      tag: v0.16.0
+      imagePullSecrets: []
+      securityContext:
+        allowPrivilegeEscalation: false
+        privileged: false
+        runAsNonRoot: true
+        capabilities:
+          drop:
+          - ALL
+    paddleserver:
+      disabled: false
+      image: kserve/paddleserver
+      tag: v0.16.0
+      imagePullSecrets: []
+      securityContext:
+        allowPrivilegeEscalation: false
+        privileged: false
+        runAsNonRoot: true
+        capabilities:
+          drop:
+          - ALL
+    lgbserver:
+      disabled: false
+      image: kserve/lgbserver
+      tag: v0.16.0
+      imagePullSecrets: []
+      securityContext:
+        allowPrivilegeEscalation: false
+        privileged: false
+        runAsNonRoot: true
+        capabilities:
+          drop:
+          - ALL
+    torchserve:
+      disabled: false
+      image: pytorch/torchserve-kfs
+      tag: 0.9.0
+      serviceEnvelopePlaceholder: '{{.Labels.serviceEnvelope}}'
+      imagePullSecrets: []
+      securityContext:
+        runAsUser: 1000
+        allowPrivilegeEscalation: false
+        privileged: false
+        runAsNonRoot: true
+        capabilities:
+          drop:
+          - ALL
+    art:
+      image: kserve/art-explainer
+      defaultVersion: v0.16.0
+      imagePullSecrets: []
+  localmodel:
+    enabled: false
+    controller:
+      image: kserve/kserve-localmodel-controller
+      tag: v0.16.0
+    jobNamespace: kserve-localmodel-jobs
+    jobTTLSecondsAfterFinished: 3600
+    securityContext:
+      fsGroup: 1000
+    disableVolumeManagement: false
+    agent:
+      nodeSelector: {}
+      affinity: {}
+      tolerations: []
+      hostPath: /mnt/models
+      image: kserve/kserve-localmodelnode-agent
+      tag: v0.16.0
+      reconcilationFrequencyInSecs: 60
+      securityContext:
+        runAsUser: 1000
+        runAsNonRoot: true
+  security:
+    autoMountServiceAccountToken: true
+  inferenceservice:
+    resources:
+      limits:
+        cpu: '1'
+        memory: 2Gi
+      requests:
+        cpu: '1'
+        memory: 2Gi
+  opentelemetryCollector:
+    scrapeInterval: 5s
+    metricReceiverEndpoint: keda-otel-scaler.keda.svc:4317
+    metricScalerEndpoint: keda-otel-scaler.keda.svc:4318
+    resource:
+      cpuLimit: '1'
+      memoryLimit: 2Gi
+      cpuRequest: 200m
+      memoryRequest: 512Mi
+  autoscaler:
+    scaleUpStabilizationWindowSeconds: '0'
+    scaleDownStabilizationWindowSeconds: '300'

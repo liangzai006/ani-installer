@@ -1,0 +1,81 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ani-session-gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: ani-session-gateway}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: ani-session-gateway}
+    spec:
+      serviceAccountName: ani-session-gateway
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: session-gateway
+          image: {{ printf "%s:%s" (required "image.repository is required" (include "ani-session-gateway.registryImage" (dict "root" . "image" .Values.image.repository))) (required "image.tag is required" .Values.image.tag) | quote }}
+          ports:
+            - {name: http, containerPort: 8080}
+            - {name: grpc, containerPort: 9090}
+          env:
+            - {name: HTTP_ADDR, value: ":8080"}
+            - {name: GRPC_ADDR, value: ":9090"}
+            - {name: PUBLIC_WS_BASE_URL, value: {{ required "publicWebSocketURL is required" .Values.publicWebSocketURL | quote }}}
+            - {name: ALLOWED_ORIGINS, value: {{ required "consoleOrigin is required" .Values.consoleOrigin | quote }}}
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.credentials.secretName }}
+                  key: redis-url
+            - {name: TICKET_ENCRYPTION_KEY_FILE, value: /var/run/session/ticket.key}
+            - {name: RESOURCE_INSTANCE_ADDR, value: {{ .Values.resourceAddress | quote }}}
+            - {name: RESOURCE_INSTANCE_SERVER_NAME, value: ani-network-service}
+            - {name: RESOURCE_INSTANCE_CLUSTER_ID, value: {{ required "clusterID is required" .Values.clusterID | quote }}}
+            - {name: RESOURCE_INSTANCE_CA_FILE, value: /var/run/identity/resource-ca.crt}
+            - {name: RESOURCE_INSTANCE_CERT_FILE, value: /var/run/identity/client.crt}
+            - {name: RESOURCE_INSTANCE_KEY_FILE, value: /var/run/identity/client.key}
+            - {name: INSTANCE_CONTROL_CA_FILE, value: /var/run/identity/ca.crt}
+            - {name: INSTANCE_CONTROL_CERT_FILE, value: /var/run/identity/server.crt}
+            - {name: INSTANCE_CONTROL_KEY_FILE, value: /var/run/identity/server.key}
+          readinessProbe: {httpGet: {path: /readyz, port: http}, periodSeconds: 5}
+          livenessProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 10}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          volumeMounts:
+            - {name: ticket, mountPath: /var/run/session, readOnly: true}
+            - {name: identity, mountPath: /var/run/identity, readOnly: true}
+      volumes:
+        - name: ticket
+          secret:
+            secretName: {{ .Values.credentials.secretName }}
+            defaultMode: 0440
+            items: [{key: ticket-encryption-key, path: ticket.key}]
+        - name: identity
+          projected:
+            defaultMode: 0440
+            sources:
+              - secret:
+                  name: ani-session-gateway-server-tls
+                  items:
+                    - {key: ca.crt, path: ca.crt}
+                    - {key: tls.crt, path: server.crt}
+                    - {key: tls.key, path: server.key}
+              - secret:
+                  name: ani-session-gateway-client-tls
+                  items:
+                    - {key: tls.crt, path: client.crt}
+                    - {key: tls.key, path: client.key}
+              - secret:
+                  name: ani-resource-server-tls
+                  items: [{key: ca.crt, path: resource-ca.crt}]

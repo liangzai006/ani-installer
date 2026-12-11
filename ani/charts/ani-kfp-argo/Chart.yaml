@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ani-kfp-argo
+description: KFP-compatible Argo workflow controller
+type: application
+version: 0.1.0
+appVersion: "3.7.3"

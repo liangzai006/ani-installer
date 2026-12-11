@@ -1,0 +1,13 @@
+{{- if and .Values.logs.enabled .Values.logs.profileManaged }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.logs.sourceProfileConfigMapName }}
+  annotations:
+    # The old Installer created this outside Helm. Retain it if the first
+    # adoption is rolled back, so the previous Deployment can still mount it.
+    helm.sh/resource-policy: keep
+data:
+  source-profile.json: |
+    {{- include "ani-observability.logProfile" . | nindent 4 }}
+{{- end }}

@@ -1,0 +1,1 @@
+ALTER DEFAULT PRIVILEGES FOR ROLE ani_modeldev_owner IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO ani_modeldev_runtime;

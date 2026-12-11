@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "timestamp_field": "@timestamp",
+  "timestamp_groups": [
+    {
+      "index_patterns": [
+        "ani-logs-*"
+      ],
+      "precision": "millis"
+    }
+  ],
+  "incremental_time_field": "@timestamp",
+  "source_guard": null,
+  "fields": {
+    "namespace": {
+      "source_paths": [
+        [
+          "kubernetes",
+          "namespace_name"
+        ]
+      ],
+      "exact_fields": [
+        "kubernetes.namespace_name.keyword"
+      ],
+      "normalization": "identity"
+    },
+    "pod": {
+      "source_paths": [
+        [
+          "kubernetes",
+          "pod_name"
+        ]
+      ],
+      "exact_fields": [
+        "kubernetes.pod_name.keyword"
+      ],
+      "normalization": "identity"
+    },
+    "container": {
+      "source_paths": [
+        [
+          "kubernetes",
+          "container_name"
+        ]
+      ],
+      "exact_fields": [
+        "kubernetes.container_name.keyword"
+      ],
+      "normalization": "identity"
+    },
+    "service": {
+      "source_paths": [["ani_log", "service"], ["log_payload", "service.name"]],
+      "exact_fields": ["ani_log.service"],
+      "normalization": "identity"
+    },
+    "level": {
+      "source_paths": [["ani_log", "level"], ["log_payload", "level"]],
+      "exact_fields": ["ani_log.level"],
+      "normalization": "lowercase"
+    },
+    "trace_id": {
+      "source_paths": [["ani_log", "trace_id"], ["log_payload", "trace_id"]],
+      "exact_fields": ["ani_log.trace_id"],
+      "normalization": "identity"
+    },
+    "request_id": {
+      "source_paths": [["ani_log", "request_id"], ["log_payload", "request_id"]],
+      "exact_fields": ["ani_log.request_id"],
+      "normalization": "identity"
+    },
+    "event": {
+      "source_paths": [["ani_log", "event"], ["log_payload", "event"]],
+      "exact_fields": ["ani_log.event"],
+      "normalization": "identity"
+    },
+    "step": {
+      "source_paths": [["ani_log", "step"], ["log_payload", "step"]],
+      "exact_fields": ["ani_log.step"],
+      "normalization": "identity"
+    },
+    "reason": {
+      "source_paths": [["ani_log", "reason"], ["log_payload", "reason"]],
+      "exact_fields": ["ani_log.reason"],
+      "normalization": "identity"
+    },
+    "message": {
+      "source_paths": [["ani_log", "message"], ["log_payload", "msg"], ["log_payload", "message"], ["log"]],
+      "exact_fields": [],
+      "normalization": "identity"
+    },
+    "error": {
+      "source_paths": [["ani_log", "error"], ["log_payload", "error"]],
+      "exact_fields": [],
+      "normalization": "identity"
+    },
+    "operation_id": {
+      "source_paths": [["ani_log", "operation_id"], ["log_payload", "operation_id"]],
+      "exact_fields": ["ani_log.operation_id"],
+      "normalization": "identity"
+    },
+    "resource_id": {
+      "source_paths": [["ani_log", "resource_id"], ["log_payload", "resource_id"]],
+      "exact_fields": ["ani_log.resource_id"],
+      "normalization": "identity"
+    },
+    "stream": {
+      "source_paths": [["stream"]],
+      "exact_fields": ["stream.keyword"],
+      "normalization": "identity"
+    },
+    "container_id": {
+      "source_paths": [["ani_log", "context_container_id"]],
+      "exact_fields": ["ani_log.context_container_id"],
+      "normalization": "identity"
+    },
+    "pod_uid": {
+      "source_paths": [["ani_log", "context_pod_uid"]],
+      "exact_fields": ["ani_log.context_pod_uid"],
+      "normalization": "identity"
+    }
+  },
+  "body_text_fields": [
+    "log",
+    "ani_log.message",
+    "ani_log.error"
+  ],
+  "raw_line_paths": [
+    [
+      "log"
+    ]
+  ],
+  "raw_payload_paths": [["log_payload"]],
+  "coverage_gaps": []
+}

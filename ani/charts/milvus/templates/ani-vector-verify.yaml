@@ -1,0 +1,111 @@
+{{- if .Values.ani.verify.enabled }}
+{{- if or .Values.cluster.enabled (ne (include "milvus.standalone.messageQueue" .) "rocksmq") (not .Values.externalS3.enabled) (not .Values.externalS3.useSSL) }}
+{{- fail "ANI Milvus verification requires Standalone, RocksMQ and HTTPS externalS3" }}
+{{- end }}
+{{- if or .Values.externalS3.accessKey .Values.externalS3.secretKey }}
+{{- fail "ANI Milvus S3 credentials must use Secret-backed environment variables" }}
+{{- end }}
+{{- $credentials := dict }}
+{{- range .Values.standalone.extraEnv }}
+{{- if or (eq .name "MINIO_ACCESS_KEY_ID") (eq .name "MINIO_SECRET_ACCESS_KEY") }}
+{{- $ref := dig "valueFrom" "secretKeyRef" (dict) . }}
+{{- if or (not $ref.name) (not $ref.key) }}
+{{- fail "ANI Milvus requires both S3 keys from existing Secrets" }}
+{{- end }}
+{{- $_ := set $credentials .name $ref }}
+{{- end }}
+{{- end }}
+{{- if ne (len $credentials) 2 }}
+{{- fail "ANI Milvus requires MINIO_ACCESS_KEY_ID and MINIO_SECRET_ACCESS_KEY Secret references" }}
+{{- end }}
+{{- $user := fromYaml (index .Values.extraConfigFiles "user.yaml") }}
+{{- $ca := required "Milvus minio.ssl.tlsCACert must name the mounted public CA" (dig "minio" "ssl" "tlsCACert" "" $user) }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-vector-verify" (include "milvus.fullname" . | trunc 46) }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded,hook-failed
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: {{ .Values.ani.verify.activeDeadlineSeconds }}
+  ttlSecondsAfterFinished: 60
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+      {{- with .Values.image.all.pullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . | quote }}
+        {{- end }}
+      {{- end }}
+      containers:
+        - name: verify
+          image: {{ include "milvus.registryImage" (dict "root" $ "image" (printf "%v" (printf "%s:%s" .Values.ani.verify.image.repository .Values.ani.verify.image.tag))) | quote }}
+          imagePullPolicy: {{ .Values.ani.verify.image.pullPolicy }}
+          command:
+            - python
+            - -c
+          args:
+            - |
+              {{- .Files.Get "files/ani-vector-verify.py" | nindent 14 }}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          env:
+            - name: PYTHONUNBUFFERED
+              value: "1"
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+            - name: MILVUS_URI
+              value: {{ printf "http://%s.%s.svc:%v" (include "milvus.fullname" .) .Release.Namespace .Values.service.port | quote }}
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  {{- index $credentials "MINIO_ACCESS_KEY_ID" | toYaml | nindent 18 }}
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  {{- index $credentials "MINIO_SECRET_ACCESS_KEY" | toYaml | nindent 18 }}
+            - name: S3_ENDPOINT
+              value: {{ printf "https://%s:%v" .Values.externalS3.host .Values.externalS3.port | quote }}
+            - name: S3_BUCKET
+              value: {{ .Values.externalS3.bucketName | quote }}
+            - name: S3_ROOT_PATH
+              value: {{ .Values.externalS3.rootPath | quote }}
+            - name: S3_CA_PATH
+              value: {{ $ca | quote }}
+            - name: AWS_DEFAULT_REGION
+              value: {{ .Values.externalS3.region | quote }}
+            - name: AWS_EC2_METADATA_DISABLED
+              value: "true"
+          volumeMounts:
+            - name: verify-tmp
+              mountPath: /tmp
+            {{- .Values.volumeMounts | toYaml | nindent 12 }}
+      volumes:
+        - name: verify-tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi
+        {{- .Values.volumes | toYaml | nindent 8 }}
+{{- end }}

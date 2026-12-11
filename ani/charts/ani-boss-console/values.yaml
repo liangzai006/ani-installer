@@ -1,0 +1,64 @@
+global:
+  imageRegistry: ""
+  namespaceRewrite: {}
+replicaCount: 1
+
+# Set the published image explicitly. digest takes precedence over tag.
+image:
+  repository: registry.example.invalid/ani/boss-console
+  tag: main-dcb0ce6
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ani-boss-console
+
+service:
+  type: NodePort
+  port: 80
+  nodePort: 30082
+
+# Existing Governance HTTP Service. /api/ is forwarded without rewriting its URI.
+backend:
+  host: ani-governance.ani-system.svc.cluster.local
+  resolver: kube-dns.kube-system.svc.cluster.local
+  port: 7788
+  ssePort: 7789
+  readTimeoutSeconds: 660
+  sendTimeoutSeconds: 660
+
+nginx:
+  clientMaxBodySize: 100m
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+# The existing nginx image listens on port 80 and writes its cache and PID files.
+# Non-root/read-only execution requires a separately prepared image.
+podSecurityContext: {}
+securityContext:
+  allowPrivilegeEscalation: false
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+readinessProbe:
+  httpGet:
+    path: /
+    port: http
+  initialDelaySeconds: 3
+  periodSeconds: 10
+
+livenessProbe:
+  httpGet:
+    path: /
+    port: http
+  initialDelaySeconds: 10
+  periodSeconds: 20

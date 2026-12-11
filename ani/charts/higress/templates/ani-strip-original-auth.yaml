@@ -1,0 +1,22 @@
+apiVersion: networking.istio.io/v1alpha3
+kind: EnvoyFilter
+metadata:
+  name: ani-inference-strip-original-auth
+  namespace: {{ .Release.Namespace }}
+  labels:
+    ani.liangzai006.io/environment: ani-inference-batch2
+    ani.liangzai006.io/purpose: inference-gateway
+spec:
+  workloadSelector:
+    labels:
+      app: higress-gateway
+      higress: {{ printf "%s-higress-gateway" .Release.Namespace }}
+  configPatches:
+    - applyTo: VIRTUAL_HOST
+      match:
+        context: GATEWAY
+      patch:
+        operation: MERGE
+        value:
+          request_headers_to_remove:
+            - x-hi-original-auth

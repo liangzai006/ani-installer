@@ -1,0 +1,195 @@
+# 安装任务自动设置 KK Registry；NodePort 使用 Chart 默认值。
+global:
+  namespaceRewrite: {}
+  enableGatewayAPI: true
+  enableIstioAPI: false
+  gatewayClass: higress
+  hub: registry.example.invalid
+  imagePullPolicy: IfNotPresent
+  local: false
+  o11y:
+    enabled: false
+  volumeWasmPlugins: false
+  enablePluginServer: false
+  enableRedis: false
+higress-core:
+  gateway:
+    wasmPlugins:
+      enabled: true
+      repository: docker.changqingyun.cn/ani/higress-wasm-plugins
+      tag: "2.0"
+    # 对应 Higress Addon 的 bootstrapRegistryCA。
+    registryCAConfigMap: ani-inference-registry-ca
+    # Registry 域名无法通过集群 DNS 解析时填写，例如：
+    # hostAliases:
+    #   - ip: 192.168.102.66
+    #     hostnames:
+    #       - registry.example.invalid
+    replicas: 1
+    image: gateway
+    tag: 2.2.4
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        cpu: "1"
+        memory: 1Gi
+    service:
+      type: NodePort
+      ports:
+        - name: http2
+          port: 80
+          protocol: TCP
+          targetPort: 80
+          nodePort: 30080
+        - name: https
+          port: 443
+          protocol: TCP
+          targetPort: 443
+          nodePort: 30443
+    metrics:
+      enabled: false
+  controller:
+    replicas: 1
+    image: higress
+    tag: 2.2.4
+    automaticHttps:
+      enabled: false
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: "1"
+        memory: 1Gi
+  pilot:
+    image: pilot
+    tag: 2.2.4
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: "1"
+        memory: 1Gi
+  pluginServer:
+    enabled: false
+  redis:
+    enable: false
+higress-console:
+  enabled: false
+
+# 对外域名或 IP 作为 Higress 服务证书的 SAN。
+ani:
+  aiProxy:
+    enabled: true
+  certificate:
+    dnsNames:
+      - gateway.example.invalid
+    ipAddresses: []
+
+  # WASM 插件配置，插件文件由网关启动时准备。
+  plugins:
+    ani-ai-proxy:
+      url: file:///opt/plugins/ai-proxy.wasm
+      imagePullPolicy: IfNotPresent
+      phase: UNSPECIFIED_PHASE
+      priority: 100
+      failStrategy: FAIL_CLOSE
+      defaultConfigDisable: false
+      defaultConfig:
+        provider:
+          type: generic
+          protocol: original
+    ani-model-router:
+      url: file:///opt/plugins/model-router.wasm
+      imagePullPolicy: IfNotPresent
+      phase: AUTHN
+      priority: 900
+      failStrategy: FAIL_OPEN
+      defaultConfigDisable: false
+      defaultConfig:
+        modelToHeader: x-higress-llm-model
+        enableOnPathSuffix:
+          - '*'
+    ani-ai-statistics:
+      url: file:///opt/plugins/ai-statistics.wasm
+      imagePullPolicy: IfNotPresent
+      phase: STATS
+      priority: 200
+      failStrategy: FAIL_OPEN
+      defaultConfigDisable: false
+      defaultConfig:
+        enable_path_suffixes:
+          - /completions
+        use_default_response_attributes: true
+    ani-request-rate-limit:
+      url: file:///opt/plugins/key-rate-limit.wasm
+      imagePullPolicy: IfNotPresent
+      phase: UNSPECIFIED_PHASE
+      priority: 10
+      failStrategy: FAIL_CLOSE
+      defaultConfigDisable: false
+      defaultConfig:
+        limit_by_header: x-higress-llm-model
+        limit_keys:
+          - key: __ani_bootstrap_no_route__
+            query_per_second: 1
+    ani-inference-ext-auth:
+      url: file:///opt/plugins/ext-auth.wasm
+      imagePullPolicy: IfNotPresent
+      phase: AUTHN
+      priority: 360
+      failStrategy: FAIL_CLOSE
+      defaultConfigDisable: false
+      defaultConfig:
+        match_type: blacklist
+        match_list:
+          - match_rule_path: /v1/
+            match_rule_type: prefix
+          - match_rule_path: /v1
+            match_rule_type: exact
+        failure_mode_allow: false
+        status_on_error: 503
+        http_service:
+          endpoint_mode: forward_auth
+          endpoint:
+            service_name: ani-inference-authz.dns
+            service_port: 8080
+            path: /authz
+            request_method: POST
+          timeout: 900
+          authorization_request:
+            allowed_headers:
+              - exact: x-api-key
+              - exact: x-higress-llm-model
+              - exact: x-request-id
+            headers_to_add:
+              x-ani-authz-source: higress
+          authorization_response:
+            allowed_upstream_headers:
+              - exact: x-ani-tenant-id
+              - exact: x-ani-inference-key-id
+            allowed_client_headers:
+              - exact: Retry-After
+    ani-inference-cors:
+      url: file:///opt/plugins/cors.wasm
+      imagePullPolicy: IfNotPresent
+      phase: AUTHN
+      priority: 2000
+      failStrategy: FAIL_CLOSE
+      defaultConfigDisable: false
+      defaultConfig:
+        allow_origins:
+          - https://console.example.invalid
+        allow_methods:
+          - POST
+        allow_headers:
+          - Content-Type
+          - x-api-key
+        expose_headers:
+          - Retry-After
+          - x-request-id
+        allow_credentials: false
+        max_age: 600

@@ -1,0 +1,6 @@
+{{- range $path, $_ := .Files.Glob "rules/*.yaml" }}
+{{- $rule := $.Files.Get $path | fromYaml }}
+{{- $_ := set $rule.metadata "namespace" $.Values.metricsNamespace }}
+---
+{{ toYaml $rule }}
+{{- end }}

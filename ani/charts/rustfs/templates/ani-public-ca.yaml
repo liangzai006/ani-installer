@@ -1,0 +1,34 @@
+{{- if .Values.ani.publicCA.enabled -}}
+{{- $settings := .Values.ani.publicCA -}}
+{{- $secretName := required "ani.publicCA.sourceSecret is required" $settings.sourceSecret -}}
+{{- $name := required "ani.publicCA.configMapName is required" $settings.configMapName -}}
+{{- $source := lookup "v1" "Secret" "cert-manager" "ani-root-ca" -}}
+{{- $ca := $settings.caBundle -}}
+{{- if $source -}}
+{{- $encoded := index $source.data "tls.crt" -}}
+{{- if not $encoded -}}
+{{- fail "ANI root CA Secret has no tls.crt" -}}
+{{- end -}}
+{{- $secretCA := b64dec $encoded -}}
+{{- if and $ca (ne (trim $ca) (trim $secretCA)) -}}
+{{- fail "configured CA does not match ANI root CA Secret" -}}
+{{- end -}}
+{{- $ca = $secretCA -}}
+{{- end -}}
+{{- if not $ca -}}
+{{- fail "ANI root CA Secret is unavailable and no public CA bundle was supplied" -}}
+{{- end -}}
+{{- if not (and (contains "-----BEGIN CERTIFICATE-----" $ca) (contains "-----END CERTIFICATE-----" $ca)) -}}
+{{- fail "RustFS CA bundle must contain a PEM certificate" -}}
+{{- end -}}
+{{- if contains "PRIVATE KEY" $ca -}}
+{{- fail "RustFS CA bundle must not contain a private key" -}}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+data:
+  ca.crt: {{ $ca | quote }}
+{{- end }}

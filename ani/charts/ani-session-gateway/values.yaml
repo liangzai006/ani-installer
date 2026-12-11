@@ -1,0 +1,23 @@
+global:
+  imageRegistry: ""
+  namespaceRewrite: {}
+image:
+  repository: registry.example.invalid/ani/ani-session-gateway
+  tag: main-9258402
+issuer: ani-ca
+clusterID: 7ee169fd-f432-4dfa-a65c-ec17d9507378
+resourceAddress: ani-resource-grpc.ani-system.svc:19092
+publicWebSocketURL: ws://gateway.example.invalid:30083/api/v1/realtime
+consoleOrigin: http://console.example.invalid:30081
+nodePort: 30083
+hookImage:
+  repository: docker.io/natsio/nats-box
+  tag: 0.19.7
+  pullPolicy: IfNotPresent
+credentials:
+  secretName: ani-session-gateway-secrets
+  valkeyNamespace: ani-platform
+  valkeySecret: ani-valkey-auth
+  valkeyPasswordKey: valkey-password
+  valkeyAddress: valkey.ani-platform.svc.cluster.local:6379
+  valkeyDatabase: 0

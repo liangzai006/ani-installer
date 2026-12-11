@@ -1,0 +1,55 @@
+{{- $host := (urlParse .Values.externalURL).hostname -}}
+{{- $isIP := or (contains ":" $host) (regexMatch `^([0-9]{1,3}\.){3}[0-9]{1,3}$` $host) -}}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ani-harbor-server
+  namespace: {{ .Release.Namespace }}
+spec:
+  secretName: ani-harbor-tls
+  duration: 2160h
+  renewBefore: 360h
+  privateKey:
+    algorithm: RSA
+    size: 2048
+    encoding: PKCS1
+    rotationPolicy: Never
+  usages:
+    - server auth
+  dnsNames:
+    - ani-harbor.ani-harbor.svc
+    - ani-harbor.ani-harbor.svc.cluster.local
+    {{- if not $isIP }}
+    - {{ $host | quote }}
+    {{- end }}
+  {{- if $isIP }}
+  ipAddresses:
+    - {{ $host | quote }}
+  {{- end }}
+  issuerRef:
+    name: ani-ca
+    kind: ClusterIssuer
+---
+# Harbor Token 签名密钥独立于 HTTPS，避免 Helm 重跑时重新随机生成。
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ani-harbor-token
+  namespace: {{ .Release.Namespace }}
+spec:
+  secretName: ani-harbor-token-tls
+  duration: 2160h
+  renewBefore: 360h
+  privateKey:
+    algorithm: RSA
+    size: 2048
+    encoding: PKCS1
+    rotationPolicy: Never
+  usages:
+    - digital signature
+  commonName: harbor-token
+  dnsNames:
+    - ani-harbor-core.ani-harbor.svc
+  issuerRef:
+    name: ani-ca
+    kind: ClusterIssuer

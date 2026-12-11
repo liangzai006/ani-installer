@@ -1,0 +1,205 @@
+global:
+  imageRegistry: ""
+  namespaceRewrite: {}
+
+replicaCount: 1
+fullnameOverride: ''
+migration:
+  enabled: true
+  image:
+    repository: docker.io/library/postgres
+    tag: 17.11-bookworm
+    pullPolicy: IfNotPresent
+  imagePullPolicy: IfNotPresent
+  imagePullSecrets: []
+  backoffLimit: 1
+  activeDeadlineSeconds: 900
+  ttlSecondsAfterFinished: 3600
+  hookDeletePolicy: before-hook-creation,hook-succeeded
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+image:
+  repository: registry.example.invalid/ani/inference-service
+  tag: merge-cbd646a-atlas
+  digest: ''
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+serviceAccount:
+  name: ''
+runtimeServiceAccount:
+  name: ''
+database:
+  server:
+    namespace: ani-platform
+    service: postgresql
+    adminSecret: ani-postgres-admin
+    passwordKey: postgres-password
+  hookImage:
+    repository: docker.io/natsio/nats-box
+    tag: 0.19.7
+  existingSecret: ani-inference-database
+  secretKey: dsn
+  migrationSecret: ani-inference-migration
+  migrationSecretKey: ''
+accessKeyEncryption:
+  existingSecret: ani-inference-access-key-encryption
+  secretKey: key
+  mountPath: /var/run/secrets/inference-access-key
+imageRegistry:
+  grpcAddress: ''
+  targetOS: ''
+  targetArchitecture: ''
+  targetVariant: ''
+  existingSecret: ''
+  mountPath: /var/run/secrets/image-runtime
+storageRuntime:
+  grpcAddress: ''
+inferenceRuntime:
+  clusterID: ''
+  namespaceUID: ''
+  resourceServiceAccount: ani-resource-service
+serviceClientTLS:
+  existingSecret: inference-service-client-tls
+  certificate:
+    create: true
+    duration: 2160h
+    renewBefore: 360h
+governanceQuota:
+  enabled: true
+  grpcAddress: ani-governance-quota.ani-system.svc.cluster.local:9002
+  serverName: ani-governance
+  waitForService: true
+model:
+  grpcAddress: ani-model-grpc.ani-system.svc.cluster.local:19090
+  materializerImage: registry.example.invalid/ani/model-import-worker:main-32c3a8e
+  storageClass: ani-cephfs
+  downloadCA:
+    configMap: ani-model-public-ca
+    key: ca-certificates.crt
+  tls:
+    existingSecret: inference-model-mtls
+    mountPath: /var/run/secrets/model
+    caKey: ca.crt
+    certKey: tls.crt
+    keyKey: tls.key
+    serverName: ani-model.ani.internal
+    certificate:
+      create: true
+      dnsName: ani-inference.ani.internal
+      duration: 2160h
+      renewBefore: 360h
+    issuer:
+      name: ani-ca
+      kind: ClusterIssuer
+      group: cert-manager.io
+higress:
+  publicBaseURL: http://REPLACE_WITH_GATEWAY:30090
+  gatewayNamespace: higress-system
+  gatewayName: ani-higress
+  pathPrefix: /v1/completions
+  routePrefix: /v1/
+  bootstrapRouteName: ani-inference-model-router
+  bootstrapServiceName: ani-inference-model-router-sink
+  manageBootstrapRoute: true
+  rateLimitNamespace: higress-system
+  rateLimitPlugin: ani-request-rate-limit
+  rbac:
+    create: true
+    namespace: ''
+gatewayAuthz:
+  enabled: true
+  image:
+    repository: registry.example.invalid/ani/inference-gateway-authz
+    tag: merge-cbd646a
+    digest: ''
+    pullPolicy: IfNotPresent
+  servicePort: 8080
+  timeout: 900ms
+  sourceHeaderValue: higress
+  tls:
+    existingSecret: ani-inference-gateway-authz-mtls
+    mountPath: /var/run/secrets/gateway-authz/client
+    caKey: ca.crt
+    certKey: tls.crt
+    keyKey: tls.key
+    certificate:
+      create: true
+      dnsName: ani-inference-gateway.ani.internal
+      duration: 2160h
+      renewBefore: 360h
+    issuer:
+      name: ani-ca
+      kind: ClusterIssuer
+      group: cert-manager.io
+accelerator:
+  enabled: false
+  grpcAddress: ''
+  clusterID: ''
+  serverName: ''
+  tls:
+    secretName: ''
+    caFile: /var/run/secrets/accelerator/ca.crt
+    certFile: /var/run/secrets/accelerator/tls.crt
+    keyFile: /var/run/secrets/accelerator/tls.key
+service:
+  type: ClusterIP
+  grpcPort: 19090
+  grpcTimeout: 10s
+  adminPort: 19091
+serverTLS:
+  existingSecret: ani-inference-server-tls
+  mountPath: /var/run/secrets/inference-server
+  caKey: ca.crt
+  certKey: tls.crt
+  keyKey: tls.key
+  certificate:
+    create: true
+    dnsName: ani-inference.ani.internal
+    duration: 2160h
+    renewBefore: 360h
+    issuer:
+      name: ani-ca
+      kind: ClusterIssuer
+      group: cert-manager.io
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: '1'
+    memory: 512Mi
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podSecurityContext:
+  runAsUser: 65534
+  runAsGroup: 65534
+  runAsNonRoot: true
+  fsGroup: 65534
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+    - ALL
+gpuLWS:
+  certificate:
+    duration: 2160h
+    renewBefore: 360h
+    issuer:
+      name: ani-ca
+      kind: ClusterIssuer
+      group: cert-manager.io
+atlasImage:
+  repository: docker.io/arigaio/atlas
+  tag: 1.3.0-community-alpine
+  pullPolicy: IfNotPresent
+
+# Global data directories for new inference instances; empty adds no mounts.
+hostPathMounts: []

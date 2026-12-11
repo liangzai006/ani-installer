@@ -1,0 +1,15 @@
+global:
+  imageRegistry: ""
+  namespaceRewrite: {}
+clusterName: ani
+images:
+  virtOperator: registry.example.invalid/kubevirt/virt-operator:v1.9.0
+  virtApi: registry.example.invalid/kubevirt/virt-api:v1.9.0
+  virtController: registry.example.invalid/kubevirt/virt-controller:v1.9.0
+  virtHandler: registry.example.invalid/kubevirt/virt-handler:v1.9.0
+  virtLauncher: registry.example.invalid/kubevirt/virt-launcher:v1.9.0
+  virtExportproxy: registry.example.invalid/kubevirt/virt-exportproxy:v1.9.0
+  virtExportserver: registry.example.invalid/kubevirt/virt-exportserver:v1.9.0
+  virtSynchronizationController: registry.example.invalid/kubevirt/virt-synchronization-controller:v1.9.0
+  prHelper: registry.example.invalid/kubevirt/pr-helper:v1.9.0
+  sidecarShim: registry.example.invalid/kubevirt/sidecar-shim:v1.9.0

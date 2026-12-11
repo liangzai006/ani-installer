@@ -1,0 +1,32 @@
+{
+  "device_plugin_writer": {
+    "uid": "33333333-3333-4333-8333-333333333333",
+    "username": "system:serviceaccount:kube-system:volcano-device-plugin"
+  },
+  "gc_finalizer_writer": {
+    "uid": "11111111-1111-4111-8111-111111111111",
+    "username": "system:serviceaccount:kube-system:generic-garbage-collector"
+  },
+  "kfp_ca_key": "sentinel-ca",
+  "network_metadata_writer": "system:serviceaccount:sentinel:network-metadata",
+  "network_status_writer": "system:serviceaccount:sentinel:network-status",
+  "node_principals": [
+    "system:node:sentinel-node"
+  ],
+  "principals": {
+    "argo": "system:serviceaccount:sentinel:argo",
+    "control": "system:serviceaccount:ani-system:modeldev-control",
+    "dataset_control": "system:serviceaccount:ani-system:modeldev-control",
+    "job_controller": "system:serviceaccount:sentinel:job-controller",
+    "jobset": "system:serviceaccount:sentinel:jobset",
+    "kfp_api": "system:serviceaccount:sentinel:kfp-api",
+    "maintenance": "sentinel-maintenance",
+    "persistence_agent": "system:serviceaccount:sentinel:persistence-agent",
+    "trainer": "system:serviceaccount:sentinel:trainer",
+    "webhook": "system:serviceaccount:ani-system:ani-modeldev-webhook"
+  },
+  "scheduler_writer": {
+    "uid": "22222222-2222-4222-8222-222222222222",
+    "username": "system:serviceaccount:volcano-system:ani-volcano-scheduler"
+  }
+}

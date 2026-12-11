@@ -1,0 +1,366 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ani-inference.fullname" . }}-service
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ani-inference.labels" . | nindent 4 }}
+    app.kubernetes.io/component: runtime
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "ani-inference.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ani-inference.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: runtime
+    spec:
+      serviceAccountName: {{ include "ani-inference.serviceAccountName" . }}
+      automountServiceAccountToken: true
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if and .Values.governanceQuota.enabled .Values.governanceQuota.waitForService }}
+      initContainers:
+        - name: wait-for-governance
+          image: {{ include "ani-inference.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-inference.migrationImage" .))) | quote }}
+          imagePullPolicy: {{ .Values.migration.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          env:
+            - name: GOVERNANCE_QUOTA_ADDRESS
+              value: {{ required "governanceQuota.grpcAddress is required" .Values.governanceQuota.grpcAddress | quote }}
+          command: ["/bin/bash", "-ec"]
+          args:
+            - |
+              host=${GOVERNANCE_QUOTA_ADDRESS%:*}
+              port=${GOVERNANCE_QUOTA_ADDRESS##*:}
+              until timeout 5 bash -c 'exec 3<>"/dev/tcp/$1/$2"' wait-for-governance "$host" "$port" 2>/dev/null; do
+                echo "Waiting for Gov quota Service at $GOVERNANCE_QUOTA_ADDRESS"
+                sleep 3
+              done
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+      {{- end }}
+      containers:
+        - name: inference
+          image: {{ include "ani-inference.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-inference.image" .))) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: ANI_SERVER_GRPC_ADDR
+              value: {{ printf "0.0.0.0:%d" (int .Values.service.grpcPort) | quote }}
+            - name: ANI_SERVER_GRPC_TIMEOUT
+              value: {{ default "10s" .Values.service.grpcTimeout | quote }}
+            - name: ANI_SERVER_ADMIN_ADDR
+              value: {{ printf "0.0.0.0:%d" (int .Values.service.adminPort) | quote }}
+            - name: ANI_INFERENCE_LWS_WEBHOOK_CERT_DIR
+              value: /var/run/secrets/inference-lws-webhook
+            - name: ANI_SERVER_TLS_CA_FILE
+              value: {{ printf "%s/%s" (trim .Values.serverTLS.mountPath) (trim .Values.serverTLS.caKey) | quote }}
+            - name: ANI_SERVER_TLS_CERT_FILE
+              value: {{ printf "%s/%s" (trim .Values.serverTLS.mountPath) (trim .Values.serverTLS.certKey) | quote }}
+            - name: ANI_SERVER_TLS_KEY_FILE
+              value: {{ printf "%s/%s" (trim .Values.serverTLS.mountPath) (trim .Values.serverTLS.keyKey) | quote }}
+            - name: ANI_DATABASE_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "database.existingSecret is required" .Values.database.existingSecret }}
+                  key: {{ required "database.secretKey is required" .Values.database.secretKey }}
+            - name: ANI_INFERENCE_ACCESS_KEY_ENCRYPTION_KEY_FILE
+              value: {{ printf "%s/%s" (trim .Values.accessKeyEncryption.mountPath) (trim .Values.accessKeyEncryption.secretKey) | quote }}
+            - name: ANI_INFERENCE_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: ANI_INFERENCE_RUNTIME_CLUSTER_ID
+              value: {{ required "inferenceRuntime.clusterID is required" (trim .Values.inferenceRuntime.clusterID) | quote }}
+            - name: ANI_HOSTPATH_INIT_IMAGE
+              value: {{ include "ani-inference.registryImage" (dict "root" $ "image" (include "ani-inference.image" .)) | quote }}
+            - name: ANI_INFERENCE_HOSTPATH_MOUNTS
+              value: {{ .Values.hostPathMounts | toJson | quote }}
+            - name: ANI_INFERENCE_NAMESPACE_UID
+              value: {{ required "inferenceRuntime.namespaceUID is required" (trim .Values.inferenceRuntime.namespaceUID) | quote }}
+            - name: ANI_HIGRESS_PUBLIC_BASE_URL
+              value: {{ required "higress.publicBaseURL is required" (trim .Values.higress.publicBaseURL) | quote }}
+            - name: ANI_HIGRESS_GATEWAY_NAMESPACE
+              value: {{ required "higress.gatewayNamespace is required" (trim .Values.higress.gatewayNamespace) | quote }}
+            - name: ANI_HIGRESS_GATEWAY_NAME
+              value: {{ required "higress.gatewayName is required" (trim .Values.higress.gatewayName) | quote }}
+            - name: ANI_HIGRESS_PATH_PREFIX
+              value: {{ .Values.higress.pathPrefix | quote }}
+            - name: ANI_HIGRESS_ROUTE_PREFIX
+              value: {{ .Values.higress.routePrefix | quote }}
+            - name: ANI_HIGRESS_BOOTSTRAP_ROUTE_NAME
+              value: {{ required "higress.bootstrapRouteName is required" (trim .Values.higress.bootstrapRouteName) | quote }}
+            - name: ANI_HIGRESS_BOOTSTRAP_SERVICE_NAME
+              value: {{ required "higress.bootstrapServiceName is required" (trim .Values.higress.bootstrapServiceName) | quote }}
+            - name: ANI_HIGRESS_SKIP_BOOTSTRAP_ROUTE
+              value: {{ not .Values.higress.manageBootstrapRoute | quote }}
+            - name: ANI_HIGRESS_RATE_LIMIT_NAMESPACE
+              value: {{ .Values.higress.rateLimitNamespace | quote }}
+            - name: ANI_HIGRESS_RATE_LIMIT_PLUGIN
+              value: {{ .Values.higress.rateLimitPlugin | quote }}
+            {{- if .Values.gatewayAuthz.enabled }}
+            - name: ANI_GATEWAY_MODELS_SERVICE_NAME
+              value: {{ include "ani-inference.gatewayAuthzServiceName" . | quote }}
+            - name: ANI_GATEWAY_MODELS_SERVICE_PORT
+              value: {{ .Values.gatewayAuthz.servicePort | quote }}
+            {{- end }}
+            - name: ANI_MODEL_GRPC_ADDR
+              value: {{ required "model.grpcAddress is required" (trim .Values.model.grpcAddress) | quote }}
+            - name: ANI_IMAGE_RUNTIME_GRPC_ADDR
+              value: {{ required "imageRegistry.grpcAddress is required" (trim .Values.imageRegistry.grpcAddress) | quote }}
+            - name: ANI_IMAGE_RUNTIME_CA_FILE
+              value: {{ printf "%s/ca.crt" (trim .Values.imageRegistry.mountPath) | quote }}
+            - name: ANI_IMAGE_RUNTIME_CERT_FILE
+              value: {{ printf "%s/tls.crt" (trim .Values.imageRegistry.mountPath) | quote }}
+            - name: ANI_IMAGE_RUNTIME_KEY_FILE
+              value: {{ printf "%s/tls.key" (trim .Values.imageRegistry.mountPath) | quote }}
+            {{- if .Values.storageRuntime.grpcAddress }}
+            - name: ANI_STORAGE_RUNTIME_GRPC_ADDR
+              value: {{ .Values.storageRuntime.grpcAddress | quote }}
+            - name: ANI_STORAGE_RUNTIME_CA_FILE
+              value: {{ printf "%s/ca.crt" (trim .Values.imageRegistry.mountPath) | quote }}
+            - name: ANI_STORAGE_RUNTIME_CERT_FILE
+              value: {{ printf "%s/tls.crt" (trim .Values.imageRegistry.mountPath) | quote }}
+            - name: ANI_STORAGE_RUNTIME_KEY_FILE
+              value: {{ printf "%s/tls.key" (trim .Values.imageRegistry.mountPath) | quote }}
+            {{- end }}
+            - name: ANI_IMAGE_TARGET_OS
+              value: {{ required "imageRegistry.targetOS is required" (trim .Values.imageRegistry.targetOS) | quote }}
+            - name: ANI_IMAGE_TARGET_ARCH
+              value: {{ required "imageRegistry.targetArchitecture is required" (trim .Values.imageRegistry.targetArchitecture) | quote }}
+            - name: ANI_IMAGE_TARGET_VARIANT
+              value: {{ .Values.imageRegistry.targetVariant | quote }}
+            - name: ANI_MODEL_CA_FILE
+              value: {{ printf "%s/%s" (trim .Values.model.tls.mountPath) (trim .Values.model.tls.caKey) | quote }}
+            - name: ANI_MODEL_CERT_FILE
+              value: {{ printf "%s/%s" (trim .Values.model.tls.mountPath) (trim .Values.model.tls.certKey) | quote }}
+            - name: ANI_MODEL_KEY_FILE
+              value: {{ printf "%s/%s" (trim .Values.model.tls.mountPath) (trim .Values.model.tls.keyKey) | quote }}
+            - name: ANI_MODEL_SERVER_NAME
+              value: {{ required "model.tls.serverName is required" (trim .Values.model.tls.serverName) | quote }}
+            - name: ANI_MODEL_MATERIALIZER_IMAGE
+              value: {{ include "ani-inference.registryImage" (dict "root" . "image" (required "model.materializerImage is required" .Values.model.materializerImage)) | quote }}
+            - name: ANI_KUBERNETES_SERVICE_ACCOUNT
+              value: {{ include "ani-inference.runtimeServiceAccountName" . | quote }}
+            - name: ANI_INFERENCE_CONTROL_SERVICE_ACCOUNT
+              value: {{ include "ani-inference.serviceAccountName" . | quote }}
+            - name: ANI_TENANT_RUNTIME_ROLE
+              value: {{ printf "%s-runtime" (include "ani-inference.fullname" .) | quote }}
+            - name: ANI_TENANT_IMAGE_PULL_ROLE
+              value: {{ printf "%s-image-pull" (include "ani-inference.fullname" .) | quote }}
+            - name: ANI_RESOURCE_SERVICE_ACCOUNT
+              value: {{ .Values.inferenceRuntime.resourceServiceAccount | quote }}
+            - name: ANI_MODEL_STORAGE_CLASS
+              value: {{ .Values.model.storageClass | quote }}
+            {{- if .Values.model.downloadCA.configMap }}
+            - name: ANI_MODEL_DOWNLOAD_CA_CONFIGMAP
+              value: {{ .Values.model.downloadCA.configMap | quote }}
+            - name: ANI_MODEL_DOWNLOAD_CA_KEY
+              value: {{ required "model.downloadCA.key is required when configMap is set" (trim .Values.model.downloadCA.key) | quote }}
+            {{- end }}
+            {{- if .Values.accelerator.clusterID }}
+            - name: ANI_ACCELERATOR_CLUSTER_ID
+              value: {{ .Values.accelerator.clusterID | quote }}
+            {{- end }}
+            {{- if .Values.accelerator.enabled }}
+            - name: ANI_ACCELERATOR_GRPC_ADDR
+              value: {{ required "accelerator.grpcAddress is required when accelerator.enabled is true" .Values.accelerator.grpcAddress | quote }}
+            - name: ANI_ACCELERATOR_CA_FILE
+              value: {{ .Values.accelerator.tls.caFile | quote }}
+            - name: ANI_ACCELERATOR_CERT_FILE
+              value: {{ .Values.accelerator.tls.certFile | quote }}
+            - name: ANI_ACCELERATOR_KEY_FILE
+              value: {{ .Values.accelerator.tls.keyFile | quote }}
+            - name: ANI_ACCELERATOR_SERVER_NAME
+              value: {{ required "accelerator.serverName is required when accelerator.enabled is true" .Values.accelerator.serverName | quote }}
+            {{- end }}
+            {{- if .Values.governanceQuota.enabled }}
+            - name: ANI_GOVERNANCE_QUOTA_GRPC_ADDR
+              value: {{ required "governanceQuota.grpcAddress is required" .Values.governanceQuota.grpcAddress | quote }}
+            - name: ANI_GOVERNANCE_QUOTA_SERVER_NAME
+              value: {{ required "governanceQuota.serverName is required" .Values.governanceQuota.serverName | quote }}
+            - name: ANI_GOVERNANCE_QUOTA_CA_FILE
+              value: /var/run/secrets/service-client/ca.crt
+            - name: ANI_GOVERNANCE_QUOTA_CERT_FILE
+              value: /var/run/secrets/service-client/tls.crt
+            - name: ANI_GOVERNANCE_QUOTA_KEY_FILE
+              value: /var/run/secrets/service-client/tls.key
+            {{- end }}
+          ports:
+            - name: grpc
+              containerPort: {{ .Values.service.grpcPort }}
+            - name: admin
+              containerPort: {{ .Values.service.adminPort }}
+            - name: lws-webhook
+              containerPort: 9443
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: admin
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: admin
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: lws-webhook-tls
+              mountPath: /var/run/secrets/inference-lws-webhook
+              readOnly: true
+            - name: access-key-encryption
+              mountPath: {{ required "accessKeyEncryption.mountPath is required" (trim .Values.accessKeyEncryption.mountPath) | quote }}
+              readOnly: true
+            - name: server-tls
+              mountPath: {{ .Values.serverTLS.mountPath | quote }}
+              readOnly: true
+            - name: model-tls
+              mountPath: {{ .Values.model.tls.mountPath | quote }}
+              readOnly: true
+            - name: image-runtime-tls
+              mountPath: {{ required "imageRegistry.mountPath is required" (trim .Values.imageRegistry.mountPath) | quote }}
+              readOnly: true
+            {{- if .Values.accelerator.enabled }}
+            - name: accelerator-tls
+              mountPath: /var/run/secrets/accelerator
+              readOnly: true
+            {{- end }}
+            {{- if .Values.governanceQuota.enabled }}
+            - name: service-client-tls
+              mountPath: /var/run/secrets/service-client
+              readOnly: true
+            {{- end }}
+        {{- if .Values.gatewayAuthz.enabled }}
+        - name: gateway-authz
+          image: {{ include "ani-inference.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-inference.gatewayAuthzImage" .))) | quote }}
+          imagePullPolicy: {{ .Values.gatewayAuthz.image.pullPolicy }}
+          env:
+            - name: ANI_GATEWAY_AUTHZ_ADDR
+              value: {{ printf "0.0.0.0:%d" (int .Values.gatewayAuthz.servicePort) | quote }}
+            - name: ANI_GATEWAY_AUTHZ_TIMEOUT
+              value: {{ .Values.gatewayAuthz.timeout | quote }}
+            - name: ANI_GATEWAY_AUTHZ_SOURCE
+              value: {{ .Values.gatewayAuthz.sourceHeaderValue | quote }}
+            - name: ANI_INFERENCE_GRPC_ADDR
+              # This is a sidecar: a Service endpoint requires the entire Pod
+              # to be Ready, which would deadlock the sidecar's initial dial.
+              value: {{ printf "127.0.0.1:%d" (int .Values.service.grpcPort) | quote }}
+            - name: ANI_INFERENCE_CA_FILE
+              value: "/var/run/secrets/gateway-authz/server/ca.crt"
+            - name: ANI_INFERENCE_CLIENT_CERT_FILE
+              value: {{ printf "%s/%s" (trim .Values.gatewayAuthz.tls.mountPath) (trim .Values.gatewayAuthz.tls.certKey) | quote }}
+            - name: ANI_INFERENCE_CLIENT_KEY_FILE
+              value: {{ printf "%s/%s" (trim .Values.gatewayAuthz.tls.mountPath) (trim .Values.gatewayAuthz.tls.keyKey) | quote }}
+            - name: ANI_INFERENCE_SERVER_NAME
+              value: {{ required "serverTLS.certificate.dnsName is required" (trim .Values.serverTLS.certificate.dnsName) | quote }}
+            - name: ANI_INFERENCE_CLIENT_IDENTITY
+              value: {{ required "gatewayAuthz.tls.certificate.dnsName is required" (trim .Values.gatewayAuthz.tls.certificate.dnsName) | quote }}
+          ports:
+            - name: authz
+              containerPort: {{ .Values.gatewayAuthz.servicePort }}
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: authz
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: authz
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: gateway-authz-tls
+              mountPath: {{ .Values.gatewayAuthz.tls.mountPath | quote }}
+              readOnly: true
+            - name: gateway-authz-server-ca
+              mountPath: /var/run/secrets/gateway-authz/server
+              readOnly: true
+        {{- end }}
+      volumes:
+        - name: lws-webhook-tls
+          secret:
+            secretName: {{ include "ani-inference.fullname" . }}-lws-webhook-tls
+        - name: access-key-encryption
+          secret:
+            secretName: {{ required "accessKeyEncryption.existingSecret is required" (trim .Values.accessKeyEncryption.existingSecret) }}
+            items:
+              - key: {{ required "accessKeyEncryption.secretKey is required" (trim .Values.accessKeyEncryption.secretKey) }}
+                path: {{ .Values.accessKeyEncryption.secretKey | quote }}
+        - name: server-tls
+          secret:
+            secretName: {{ required "serverTLS.existingSecret is required" (trim .Values.serverTLS.existingSecret) }}
+        - name: model-tls
+          secret:
+            secretName: {{ required "model.tls.existingSecret is required" (trim .Values.model.tls.existingSecret) }}
+        - name: image-runtime-tls
+          secret:
+            secretName: {{ default .Values.serviceClientTLS.existingSecret .Values.imageRegistry.existingSecret | quote }}
+        {{- if .Values.accelerator.enabled }}
+        - name: accelerator-tls
+          secret:
+            secretName: {{ default .Values.serviceClientTLS.existingSecret .Values.accelerator.tls.secretName | quote }}
+        {{- end }}
+        {{- if .Values.governanceQuota.enabled }}
+        - name: service-client-tls
+          secret:
+            secretName: {{ required "serviceClientTLS.existingSecret is required" .Values.serviceClientTLS.existingSecret }}
+        {{- end }}
+        {{- if .Values.gatewayAuthz.enabled }}
+        - name: gateway-authz-tls
+          secret:
+            secretName: {{ required "gatewayAuthz.tls.existingSecret is required" (trim .Values.gatewayAuthz.tls.existingSecret) }}
+        - name: gateway-authz-server-ca
+          secret:
+            secretName: {{ required "serverTLS.existingSecret is required" (trim .Values.serverTLS.existingSecret) }}
+            items:
+              - key: {{ .Values.serverTLS.caKey }}
+                path: {{ .Values.serverTLS.caKey }}
+        {{- end }}

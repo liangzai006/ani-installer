@@ -1,0 +1,158 @@
+{{- if and $.Values.migration.enabled (or $.Values.governance.enabled $.Release.IsInstall) -}}
+{{- include "ani-resource.validate" . -}}
+{{- $computeOnly := not $.Values.governance.enabled -}}
+{{- $migrations := list (dict "kind" "instance" "target" "compute" "weight" "-40" "secret" $.Values.database.migrationSecret "role" $.Values.database.runtimeRole) -}}
+{{- if $.Values.governance.enabled -}}
+{{- $migrations = append $migrations (dict "kind" "network" "target" "network" "weight" "-30" "secret" $.Values.migration.networkSecret "role" $.Values.migration.networkRuntimeRole) -}}
+{{- $migrations = append $migrations (dict "kind" "image" "target" "image" "weight" "-20" "secret" $.Values.migration.imageSecret "role" $.Values.migration.imageRuntimeRole) -}}
+{{- $migrations = append $migrations (dict "kind" "sandbox" "target" "central" "weight" "-6" "secret" $.Values.database.migrationSecret "role" $.Values.database.runtimeRole) -}}
+{{- end -}}
+{{- range $migration := $migrations }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "ani-resource.fullname" $ }}-migration-{{ $migration.kind }}
+  annotations:
+    helm.sh/hook: {{ if $computeOnly }}pre-install{{ else }}pre-install,pre-upgrade{{ end }}
+    helm.sh/hook-weight: {{ $migration.weight | quote }}
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+  labels:
+    {{- include "ani-resource.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: migration
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: {{ $.Values.migration.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "ani-resource.labels" $ | nindent 8 }}
+        app.kubernetes.io/component: migration
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "ani-resource.podSecurityContext" $ | nindent 8 }}
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        - name: export-migrations
+          image: {{ include "ani-resource.registryImage" (dict "root" $ "image" (include "ani-resource.image" $.Values.image)) | quote }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          command:
+            - /app/bin/server
+            - export-migrations
+            - /materials
+          securityContext:
+            {{- include "ani-resource.securityContext" $ | nindent 12 }}
+          volumeMounts:
+            - name: materials
+              mountPath: /materials
+        - name: validate-migrations
+          image: {{ include "ani-resource.registryImage" (dict "root" $ "image" (printf "%s:%s" $.Values.atlasImage.repository $.Values.atlasImage.tag)) | quote }}
+          command:
+            - /atlas
+          args:
+            - migrate
+            - validate
+            - --dir
+            - {{ printf "file:///materials/migrations/%s" $migration.target | quote }}
+          env:
+            - name: ATLAS_NO_UPDATE_NOTIFIER
+              value: "1"
+          securityContext:
+            {{- include "ani-resource.securityContext" $ | nindent 12 }}
+          volumeMounts:
+            - name: materials
+              mountPath: /materials
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      {{- if not $computeOnly }}
+      containers:
+      {{- end }}
+        - name: migrate
+          image: {{ include "ani-resource.registryImage" (dict "root" $ "image" (printf "%s:%s" $.Values.atlasImage.repository $.Values.atlasImage.tag)) | quote }}
+          workingDir: /materials
+          command:
+            - /atlas
+          args:
+            - migrate
+            - apply
+            - --config
+            - file:///materials/atlas.hcl
+            - --env
+            - {{ $migration.target | quote }}
+            - --tx-mode
+            - file
+            - --allow-dirty
+          env:
+            - name: ATLAS_{{ upper $migration.target }}_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $migration.secret }}
+                  key: {{ $.Values.database.migrationDSNKey }}
+            - name: ATLAS_{{ upper $migration.target }}_RUNTIME_ROLE
+              value: {{ $migration.role | quote }}
+            {{- if eq $migration.target "compute" }}
+            - name: ATLAS_COMPUTE_VM_RUNTIME_ROLE
+              value: {{ $.Values.database.runtimeRole | quote }}
+            {{- else if eq $migration.target "central" }}
+            - name: ATLAS_CENTRAL_SANDBOX_RUNTIME_ROLE
+              value: {{ $.Values.database.runtimeRole | quote }}
+            {{- end }}
+            - name: ATLAS_NO_UPDATE_NOTIFIER
+              value: "1"
+          securityContext:
+            {{- include "ani-resource.securityContext" $ | nindent 12 }}
+          resources:
+            {{- toYaml $.Values.migration.resources | nindent 12 }}
+          volumeMounts:
+            - name: materials
+              mountPath: /materials
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      {{- if $computeOnly }}
+      containers:
+        - name: restrict-compute-runtime
+          image: {{ include "ani-resource.registryImage" (dict "root" $ "image" (include "ani-resource.image" $.Values.bootstrapImage)) | quote }}
+          command:
+            - /bin/sh
+            - -ec
+          args:
+            - |
+              exec psql --dbname="$DATABASE_URL" -X -v ON_ERROR_STOP=1 -v runtime_role="$ANI_COMPUTE_RUNTIME_ROLE" -f /migration/tighten-runtime.sql
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.database.migrationSecret }}
+                  key: {{ $.Values.database.migrationDSNKey }}
+            - name: ANI_COMPUTE_RUNTIME_ROLE
+              value: {{ $.Values.database.runtimeRole | quote }}
+          securityContext:
+            {{- include "ani-resource.securityContext" $ | nindent 12 }}
+          resources:
+            {{- toYaml $.Values.migration.resources | nindent 12 }}
+          volumeMounts:
+            - name: compute-migration-sql
+              mountPath: /migration
+              readOnly: true
+      {{- end }}
+      volumes:
+        - name: materials
+          emptyDir:
+            medium: Memory
+        - name: tmp
+          emptyDir:
+            medium: Memory
+        {{- if $computeOnly }}
+        - name: compute-migration-sql
+          configMap:
+            name: {{ include "ani-resource.fullname" $ }}-compute-migration
+        {{- end }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,69 @@
+global:
+  imageRegistry: ""
+  namespaceRewrite: {}
+
+nameOverride: ''
+fullnameOverride: ''
+jobset:
+  install: true
+  fullnameOverride: jobset
+  image:
+    repository: registry.example.invalid/kubeflow/jobset/jobset
+    tag: v0.10.1
+    pullPolicy: IfNotPresent
+commonLabels: {}
+image:
+  registry: registry.example.invalid
+  repository: kubeflow/trainer/trainer-controller-manager
+  tag: v2.1.0
+  pullPolicy: IfNotPresent
+  pullSecrets: []
+manager:
+  replicas: 1
+  labels: {}
+  annotations: {}
+  volumes: []
+  nodeSelector: {}
+  affinity: {}
+  tolerations: []
+  env: []
+  envFrom: []
+  volumeMounts: []
+  resources: {}
+  securityContext:
+    allowPrivilegeEscalation: false
+    runAsNonRoot: true
+    capabilities:
+      drop:
+      - ALL
+    seccompProfile:
+      type: RuntimeDefault
+  config:
+    health:
+      healthProbeBindAddress: :8081
+      readinessEndpointName: readyz
+      livenessEndpointName: healthz
+    metrics:
+      bindAddress: :8443
+      secureServing: true
+    webhook:
+      port: 9443
+      host: ''
+    leaderElection:
+      leaderElect: true
+      resourceName: trainer.kubeflow.org
+      resourceNamespace: ''
+      leaseDuration: 15s
+      renewDeadline: 10s
+      retryPeriod: 2s
+    controller:
+      groupKindConcurrency:
+        trainJob: 5
+        trainingRuntime: 1
+        clusterTrainingRuntime: 1
+    certManagement:
+      enable: true
+      webhookServiceName: ''
+      webhookSecretName: ''
+webhook:
+  failurePolicy: Fail

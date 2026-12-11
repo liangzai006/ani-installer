@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ani-model
+description: ANI model catalog, storage URL and Kubernetes import controller
+type: application
+version: 0.1.3
+appVersion: 1.7.4-20261204

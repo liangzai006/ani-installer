@@ -1,0 +1,72 @@
+{{- if .Values.provider.kubernetesIdentity }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "ani-accelerator.fullname" . }}-{{ .Release.Namespace }}-reader
+  labels:
+    {{- include "ani-accelerator.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [namespaces]
+    resourceNames: [kube-system]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [nodes, pods, configmaps]
+    verbs: [get, list, watch]
+  # The original initialization worker writes the selected group's node labels.
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [patch]
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [get, list, watch]
+  - apiGroups: [node.k8s.io]
+    resources: [runtimeclasses]
+    verbs: [get, list, watch]
+  - apiGroups: [scheduling.volcano.sh]
+    resources: [queues]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "ani-accelerator.fullname" . }}-{{ .Release.Namespace }}-reader
+  labels:
+    {{- include "ani-accelerator.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "ani-accelerator.fullname" . }}-{{ .Release.Namespace }}-reader
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "ani-accelerator.fullname" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "ani-accelerator.fullname" . }}-rpc-registry
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ani-accelerator.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "ani-accelerator.fullname" . }}-rpc-registry
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ani-accelerator.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "ani-accelerator.fullname" . }}-rpc-registry
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "ani-accelerator.fullname" . }}
+    namespace: {{ .Release.Namespace }}

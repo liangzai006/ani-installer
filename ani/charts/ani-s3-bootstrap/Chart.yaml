@@ -1,0 +1,5 @@
+apiVersion: v2
+name: ani-s3-bootstrap
+description: Model, ModelDev, KFP and Milvus RustFS buckets and identities
+type: application
+version: 0.1.0

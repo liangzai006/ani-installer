@@ -1,0 +1,23 @@
+{{- if .Values.s3Service.enabled }}
+{{- if or (lt (int .Values.s3Service.nodePort) 30000) (gt (int .Values.s3Service.nodePort) 32767) -}}
+{{- fail "s3Service.nodePort must be between 30000 and 32767" -}}
+{{- end }}
+# Expose RustFS native S3 HTTPS only. No extra proxy workload or console port.
+apiVersion: v1
+kind: Service
+metadata:
+  name: ani-model-s3
+  namespace: {{ .Values.s3Service.namespace }}
+  labels:
+    {{- include "ani-model.labels" . | nindent 4 }}
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/instance: ani-rustfs
+    app.kubernetes.io/name: rustfs
+  ports:
+    - name: https-s3
+      port: 9000
+      targetPort: 9000
+      nodePort: {{ .Values.s3Service.nodePort }}
+{{- end }}

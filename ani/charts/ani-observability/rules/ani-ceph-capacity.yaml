@@ -1,0 +1,26 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ani-ceph-capacity
+  namespace: ani-observability
+  labels:
+    release: ani-metrics
+spec:
+  groups:
+    - name: ani-ceph-capacity
+      interval: 30s
+      rules:
+        # 集群原始物理水位：含副本的已用 / 原始总量，保持 0–1。
+        # 不使用 sum(ceph_pool_stored)/total 之类的逻辑量比物理量口径。
+        - record: ani:ceph_cluster_used_ratio
+          expr: |
+            ceph_cluster_total_used_raw_bytes / ceph_cluster_total_bytes
+
+        # Ceph 原生池使用率，保持 0–1；页面显示时乘 100。
+        # 池名只能从 ceph_pool_metadata 关联，且必须带 ani_cluster_id 防止多集群串数据。
+        # 不用 stored/(stored+max_avail) 重算，二者与原生指标不等价。
+        - record: ani:ceph_pool_used_ratio
+          expr: |
+            ceph_pool_percent_used
+              * on (ani_cluster_id, pool_id) group_left(name)
+                ceph_pool_metadata

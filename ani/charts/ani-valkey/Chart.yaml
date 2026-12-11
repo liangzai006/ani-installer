@@ -1,0 +1,5 @@
+apiVersion: v2
+name: ani-valkey
+description: Optional single-instance Valkey foundation for ANI
+type: application
+version: 0.1.0

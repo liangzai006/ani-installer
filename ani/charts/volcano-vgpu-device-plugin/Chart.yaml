@@ -1,0 +1,7 @@
+apiVersion: v2
+appVersion: 1.13.0
+description: A Helm chart for Volcano vGPU Device Plugin
+home: https://github.com/Project-HAMi/volcano-vgpu-device-plugin
+name: volcano-vgpu-device-plugin
+type: application
+version: 1.13.0

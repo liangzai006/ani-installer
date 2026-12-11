@@ -1,0 +1,19 @@
+global:
+  imageRegistry: ""
+  namespaceRewrite: {}
+images:
+  api: ghcr.io/kubeflow/kfp-api-server:2.16.0
+  metadataEnvoy: ghcr.io/kubeflow/kfp-metadata-envoy:2.16.0
+  metadataStore: gcr.io/tfx-oss-public/ml_metadata_store_server:1.14.0
+  metadataWriter: ghcr.io/kubeflow/kfp-metadata-writer:2.16.0
+  persistence: ghcr.io/kubeflow/kfp-persistence-agent:2.16.0
+  scheduler: ghcr.io/kubeflow/kfp-scheduled-workflow-controller:2.16.0
+  driver: docker.changqingyun.cn/kubeflow/kfp-driver:2.16.0
+  launcher: docker.changqingyun.cn/kubeflow/kfp-launcher:2.16.0
+  argoexec: docker.changqingyun.cn/kubeflow/argoexec:v3.7.3
+storage:
+  host: ani-rustfs-svc.ani-platform.svc.cluster.local
+  port: "9000"
+  bucket: ani-kfp-control
+  secret: ani-kfp-control-s3
+  caConfigMap: ani-kfp-ca

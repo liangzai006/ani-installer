@@ -1,0 +1,1 @@
+CREATE DATABASE ani_resource_compute OWNER ani_resource_owner;

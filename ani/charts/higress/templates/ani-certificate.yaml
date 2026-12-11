@@ -1,0 +1,38 @@
+# 修改为对外访问域名；通过 IP 访问时改用 ipAddresses。
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ani-higress-public-tls
+  namespace: {{ .Release.Namespace }}
+  labels:
+    ani.io/bootstrap: kubekey
+spec:
+  secretName: ani-higress-public-tls
+  duration: 2160h
+  renewBefore: 360h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  {{- if .Values.ani.certificate.publicDNS }}
+  dnsNames:
+    - {{ .Values.ani.certificate.publicDNS | quote }}
+  {{- else if not .Values.ani.certificate.publicIP }}
+  dnsNames:
+    {{- toYaml .Values.ani.certificate.dnsNames | nindent 4 }}
+  {{- end }}
+  {{- if .Values.ani.certificate.publicIP }}
+  ipAddresses:
+    - {{ .Values.ani.certificate.publicIP | quote }}
+  {{- else }}
+  {{- with .Values.ani.certificate.ipAddresses }}
+  ipAddresses:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- end }}
+  usages:
+    - digital signature
+    - server auth
+  issuerRef:
+    name: ani-ca
+    kind: ClusterIssuer

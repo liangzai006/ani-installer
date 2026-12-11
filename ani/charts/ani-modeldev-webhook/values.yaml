@@ -1,0 +1,15 @@
+image: ""
+issuer: ani-ca
+configMap: ""
+configSHA256: ""
+materials:
+  configMap: ""
+  sha256: ""
+network:
+  apiServerCIDRs: []
+  kubernetesServiceCIDR: ""
+  apiServerPort: 0
+  kubernetesServicePort: 0
+platformPrincipals: []
+registration:
+  enabled: false

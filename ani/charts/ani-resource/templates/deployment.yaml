@@ -1,0 +1,288 @@
+{{- include "ani-resource.validate" . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ani-resource.fullname" . }}
+  labels:
+    {{- include "ani-resource.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "ani-resource.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ani-resource.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/compute-settings: {{ include "ani-resource.computeConfig" . | sha256sum }}
+        {{- if .Values.governance.enabled }}
+        {{- if .Values.objectStorage.enabled }}
+        ani.io/object-storage-revision: {{ .Release.Revision | quote }}
+        {{- end }}
+        checksum/runtime-values: {{ .Values.runtime | toJson | sha256sum }}
+        {{- $runtimeSecret := lookup "v1" "Secret" .Release.Namespace .Values.governance.runtimeSecret }}
+        {{- if $runtimeSecret }}
+        checksum/runtime-secret-version: {{ $runtimeSecret.metadata.resourceVersion | quote }}
+        {{- end }}
+        {{- end }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- if .Values.governance.enabled }}
+      serviceAccountName: {{ .Values.governance.serviceAccountName }}
+      automountServiceAccountToken: true
+      {{- else }}
+      automountServiceAccountToken: false
+      {{- end }}
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        {{- include "ani-resource.podSecurityContext" . | nindent 8 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        - name: private-runtime-config
+          image: {{ include "ani-resource.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-resource.image" .Values.bootstrapImage))) | quote }}
+          imagePullPolicy: {{ .Values.bootstrapImage.pullPolicy }}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              umask 077
+              test -s /projected/database.dsn
+              cp /projected/database.dsn /private/database.dsn
+              printf '%s\n' "$ANI_COMPUTE_SETTINGS" > /private/compute.json
+              chmod 0600 /private/database.dsn /private/compute.json
+              {{- if .Values.governance.enabled }}
+              # Secrets are projected using symlinks; Resource requires regular
+              # mode-0600 private files. Preserve the source key names.
+              for file in /governance/*; do
+                test -f "$file" || continue
+                case "$(basename "$file")" in database.dsn|compute.json) exit 1;; esac
+                cp -L "$file" "/private/$(basename "$file")"
+                chmod 0600 "/private/$(basename "$file")"
+              done
+              test -s /private/config.yaml
+              {{- if .Values.governance.instanceEnabled }}
+              test -s /private/instance.json
+              {{- end }}
+              {{- if .Values.governance.vmEnabled }}
+              test -s /private/vm.json
+              {{- end }}
+              {{- end }}
+          env:
+            - name: ANI_COMPUTE_SETTINGS
+              value: {{ include "ani-resource.computeConfig" . | quote }}
+          securityContext:
+            {{- include "ani-resource.securityContext" . | nindent 12 }}
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          volumeMounts:
+            - name: projected-runtime
+              mountPath: /projected
+              readOnly: true
+            - name: private-runtime
+              mountPath: /private
+            {{- if .Values.governance.enabled }}
+            - name: governance-runtime
+              mountPath: /governance
+              readOnly: true
+            {{- end }}
+      containers:
+        - name: resource
+          image: {{ include "ani-resource.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-resource.image" .Values.image))) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["-conf", {{ if .Values.governance.enabled }}"/run/ani-resource/config.yaml"{{ else }}"/etc/ani-resource"{{ end }}]
+          env:
+            - name: ANI_NETWORK_MODE
+              value: {{ if .Values.governance.enabled }}governance{{ else }}compute{{ end }}
+            {{- if .Values.governance.enabled }}
+            - name: POD_UID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.uid
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: ANI_RPC_DISCOVERY_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            {{- end }}
+            - name: ANI_COMPUTE_CONFIG_FILE
+              value: /run/ani-resource/compute.json
+            - name: ANI_NETWORK_CLIENT_CA
+              value: /service-identity/ca/ca.crt
+            - name: ANI_NETWORK_TLS_CERT
+              value: /service-identity/server/tls.crt
+            - name: ANI_NETWORK_TLS_KEY
+              value: /service-identity/server/tls.key
+            {{- if .Values.imageRuntime.enabled }}
+            - name: ANI_IMAGE_RUNTIME_ADDR
+              value: {{ printf ":%v" .Values.imageRuntime.port | quote }}
+            - name: ANI_IMAGE_RUNTIME_CA
+              value: /service-identity/ca/ca.crt
+            - name: ANI_IMAGE_RUNTIME_CERT
+              value: /service-identity/server/tls.crt
+            - name: ANI_IMAGE_RUNTIME_KEY
+              value: /service-identity/server/tls.key
+            {{- end }}
+            {{- if and .Values.storageRuntime.enabled .Values.governance.enabled .Values.governance.instanceEnabled }}
+            - name: ANI_STORAGE_RUNTIME_ADDR
+              value: {{ printf ":%v" .Values.storageRuntime.port | quote }}
+            - name: ANI_STORAGE_RUNTIME_CA
+              value: /service-identity/ca/ca.crt
+            - name: ANI_STORAGE_RUNTIME_CERT
+              value: /service-identity/server/tls.crt
+            - name: ANI_STORAGE_RUNTIME_KEY
+              value: /service-identity/server/tls.key
+            {{- end }}
+            {{- if and .Values.governance.enabled .Values.governance.instanceEnabled }}
+            - name: ANI_INSTANCE_CONFIG_FILE
+              value: /run/ani-resource/instance.json
+            - name: ANI_INSTANCE_NEW_INTENTS_ENABLED
+              value: "true"
+            - name: ANI_INSTANCE_RESTART_ENABLED
+              value: "true"
+            - name: ANI_INSTANCE_PVC_MUTATIONS_ENABLED
+              value: "true"
+            {{- end }}
+            {{- if and .Values.governance.enabled .Values.governance.vmEnabled }}
+            - name: ANI_VM_CONFIG_FILE
+              value: /run/ani-resource/vm.json
+            {{- end }}
+          ports:
+            - name: grpc
+              containerPort: {{ .Values.service.grpcPort }}
+            - name: admin
+              containerPort: {{ .Values.service.adminPort }}
+            {{- if .Values.imageRuntime.enabled }}
+            - name: image-runtime
+              containerPort: {{ .Values.imageRuntime.port }}
+            {{- end }}
+            {{- if and .Values.storageRuntime.enabled .Values.governance.enabled .Values.governance.instanceEnabled }}
+            - name: storage-runtime
+              containerPort: {{ .Values.storageRuntime.port }}
+            {{- end }}
+            {{- if and .Values.governance.enabled (or .Values.governance.instanceEnabled .Values.governance.vmEnabled) }}
+            - name: terminal
+              containerPort: {{ .Values.governance.terminalPort }}
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: admin
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: admin
+            periodSeconds: 15
+            timeoutSeconds: 2
+            failureThreshold: 3
+          startupProbe:
+            httpGet:
+              path: /readyz
+              port: admin
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 24
+          securityContext:
+            {{- include "ani-resource.securityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/ani-resource
+              readOnly: true
+            - name: private-runtime
+              mountPath: /run/ani-resource
+              readOnly: true
+            - name: server-tls
+              mountPath: /service-identity/server
+              readOnly: true
+            - name: client-ca
+              mountPath: /service-identity/ca
+              readOnly: true
+            {{- if and .Values.governance.enabled .Values.governance.instanceEnabled }}
+            - name: client-tls
+              mountPath: /service-identity/client
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "ani-resource.fullname" . }}-config
+        - name: projected-runtime
+          secret:
+            secretName: {{ required "database.runtimeSecret is required" .Values.database.runtimeSecret }}
+            defaultMode: 0440
+            items:
+              - key: {{ required "database.runtimeDSNKey is required" .Values.database.runtimeDSNKey }}
+                path: database.dsn
+        - name: private-runtime
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        {{- if .Values.governance.enabled }}
+        - name: governance-runtime
+          secret:
+            secretName: {{ .Values.governance.runtimeSecret }}
+            defaultMode: 0440
+        {{- end }}
+        {{- if and .Values.governance.enabled .Values.governance.instanceEnabled }}
+        - name: client-tls
+          secret:
+            secretName: {{ .Values.governance.clientTlsSecret }}
+            defaultMode: 0440
+        {{- end }}
+        - name: server-tls
+          secret:
+            secretName: {{ required "tls.serverSecret is required" .Values.tls.serverSecret }}
+            defaultMode: 0440
+            items:
+              - key: tls.crt
+                path: tls.crt
+              - key: tls.key
+                path: tls.key
+        - name: client-ca
+          secret:
+            secretName: {{ required "tls.caSecret is required" .Values.tls.caSecret }}
+            defaultMode: 0440
+            items:
+              - key: {{ .Values.tls.caKey }}
+                path: ca.crt
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

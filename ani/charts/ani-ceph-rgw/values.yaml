@@ -1,0 +1,2 @@
+objectStore:
+  replicaSize: 3

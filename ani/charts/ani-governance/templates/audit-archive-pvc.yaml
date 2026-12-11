@@ -1,0 +1,18 @@
+{{- if .Values.auditArchive.createPVC }}
+{{- $jobName := printf "%s-audit-archive" (include "ani-governance.fullname" . | trunc 36 | trimSuffix "-") }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ default $jobName .Values.auditArchive.claimName | quote }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: ["ReadWriteOnce"]
+  volumeMode: Filesystem
+  {{- with .Values.auditArchive.storageClassName }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ required "auditArchive.storageSize is required when creating an archive PVC" .Values.auditArchive.storageSize | quote }}
+{{- end }}

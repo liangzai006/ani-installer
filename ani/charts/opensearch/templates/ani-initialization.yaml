@@ -1,0 +1,229 @@
+{{- $marker := lookup "v1" "ConfigMap" .Release.Namespace "ani-opensearch-initialized" -}}
+{{- $name := "ani-opensearch-initialize" -}}
+{{- if not $marker }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "-30"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "-30"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+rules:
+  - apiGroups: [apps]
+    resources: [statefulsets]
+    resourceNames: [{{ include "opensearch.uname" . | quote }}]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "-29"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ani-opensearch-security-init
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 900
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: security-init
+          image: "{{ include "opensearch.dockerRegistry" . }}{{ include "opensearch.repository" (dict "root" . "repository" .Values.image.repository) }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/usr/share/opensearch/plugins/opensearch-security/tools/securityadmin.sh"]
+          args:
+            - -cd
+            - /security-config
+            - -cacert
+            - /admin-tls/ca.crt
+            - -cert
+            - /admin-tls/tls.crt
+            - -key
+            - /admin-tls/tls.key
+            - -h
+            - {{ printf "%s.%s.svc.cluster.local" (include "opensearch.uname" .) .Release.Namespace | quote }}
+            - -p
+            - {{ .Values.httpPort | quote }}
+            - -icl
+          env:
+            - name: JAVA_HOME
+              value: /usr/share/opensearch/jdk
+            - name: OPENSEARCH_JAVA_HOME
+              value: /usr/share/opensearch/jdk
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 1Gi
+          volumeMounts:
+            - name: security-config
+              mountPath: /security-config
+              readOnly: true
+            - name: admin-tls
+              mountPath: /admin-tls
+              readOnly: true
+      volumes:
+        - name: security-config
+          secret:
+            secretName: {{ .Values.securityConfig.config.securityConfigSecret }}
+            defaultMode: 0440
+        - name: admin-tls
+          secret:
+            secretName: ani-opensearch-admin-tls
+            defaultMode: 0440
+---
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "-30"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+data:
+  initialize.sh: |
+    {{- .Files.Get "files/initialize.sh" | nindent 4 }}
+  log-index-template.json: |
+    {{- .Files.Get "files/log-index-template.json" | nindent 4 }}
+  log-retention-policy.json: |
+    {{- tpl (.Files.Get "files/log-retention-policy.json") . | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 900
+  template:
+    spec:
+      {{- if not $marker }}
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: true
+      {{- else }}
+      automountServiceAccountToken: false
+      {{- end }}
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: configure-logs
+          image: "{{ include "opensearch.dockerRegistry" . }}{{ include "opensearch.repository" (dict "root" . "repository" .Values.initialization.hookImage.repository) }}:{{ .Values.initialization.hookImage.tag }}"
+          imagePullPolicy: {{ .Values.initialization.hookImage.pullPolicy }}
+          command: ["/bin/sh", "/scripts/initialize.sh"]
+          env:
+            - name: RESTART_OPENSEARCH
+              value: {{ not $marker | quote }}
+            - name: OPENSEARCH_ENDPOINT
+              value: {{ printf "https://%s.%s.svc.cluster.local:%v" (include "opensearch.uname" .) .Release.Namespace .Values.httpPort | quote }}
+            - name: OPENSEARCH_STATEFULSET
+              value: {{ include "opensearch.uname" . | quote }}
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: admin-tls
+              mountPath: /admin-tls
+              readOnly: true
+            - name: work
+              mountPath: /work
+      volumes:
+        - name: scripts
+          configMap:
+            name: {{ $name }}
+        - name: admin-tls
+          secret:
+            secretName: ani-opensearch-admin-tls
+            defaultMode: 0440
+        - name: work
+          emptyDir:
+            medium: Memory
+{{- if not $marker }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ani-opensearch-initialized
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "10"
+    helm.sh/hook-delete-policy: hook-failed
+    helm.sh/resource-policy: keep
+immutable: true
+data:
+  initialized: "true"
+{{- end }}

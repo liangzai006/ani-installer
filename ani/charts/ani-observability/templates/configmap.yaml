@@ -1,0 +1,50 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ani-observability-config
+data:
+  config.yaml: |
+    server:
+      grpc:
+        network: tcp
+        addr: 0.0.0.0:19090
+        timeout: 6s
+      admin:
+        network: tcp
+        addr: 0.0.0.0:19091
+        timeout: 1s
+      shutdown_timeout: 10s
+    governance:
+      tls_cert_file: /etc/ani-observability/tls/tls.crt
+      tls_key_file: /etc/ani-observability/tls/tls.key
+      client_ca_file: /etc/ani-observability/tls/ca.crt
+    monitoring:
+      prometheus_timeout: 4s
+      max_concurrent_requests: 16
+      max_concurrent_requests_per_tenant: 4
+      datasources:
+        - cluster_id: {{ required "clusterID is required" .Values.clusterID | quote }}
+          address: {{ required "prometheusURL is required" .Values.prometheusURL | quote }}
+          bearer_token_file: ""
+          tls_ca_file: ""
+          tls_server_name: ""
+    {{- if .Values.logs.enabled }}
+    logs:
+      source_id: {{ .Values.logs.sourceID | quote }}
+      opensearch:
+        endpoint: {{ .Values.logs.opensearchEndpoint | quote }}
+        server_name: {{ .Values.logs.opensearchServerName | quote }}
+        ca_file: /etc/ani-observability/logs/ca.crt
+        username_file: /etc/ani-observability/logs/username
+        password_file: /etc/ani-observability/logs/password
+        index_prefix: {{ .Values.logs.indexPrefix | quote }}
+      redis:
+        address: {{ .Values.logs.redisAddress | quote }}
+        username_file: ""
+        password_file: /etc/ani-observability/logs/redis-password
+        db: {{ .Values.logs.redisDB }}
+        tls_ca_file: ""
+        tls_server_name: ""
+      token_key_file: /etc/ani-observability/logs/token-hmac-key
+      source_profile_file: /etc/ani-observability/logs-profile/source-profile.json
+    {{- end }}

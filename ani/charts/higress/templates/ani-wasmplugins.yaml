@@ -1,0 +1,16 @@
+{{- range $name, $spec := .Values.ani.plugins }}
+{{- if or (ne $name "ani-ai-proxy") $.Values.ani.aiProxy.enabled }}
+---
+apiVersion: extensions.higress.io/v1alpha1
+kind: WasmPlugin
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    ani.liangzai006.io/environment: ani-inference-batch2
+    ani.liangzai006.io/purpose: inference-gateway
+spec:
+{{- $plugin := deepCopy $spec }}
+{{ toYaml $plugin | indent 2 }}
+{{- end }}
+{{- end }}

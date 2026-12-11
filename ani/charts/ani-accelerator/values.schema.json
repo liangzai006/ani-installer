@@ -1,0 +1,346 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "image",
+    "bootstrapImage",
+    "imagePullSecrets",
+    "nameOverride",
+    "fullnameOverride",
+    "replicaCount",
+    "database",
+    "tls",
+    "signing",
+    "security",
+    "provider",
+    "accelerator",
+    "service",
+    "resources",
+    "podAnnotations",
+    "podLabels",
+    "nodeSelector",
+    "tolerations",
+    "affinity"
+  ],
+  "properties": {
+    "image": {
+      "$ref": "#/definitions/image"
+    },
+    "bootstrapImage": {
+      "$ref": "#/definitions/image"
+    },
+    "imagePullSecrets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/definitions/name"
+          }
+        }
+      }
+    },
+    "nameOverride": {
+      "type": "string",
+      "maxLength": 63,
+      "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+    },
+    "fullnameOverride": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 63,
+      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+    },
+    "replicaCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3
+    },
+    "database": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runtimeSecret",
+        "runtimeDSNKey",
+        "migrationSecret"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "runtimeSecret": {
+          "$ref": "#/definitions/name"
+        },
+        "runtimeDSNKey": {
+          "$ref": "#/definitions/secretKey"
+        },
+        "migrationSecret": {
+          "$ref": "#/definitions/name"
+        },
+        "server": {
+          "type": "object"
+        },
+        "hookImage": {
+          "type": "object"
+        }
+      }
+    },
+    "tls": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "serverSecret",
+        "caSecret",
+        "caKey"
+      ],
+      "properties": {
+        "serverSecret": {
+          "$ref": "#/definitions/name"
+        },
+        "caSecret": {
+          "$ref": "#/definitions/name"
+        },
+        "caKey": {
+          "$ref": "#/definitions/secretKey"
+        }
+      }
+    },
+    "signing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cursorSecret",
+        "cursorKey"
+      ],
+      "properties": {
+        "cursorSecret": {
+          "$ref": "#/definitions/name"
+        },
+        "cursorKey": {
+          "$ref": "#/definitions/secretKey"
+        }
+      }
+    },
+    "security": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "governanceDNSName",
+        "inferenceDNSName",
+        "resourceDNSName",
+        "modeldevDNSName",
+        "nodeAgentDNSName"
+      ],
+      "properties": {
+        "governanceDNSName": {
+          "const": "ani-governance"
+        },
+        "inferenceDNSName": {
+          "const": "ani-inference-service"
+        },
+        "resourceDNSName": {
+          "const": "ani-resource-service"
+        },
+        "modeldevDNSName": {
+          "const": "ani-modeldev-service"
+        },
+        "nodeAgentDNSName": {
+          "const": ""
+        }
+      }
+    },
+    "provider": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "connections"
+      ],
+      "properties": {
+        "kubernetesIdentity": {
+          "type": "boolean"
+        },
+        "connections": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "accelerator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "maxReplicas",
+        "freshnessSeconds",
+        "collectIntervalSeconds"
+      ],
+      "properties": {
+        "maxReplicas": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "freshnessSeconds": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 300
+        },
+        "collectIntervalSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60
+        }
+      }
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "grpcPort",
+        "adminPort"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 63,
+          "pattern": "^[a-z]([-a-z0-9]*[a-z0-9])?$"
+        },
+        "grpcPort": {
+          "$ref": "#/definitions/port"
+        },
+        "adminPort": {
+          "$ref": "#/definitions/port"
+        }
+      }
+    },
+    "resources": {
+      "type": "object"
+    },
+    "podAnnotations": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "podLabels": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "nodeSelector": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "tolerations": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "affinity": {
+      "type": "object"
+    },
+    "observability": {
+      "type": "object"
+    },
+    "global": {
+      "type": "object",
+      "properties": {
+        "imageRegistry": {
+          "type": "string"
+        },
+        "namespaceRewrite": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      }
+    },
+    "atlasImage": {
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 253,
+      "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$"
+    },
+    "secretKey": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[a-zA-Z0-9._-]+$"
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repository",
+        "tag",
+        "digest",
+        "pullPolicy"
+      ],
+      "properties": {
+        "repository": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$"
+        },
+        "tag": {
+          "type": "string",
+          "pattern": "^$|^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$"
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^$|^sha256:[a-f0-9]{64}$"
+        },
+        "pullPolicy": {
+          "type": "string",
+          "enum": [
+            "IfNotPresent",
+            "Never",
+            "Always"
+          ]
+        }
+      },
+      "anyOf": [
+        {
+          "properties": {
+            "digest": {
+              "minLength": 71
+            }
+          }
+        },
+        {
+          "properties": {
+            "tag": {
+              "minLength": 1,
+              "not": {
+                "const": "latest"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    }
+  }
+}

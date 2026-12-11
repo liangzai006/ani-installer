@@ -1,0 +1,44 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ .Values.tls.serverSecret }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  secretName: {{ .Values.tls.serverSecret }}
+  duration: 2160h
+  renewBefore: 360h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  dnsNames:
+    - ani-network-service
+    - ani-resource-grpc.ani-system.svc.cluster.local
+  usages:
+    - digital signature
+    - server auth
+  issuerRef:
+    name: ani-ca
+    kind: ClusterIssuer
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ .Values.governance.clientTlsSecret }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  secretName: {{ .Values.governance.clientTlsSecret }}
+  duration: 2160h
+  renewBefore: 360h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  dnsNames:
+    - ani-resource-service
+  usages:
+    - digital signature
+    - client auth
+  issuerRef:
+    name: ani-ca
+    kind: ClusterIssuer

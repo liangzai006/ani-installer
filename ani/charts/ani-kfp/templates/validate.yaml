@@ -1,0 +1,3 @@
+{{- if ne .Release.Namespace "kubeflow" -}}
+{{- fail "KFP requires namespace kubeflow" -}}
+{{- end -}}

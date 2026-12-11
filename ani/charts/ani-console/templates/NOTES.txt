@@ -1,0 +1,16 @@
+ANI Console release: {{ .Release.Name }}
+Namespace: {{ .Release.Namespace }}
+Governance backend: http://{{ .Values.backend.host }}:{{ .Values.backend.port }}
+
+{{- if eq .Values.service.type "NodePort" }}
+
+Get the NodePort and open http://<node-ip>:<node-port>:
+  kubectl -n {{ .Release.Namespace }} get service {{ include "ani-console.fullname" . }}
+{{- else }}
+
+Access the Console with:
+  kubectl -n {{ .Release.Namespace }} port-forward service/{{ include "ani-console.fullname" . }} 8080:{{ .Values.service.port }}
+  http://127.0.0.1:8080
+{{- end }}
+
+The HTTP probes check the frontend only. Validate login and the Governance API separately.

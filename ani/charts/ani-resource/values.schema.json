@@ -1,0 +1,490 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "image",
+    "bootstrapImage",
+    "compute",
+    "database",
+    "tls",
+    "service",
+    "migration"
+  ],
+  "properties": {
+    "storageRuntime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "port"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "port": {
+          "$ref": "#/definitions/port"
+        }
+      }
+    },
+    "imageRuntime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "port"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "port": {
+          "$ref": "#/definitions/port"
+        }
+      }
+    },
+    "image": {
+      "$ref": "#/definitions/image"
+    },
+    "bootstrapImage": {
+      "$ref": "#/definitions/image"
+    },
+    "imagePullSecrets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/definitions/name"
+          }
+        }
+      }
+    },
+    "nameOverride": {
+      "type": "string"
+    },
+    "fullnameOverride": {
+      "$ref": "#/definitions/name"
+    },
+    "replicaCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3
+    },
+    "compute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "clusterID"
+      ],
+      "properties": {
+        "clusterID": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$"
+        }
+      }
+    },
+    "governance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "runtimeSecret",
+        "clientTlsSecret",
+        "instanceEnabled",
+        "vmEnabled",
+        "serviceAccountName",
+        "rbac",
+        "terminalPort"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "installationID": {
+          "type": "string"
+        },
+        "runtimeSecret": {
+          "$ref": "#/definitions/name"
+        },
+        "clientTlsSecret": {
+          "$ref": "#/definitions/name"
+        },
+        "instanceEnabled": {
+          "type": "boolean"
+        },
+        "vmEnabled": {
+          "type": "boolean"
+        },
+        "serviceAccountName": {
+          "$ref": "#/definitions/name"
+        },
+        "tenantNamespaces": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/name"
+          }
+        },
+        "mediaNamespaces": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/name"
+          }
+        },
+        "kcnNamespace": {
+          "$ref": "#/definitions/name"
+        },
+        "rbac": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "create"
+          ],
+          "properties": {
+            "create": {
+              "type": "boolean"
+            }
+          }
+        },
+        "terminalPort": {
+          "$ref": "#/definitions/port"
+        }
+      }
+    },
+    "database": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runtimeSecret",
+        "runtimeDSNKey",
+        "migrationSecret",
+        "migrationDSNKey",
+        "runtimeRole"
+      ],
+      "properties": {
+        "runtimeSecret": {
+          "$ref": "#/definitions/name"
+        },
+        "runtimeDSNKey": {
+          "$ref": "#/definitions/secretKey"
+        },
+        "migrationSecret": {
+          "$ref": "#/definitions/name"
+        },
+        "migrationDSNKey": {
+          "$ref": "#/definitions/secretKey"
+        },
+        "runtimeRole": {
+          "type": "string",
+          "pattern": "^[a-z_][a-z0-9_]{0,62}$"
+        },
+        "server": {
+          "type": "object"
+        },
+        "hookImage": {
+          "type": "object"
+        }
+      }
+    },
+    "tls": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "serverSecret",
+        "caSecret",
+        "caKey"
+      ],
+      "properties": {
+        "serverSecret": {
+          "$ref": "#/definitions/name"
+        },
+        "caSecret": {
+          "$ref": "#/definitions/name"
+        },
+        "caKey": {
+          "$ref": "#/definitions/secretKey"
+        }
+      }
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "grpcPort",
+        "adminPort"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 63,
+          "pattern": "^[a-z]([-a-z0-9]*[a-z0-9])?$"
+        },
+        "grpcPort": {
+          "$ref": "#/definitions/port"
+        },
+        "adminPort": {
+          "$ref": "#/definitions/port"
+        }
+      }
+    },
+    "resources": {
+      "type": "object"
+    },
+    "podAnnotations": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "podLabels": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "nodeSelector": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "tolerations": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "affinity": {
+      "type": "object"
+    },
+    "migration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "activeDeadlineSeconds",
+        "resources"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "instance",
+            "network",
+            "image",
+            "vm",
+            "sandbox"
+          ]
+        },
+        "networkSecret": {
+          "$ref": "#/definitions/name"
+        },
+        "networkRuntimeRole": {
+          "type": "string",
+          "pattern": "^[a-z_][a-z0-9_]{0,62}$"
+        },
+        "imageSecret": {
+          "$ref": "#/definitions/name"
+        },
+        "imageRuntimeRole": {
+          "type": "string",
+          "pattern": "^[a-z_][a-z0-9_]{0,62}$"
+        },
+        "activeDeadlineSeconds": {
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 1800
+        },
+        "resources": {
+          "type": "object"
+        }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "required": [
+        "sources",
+        "configuration",
+        "instance",
+        "vm"
+      ],
+      "properties": {
+        "sources": {
+          "type": "object",
+          "required": [
+            "networkSecret",
+            "imageSecret",
+            "harborNamespace",
+            "harborAdminSecret",
+            "harborTLSSecret"
+          ],
+          "properties": {
+            "networkSecret": {
+              "$ref": "#/definitions/name"
+            },
+            "imageSecret": {
+              "$ref": "#/definitions/name"
+            },
+            "harborNamespace": {
+              "$ref": "#/definitions/name"
+            },
+            "harborAdminSecret": {
+              "$ref": "#/definitions/name"
+            },
+            "harborTLSSecret": {
+              "$ref": "#/definitions/name"
+            }
+          }
+        },
+        "configuration": {
+          "type": "object"
+        },
+        "instance": {
+          "type": "object"
+        },
+        "vm": {
+          "type": "object"
+        }
+      }
+    },
+    "objectStorage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "namespace": {
+          "type": "string"
+        },
+        "service": {
+          "type": "string"
+        },
+        "credentialsSecret": {
+          "type": "string"
+        },
+        "caConfigMap": {
+          "type": "string"
+        },
+        "browserEndpoint": {
+          "type": "string"
+        },
+        "tenantBucketPrefix": {
+          "type": "string"
+        },
+        "hookImage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "repository",
+            "tag",
+            "pullPolicy"
+          ],
+          "properties": {
+            "repository": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$"
+            },
+            "tag": {
+              "type": "string",
+              "pattern": "^$|^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$"
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^$|^sha256:[a-f0-9]{64}$"
+            },
+            "pullPolicy": {
+              "type": "string",
+              "enum": [
+                "IfNotPresent",
+                "Never",
+                "Always"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "global": {
+      "type": "object",
+      "properties": {
+        "imageRegistry": {
+          "type": "string"
+        },
+        "namespaceRewrite": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      }
+    },
+    "atlasImage": {
+      "type": "object"
+    }
+  },
+  "definitions": {
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repository",
+        "tag",
+        "digest",
+        "pullPolicy"
+      ],
+      "properties": {
+        "repository": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$"
+        },
+        "tag": {
+          "type": "string",
+          "pattern": "^$|^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$"
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^$|^sha256:[a-f0-9]{64}$"
+        },
+        "pullPolicy": {
+          "type": "string",
+          "enum": [
+            "IfNotPresent",
+            "Never",
+            "Always"
+          ]
+        }
+      }
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 253,
+      "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$"
+    },
+    "secretKey": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[a-zA-Z0-9._-]+$"
+    },
+    "port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    }
+  }
+}

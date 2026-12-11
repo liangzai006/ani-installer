@@ -1,0 +1,25 @@
+global:
+  imageRegistry: ""
+  namespaceRewrite: {}
+profile: model
+installationID: ''
+endpoint: https://ani-rustfs-svc.ani-platform.svc.cluster.local:9000
+consoleURL: ''
+modelVersioning: true
+milvus:
+  owner: ''
+  bucket: ani-milvus-objects
+  rootPath: files
+  secret: ani-milvus-rustfs
+source:
+  namespace: ani-platform
+  service: ani-rustfs-svc
+  rootSecret: ani-rustfs-root
+  caConfigMap: ani-rustfs-ca
+hookImage:
+  repository: docker.io/natsio/nats-box
+  tag: 0.19.7
+  pullPolicy: IfNotPresent
+clientImage:
+  repository: docker.io/rustfs/rc
+  tag: v0.1.36

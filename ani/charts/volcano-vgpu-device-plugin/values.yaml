@@ -1,0 +1,174 @@
+global:
+  imageRegistry: ""
+  namespaceRewrite: {}
+# Default values for volcano-vgpu-device-plugin
+
+namespace: kube-system
+
+image:
+  repository: docker.io/projecthami/volcano-vgpu-device-plugin
+  # Overrides the image tag whose default is the chart appVersion
+  tag: ""
+  pullPolicy: IfNotPresent
+
+monitor:
+  enabled: true
+  image:
+    repository: docker.io/projecthami/volcano-vgpu-device-plugin
+    # Overrides the image tag whose default is the chart appVersion
+    tag: ""
+    pullPolicy: IfNotPresent
+
+# Device configuration (volcano-vgpu-device-config)
+deviceConfig:
+  nvidia:
+    resourceCountName: "volcano.sh/vgpu-number"
+    resourceMemoryName: "volcano.sh/vgpu-memory"
+    resourceMemoryPercentageName: "volcano.sh/vgpu-memory-percentage"
+    resourceCoreName: "volcano.sh/vgpu-cores"
+    overwriteEnv: false
+    defaultMemory: 0
+    defaultCores: 0
+    defaultGPUNum: 1
+    deviceSplitCount: 1
+    deviceMemoryScaling: 1
+    deviceCoreScaling: 1
+    gpuMemoryFactor: 1
+    knownMigGeometries:
+      - models: ["A30"]
+        allowedGeometries:
+          - group: group1
+            geometries:
+              - name: 1g.6gb
+                memory: 6144
+                count: 4
+          - group: group2
+            geometries:
+              - name: 2g.12gb
+                memory: 12288
+                count: 2
+          - group: group3
+            geometries:
+              - name: 4g.24gb
+                memory: 24576
+                count: 1
+      - models: ["A100-SXM4-40GB", "A100-40GB-PCIe", "A100-PCIE-40GB", "A100-SXM4-40GB"]
+        allowedGeometries:
+          - group: "group1"
+            geometries:
+              - name: 1g.5gb
+                memory: 5120
+                count: 7
+          - group: "group2"
+            geometries:
+              - name: 2g.10gb
+                memory: 10240
+                count: 3
+              - name: 1g.5gb
+                memory: 5120
+                count: 1
+          - group: "group3"
+            geometries:
+              - name: 3g.20gb
+                memory: 20480
+                count: 2
+          - group: "group4"
+            geometries:
+              - name: 7g.40gb
+                memory: 40960
+                count: 1
+      - models: ["A100-SXM4-80GB", "A100-80GB-PCIe", "A100-PCIE-80GB"]
+        allowedGeometries:
+          - group: "group1"
+            geometries:
+              - name: 1g.10gb
+                memory: 9728
+                count: 7
+          - group: "group2"
+            geometries:
+              - name: 2g.20gb
+                memory: 19968
+                count: 3
+              - name: 1g.10gb
+                memory: 9728
+                count: 1
+          - group: "group3"
+            geometries:
+              - name: 3g.40gb
+                memory: 40192
+                count: 2
+          - group: "group4"
+            geometries:
+              - name: 7g.80gb
+                memory: 80896
+                count: 1
+
+# Node configuration (volcano-vgpu-node-config)
+# Generated and mounted in daemonset when enabled is true and configs is non-empty.
+nodeConfig:
+  enabled: true
+  configs: []
+    # Sample node configuration:
+    # - name: "aio-node67"
+    #   operatingmode: "hami-core"
+    #   devicememoryscaling: 1.8
+    #   devicesplitcount: 10
+    #   migstrategy: "none"
+    #   filterdevices:
+    #     uuid: []
+    #     index: []
+
+# RBAC configuration
+rbac:
+  create: true
+  serviceAccountName: volcano-device-plugin
+
+# Daemonset configuration
+daemonset:
+  priorityClassName: "system-node-critical"
+
+# RuntimeClass for the device-plugin daemonset (e.g. "nvidia" for containerd clusters where runc is default)
+runtimeClassName: nvidia
+
+# Host paths
+hostPaths:
+  devicePlugin: /var/lib/kubelet/device-plugins
+  vgpuLib: /usr/local/vgpu
+  tmp: /tmp
+  docker: /run/docker
+  containerd: /run/containerd
+  sys: /sys
+  var: /var
+
+# Node selector
+nodeSelector: {}
+
+# Affinity
+affinity: {}
+
+# Tolerations for the pod
+tolerations:
+- operator: Exists
+
+# Logging configuration
+logging:
+  klogLevel: "2"
+
+cdi:
+  enabled: false
+  deviceListStrategy: "cdi-annotations"
+  nvidiaHookPath: "/usr/bin/nvidia-ctk"
+  nvidiaDriverRoot: "/"
+
+# nvml-mock configuration for testing without real GPUs
+# When enabled, the device-plugin will use the fake NVML library from nvml-mock
+# to simulate GPU devices. The monitor container is automatically disabled.
+# Mutually exclusive with cdi.enabled — nvmlMock sets its own driver root and
+# discovery strategy, which would override CDI. The chart fails if both are set.
+# See: https://github.com/nvidia/k8s-test-infra
+nvmlMock:
+  enabled: false
+  # driverRoot is the host-side path where nvml-mock installs the fake driver
+  # (e.g., /var/lib/nvml-mock/driver). This path is mounted into the container
+  # and used as both NVIDIA_DRIVER_ROOT and CONTAINER_DRIVER_ROOT.
+  driverRoot: /var/lib/nvml-mock/driver

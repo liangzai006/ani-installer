@@ -1,0 +1,63 @@
+{{- $controller := required "controllerImage is required" (include "ani-kfp-argo.registryImage" (dict "root" . "image" .Values.controllerImage)) -}}
+{{- $executor := required "executorImage is required" (include "ani-kfp-argo.registryImage" (dict "root" . "image" .Values.executorImage)) -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: workflow-controller-configmap
+  namespace: {{ .Release.Namespace }}
+data:
+  executor: |
+    image: {{ $executor | quote }}
+    imagePullPolicy: IfNotPresent
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      allowPrivilegeEscalation: false
+      capabilities: {drop: [ALL]}
+      seccompProfile: {type: RuntimeDefault}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: workflow-controller
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: workflow-controller}
+  template:
+    metadata:
+      labels: {app: workflow-controller}
+    spec:
+      serviceAccountName: argo
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      nodeSelector: {kubernetes.io/os: linux}
+      containers:
+        - name: workflow-controller
+          image: {{ $controller | quote }}
+          imagePullPolicy: IfNotPresent
+          command: [workflow-controller]
+          args: ["--configmap", "workflow-controller-configmap", "--executor-image", {{ $executor | quote }}]
+          env:
+            - name: LEADER_ELECTION_IDENTITY
+              valueFrom:
+                fieldRef: {fieldPath: metadata.name}
+          ports:
+            - {name: metrics, containerPort: 9090}
+            - {name: health, containerPort: 6060}
+          livenessProbe:
+            httpGet: {port: health, path: /healthz}
+            failureThreshold: 3
+            initialDelaySeconds: 90
+            periodSeconds: 60
+            timeoutSeconds: 30
+          resources:
+            requests: {cpu: 100m, memory: 500Mi}
+          securityContext:
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            seccompProfile: {type: RuntimeDefault}

@@ -1,0 +1,10 @@
+global:
+  imageRegistry: ""
+  namespaceRewrite: {}
+image: docker.io/library/mysql:8.4.11
+storage:
+  className: ""
+  size: 20Gi
+credentials:
+  rootSecret: ani-kfp-mysql-root
+  applicationSecret: mysql-secret

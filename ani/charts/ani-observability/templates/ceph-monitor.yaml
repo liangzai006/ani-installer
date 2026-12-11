@@ -1,0 +1,64 @@
+# Ceph mgr prometheus module（9283/metrics）：集群、池、OSD 状态与健康。
+# 选择器只使用 Service 的 metadata labels；active mgr 由 Service 的 spec.selector 完成。
+# rook-ceph-mgr-dashboard 也带相同 app/rook_cluster 标签，但没有 http-metrics 端口，
+# ServiceMonitor 按端口名只会为 mgr 生成目标。
+# ani_cluster_id 由 KK 在安装时传入，与业务服务使用同一集群身份。
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ani-metrics-ceph
+  namespace: {{ .Values.metricsNamespace }}
+  labels:
+    release: ani-metrics          # 必须与 Prometheus CR 的 serviceMonitorSelector 一致
+spec:
+  namespaceSelector:
+    matchNames: [rook-ceph]
+  selector:
+    matchLabels:
+      app: rook-ceph-mgr
+      rook_cluster: rook-ceph
+  endpoints:
+    - port: http-metrics
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      # target relabeling 同时覆盖抓取样本和 Prometheus 生成的 up 序列。
+      relabelings:
+        - action: replace
+          targetLabel: ani_cluster_id
+          replacement: {{ .Values.clusterID | quote }}
+
+---
+# Ceph exporter（9926/metrics）：每个 OSD 的容量。
+# exporter 以 DaemonSet 运行，每个节点一个 Pod；Prometheus 会发现全部 endpoint，
+# 只 curl Service ClusterIP 只会命中其中一个 Pod。
+# 默认只保留 stat_bytes / stat_bytes_used；需要 OSD 延迟或 IO 时再放开 keep 白名单。
+# ani_cluster_id 由 KK 在安装时传入，与业务服务使用同一集群身份。
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ani-metrics-ceph-exporter
+  namespace: {{ .Values.metricsNamespace }}
+  labels:
+    release: ani-metrics
+spec:
+  namespaceSelector:
+    matchNames: [rook-ceph]
+  selector:
+    matchLabels:
+      app: rook-ceph-exporter
+      rook_cluster: rook-ceph
+  endpoints:
+    - port: ceph-exporter-http-metrics
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      relabelings:
+        - action: replace
+          targetLabel: ani_cluster_id
+          replacement: {{ .Values.clusterID | quote }}
+      metricRelabelings:
+        - sourceLabels: [__name__]
+          regex: ceph_osd_stat_bytes|ceph_osd_stat_bytes_used
+          action: keep
+

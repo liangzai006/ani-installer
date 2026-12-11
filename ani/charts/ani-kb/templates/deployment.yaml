@@ -1,0 +1,176 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kb-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kb-service
+  template:
+    metadata:
+      labels:
+        app: kb-service
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: kb-service
+          image: {{ include "ani-kb.registryImage" (dict "root" . "image" (include "ani-kb.image" .Values.image)) | quote }}
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: ani-kb-database
+                  key: dsn
+            - name: RUSTFS_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ani-kb-rustfs
+                  key: RUSTFS_ACCESS_KEY
+            - name: RUSTFS_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ani-kb-rustfs
+                  key: RUSTFS_SECRET_KEY
+            - name: SSL_CERT_FILE
+              value: /etc/ani-ca/ca.crt
+          envFrom:
+            - configMapRef:
+                name: ani-kb-config
+            - secretRef:
+                name: ani-kb-credentials
+          ports:
+            - name: grpc
+              containerPort: 50053
+            - name: http
+              containerPort: 8002
+          startupProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 2
+          resources:
+            requests: {cpu: "1", memory: 1Gi}
+            limits: {cpu: "2", memory: 2Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: ca
+              mountPath: /etc/ani-ca
+              readOnly: true
+            - name: inference-tls
+              mountPath: /etc/ani-inference-tls
+              readOnly: true
+            - name: grpc-tls
+              mountPath: /etc/ani-kb-tls
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: ca
+          configMap:
+            name: ani-kb-ca
+        - name: inference-tls
+          secret:
+            secretName: ani-kb-inference-tls
+        - name: grpc-tls
+          secret:
+            secretName: {{ .Values.serverTLS.secretName }}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rag-engine
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rag-engine
+  template:
+    metadata:
+      labels:
+        app: rag-engine
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: rag-engine
+          image: {{ include "ani-kb.registryImage" (dict "root" . "image" (include "ani-kb.image" .Values.ragImage)) | quote }}
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: SSL_CERT_FILE
+              value: /etc/ani-ca/ca.crt
+            - name: HOME
+              value: /tmp
+            - name: XDG_CACHE_HOME
+              value: /tmp/.cache
+            - name: HF_HOME
+              value: /tmp/.cache/hf
+          envFrom:
+            - configMapRef:
+                name: ani-rag-engine-config
+            - secretRef:
+                name: ani-kb-credentials
+          ports:
+            - name: grpc
+              containerPort: 50052
+            - name: http
+              containerPort: 8001
+          startupProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 2
+          resources:
+            requests: {cpu: "1", memory: 1Gi}
+            limits: {cpu: "2", memory: 2Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: ca
+              mountPath: /etc/ani-ca
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: ca
+          configMap:
+            name: ani-kb-ca
+        - name: tmp
+          emptyDir: {}

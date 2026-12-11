@@ -1,0 +1,5 @@
+apiVersion: v2
+name: ani-postgresql
+description: Optional single-instance PostgreSQL foundation for ANI
+type: application
+version: 0.1.0

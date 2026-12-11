@@ -1,0 +1,73 @@
+{{- $config := .Values.auditArchive }}
+{{- $jobName := printf "%s-audit-archive" (include "ani-governance.fullname" . | trunc 36 | trimSuffix "-") }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $jobName }}
+  labels:
+    app.kubernetes.io/name: {{ $jobName }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  schedule: {{ $config.schedule | quote }}
+  timeZone: {{ $config.timeZone | quote }}
+  suspend: {{ $config.suspend }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      parallelism: 1
+      completions: 1
+      backoffLimit: {{ $config.backoffLimit }}
+      activeDeadlineSeconds: {{ $config.activeDeadlineSeconds }}
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: {{ $jobName }}
+            app.kubernetes.io/instance: {{ .Release.Name }}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          serviceAccountName: {{ include "ani-governance.serviceAccountName" . }}
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- toYaml .Values.podSecurityContext | nindent 12 }}
+          {{- with .Values.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.tolerations }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          containers:
+            - name: admin
+              image: {{ include "ani-governance.registryImage" (dict "root" $ "image" (include "ani-governance.image" .Values.adminImage)) | quote }}
+              imagePullPolicy: {{ .Values.adminImage.pullPolicy }}
+              command: ["/app/bin/admin"]
+              args:
+                - audit-archive
+                - --timeout
+                - {{ $config.timeout | quote }}
+                - --archive-dir
+                - {{ $config.directory | quote }}
+                - --retention-days
+                - {{ $config.retentionDays | quote }}
+              securityContext:
+                {{- toYaml .Values.securityContext | nindent 16 }}
+              env:
+                - name: ANI_DATABASE_DSN
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ required "config.existingSecret is required" .Values.config.existingSecret }}
+                      key: {{ .Values.config.runtimeDSNKey }}
+              volumeMounts:
+                - name: audit-archive
+                  mountPath: {{ $config.directory | quote }}
+          volumes:
+            - name: audit-archive
+              persistentVolumeClaim:
+                claimName: {{ default $jobName $config.claimName | quote }}

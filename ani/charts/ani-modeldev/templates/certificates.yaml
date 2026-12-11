@@ -1,0 +1,18 @@
+{{- if .Values.tls.certManager.enabled -}}
+{{- range $item := list (dict "name" "ani-modeldev-server" "secret" .Values.tls.serverSecret "dns" (list .Values.tls.serverName) "usage" "server auth") (dict "name" "ani-modeldev-client" "secret" .Values.tls.clientSecret "dns" (list .Values.tls.clientName) "usage" "client auth") }}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $item.name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  secretName: {{ $item.secret }}
+  issuerRef: {{ toJson $.Values.tls.certManager.issuerRef }}
+  dnsNames: {{ toJson $item.dns }}
+  duration: 2160h
+  renewBefore: 360h
+  privateKey: {rotationPolicy: Always, algorithm: ECDSA, size: 256}
+  usages: [digital signature, {{ $item.usage | quote }}]
+{{- end }}
+{{- end }}

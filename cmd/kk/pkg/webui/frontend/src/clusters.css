@@ -1,0 +1,139 @@
+.cluster-empty {
+  min-height: 440px;
+}
+.cluster-empty .ant-empty {
+  padding: 65px 20px;
+}
+.cluster-empty-icon {
+  font-size: 58px;
+  color: #9cabc4;
+}
+.cluster-empty .ant-empty-image {
+  height: 80px;
+}
+.cluster-empty h3 {
+  color: #3a475c;
+  font-size: 18px;
+  font-weight: 500;
+  margin: 10px 0;
+}
+.cluster-empty p {
+  color: #8c97a8;
+  font-size: 13px;
+  margin-bottom: 24px;
+}
+.cluster-entry {
+  max-width: 1000px;
+}
+.cluster-entry .ant-card-body {
+  padding: 26px;
+}
+.cluster-entry-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+}
+.cluster-entry-heading .summary-cluster {
+  margin: 0;
+}
+.cluster-entry-heading .summary-cluster strong {
+  font-size: 19px;
+}
+.cluster-entry-heading .summary-cluster span {
+  font-size: 12px;
+  margin-top: 6px;
+}
+.cluster-entry-heading .cluster-icon {
+  height: 45px;
+  width: 45px;
+  font-size: 25px;
+}
+.cluster-entry-info {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1.5fr;
+  gap: 20px;
+  margin: 30px 0;
+  padding: 24px 0;
+  border-top: 1px solid #edf0f4;
+  border-bottom: 1px solid #edf0f4;
+}
+.cluster-entry-info span {
+  display: block;
+  font-size: 12px;
+  color: #94a0b2;
+  margin-bottom: 10px;
+}
+.cluster-entry-info b {
+  font-weight: 500;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.cluster-entry-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+}
+.cluster-entry-footer .ant-typography {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.cluster-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+  margin-bottom: 22px;
+}
+.cluster-stats .ant-card-body {
+  padding: 23px;
+}
+.cluster-stats span {
+  color: #8d98a9;
+  display: block;
+  font-size: 12px;
+  margin-bottom: 14px;
+}
+.cluster-stats strong {
+  display: block;
+  font-size: 25px;
+  font-weight: 500;
+}
+.managed-node b {
+  font-size: 12px;
+  font-weight: 500;
+}
+.managed-node small {
+  display: block;
+  font-size: 11px;
+  color: #95a0b2;
+  margin-top: 4px;
+}
+.managed-node span {
+  font-size: 12px;
+}
+.source-path {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .cluster-stats {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+  .cluster-stats .ant-card-body {
+    padding: 17px;
+  }
+  .cluster-stats strong {
+    font-size: 21px;
+  }
+  .cluster-entry .ant-card-body {
+    padding: 18px;
+  }
+  .cluster-entry-info {
+    grid-template-columns: 1fr 1fr;
+  }
+  .cluster-entry-footer {
+    align-items: start;
+    flex-direction: column;
+  }
+}

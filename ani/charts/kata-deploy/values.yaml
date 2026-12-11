@@ -1,0 +1,210 @@
+global:
+  imageRegistry: ""
+  namespaceRewrite: {}
+
+deploymentMode: daemonset
+job:
+  dispatcherImage:
+    reference: ghcr.io/kata-containers/k8s-job-dispatcher
+    tag: 0.3.0
+  dispatcherNodeSelector: {}
+  dispatcherTolerations: []
+  parallelism: 100
+  nodes: []
+  waitForNodesSeconds: 120
+  nodeSettleSeconds: 15
+  waitNodeReadySeconds: 300
+  reconcile:
+    enabled: false
+    schedule: '*/15 * * * *'
+  cleanup:
+    nodes: []
+    nodeSelector: {}
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+        - matchExpressions:
+          - key: katacontainers.io/kata-runtime
+            operator: Exists
+  ttlSecondsAfterFinished: 600
+  activeDeadlineSeconds: 3600
+  backoffLimit: 3
+selinux:
+  enabled: false
+imagePullPolicy: IfNotPresent
+imagePullSecrets: []
+image:
+  reference: registry.example.invalid/kata-containers/kata-deploy
+  tag: 4.3.1
+kubectlImage:
+  reference: quay.io/kata-containers/kubectl
+  tag: latest
+monitor:
+  enabled: false
+  image:
+    reference: quay.io/kata-containers/kata-monitor
+    tag: ''
+  listenAddress: 0.0.0.0:8090
+  runtimeEndpoint: ''
+  logLevel: ''
+  port: 8090
+  tls:
+    secretName: ''
+    minVersion: ''
+    cipherSuites: ''
+  securityContext:
+    privileged: false
+    runAsUser: 0
+    runAsGroup: 0
+  resources:
+    limits:
+      cpu: 200m
+      memory: 300Mi
+    requests:
+      cpu: 200m
+      memory: 300Mi
+k8sDistribution: k8s
+containerd:
+  extraPodAnnotations: []
+  configDir: ''
+  runtimeSocket: ''
+  configFileName: ''
+  userDropIn: ''
+nodeSelector:
+  kubernetes.io/os: linux
+tolerations:
+- operator: Exists
+startupTaints: []
+podLabels: {}
+podAnnotations: {}
+affinity: {}
+priorityClassName: system-node-critical
+updateStrategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxUnavailable: 1
+resources:
+  requests:
+    cpu: 25m
+    memory: 16Mi
+debug: false
+devkit: false
+logLevel: ''
+health:
+  port: 8090
+  startupProbe:
+    enabled: true
+    initialDelaySeconds: 1
+    periodSeconds: 10
+    failureThreshold: 60
+    timeoutSeconds: 3
+  livenessProbe:
+    enabled: true
+    periodSeconds: 30
+    failureThreshold: 3
+    timeoutSeconds: 3
+  readinessProbe:
+    enabled: true
+    periodSeconds: 10
+    failureThreshold: 3
+    timeoutSeconds: 3
+snapshotter:
+  setup: []
+  erofsMergeMode: ''
+  erofsSnapshotterMode: ''
+  erofsDmverity: false
+nodeBinaries: {}
+shims:
+  disableAll: true
+  clh:
+    enabled: null
+    supportedArches:
+    - amd64
+    allowedHypervisorAnnotations: []
+    containerd:
+      snapshotter: ''
+  clh-azure:
+    enabled: null
+    supportedArches:
+    - amd64
+    allowedHypervisorAnnotations: []
+    containerd:
+      snapshotter: ''
+  clh-runtime-rs:
+    enabled: null
+    supportedArches:
+    - amd64
+    allowedHypervisorAnnotations: []
+    hypervisor:
+      rootless: false
+    containerd:
+      snapshotter: ''
+  clh-azure-runtime-rs:
+    enabled: null
+    supportedArches:
+    - amd64
+    allowedHypervisorAnnotations: []
+    containerd:
+      snapshotter: ''
+  dragonball:
+    enabled: null
+    supportedArches:
+    - amd64
+    allowedHypervisorAnnotations: []
+    containerd:
+      snapshotter: ''
+  qemu:
+    enabled: null
+    supportedArches:
+    - amd64
+    - arm64
+    - s390x
+    - ppc64le
+    allowedHypervisorAnnotations: []
+    containerd:
+      snapshotter: ''
+  qemu-runtime-rs:
+    enabled: true
+    supportedArches:
+    - amd64
+    - arm64
+    - s390x
+    - ppc64le
+    allowedHypervisorAnnotations: []
+    hypervisor:
+      rootless: false
+    containerd:
+      snapshotter: ''
+  openvmm-azure-runtime-rs:
+    enabled: null
+    supportedArches:
+    - amd64
+    allowedHypervisorAnnotations: []
+    containerd:
+      snapshotter: ''
+defaultShim:
+  amd64: qemu-runtime-rs
+  arm64: qemu-runtime-rs
+  s390x: qemu-runtime-rs
+  ppc64le: qemu-runtime-rs
+runtimeClasses:
+  enabled: true
+  createDefault: true
+  defaultName: kata
+  overheadEnabled: true
+env:
+  installationPrefix: ''
+  hostOS: ''
+  multiInstallSuffix: ''
+node-feature-discovery:
+  enabled: false
+nodeFeatureRules:
+  create: auto
+verification:
+  namespace: default
+  timeout: 180
+  daemonsetTimeout: 1200
+  pod: ''
+customRuntimes:
+  enabled: false
+  runtimes: {}

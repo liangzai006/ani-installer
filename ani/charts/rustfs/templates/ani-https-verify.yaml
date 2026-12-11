@@ -1,0 +1,44 @@
+{{- if .Values.ani.verifyHTTPS }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-https-verify" (include "rustfs.fullname" .) | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded,hook-failed
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 120
+  ttlSecondsAfterFinished: 60
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: verify
+          image: {{ include "rustfs.registryImage" (dict "root" $ "image" (printf "%v" (printf "%s:%s" .Values.image.rustfs.repository .Values.image.rustfs.tag))) | quote }}
+          imagePullPolicy: {{ .Values.image.rustfs.pullPolicy | quote }}
+          command:
+            - /usr/bin/curl
+            - --fail
+            - --silent
+            - --show-error
+            - --cacert
+            - /etc/rustfs-ca/ca.crt
+            - --retry
+            - "10"
+            - --retry-delay
+            - "2"
+            - --retry-connrefused
+            - --max-time
+            - "10"
+            - {{ printf "https://%s-svc.%s.svc:%v/health/ready" (include "rustfs.fullname" .) .Release.Namespace .Values.service.endpoint.port | quote }}
+          volumeMounts:
+            - name: ca
+              mountPath: /etc/rustfs-ca
+              readOnly: true
+      volumes:
+        - name: ca
+          configMap:
+            name: {{ .Values.ani.publicCA.configMapName | quote }}
+{{- end }}

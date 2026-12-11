@@ -1,0 +1,21 @@
+# Adapted from official cdi-cr.yaml v1.66.1 SHA256 a497f90de608c1df26f9ee4095289373f17132d74a2042ca03e00c17c964f8a7
+apiVersion: cdi.kubevirt.io/v1beta1
+kind: CDI
+metadata:
+  name: cdi
+  labels:
+    ani.io/managed-by: '{{ .Values.clusterName }}'
+spec:
+  config:
+    featureGates:
+      - HonorWaitForFirstConsumer
+    {{- with .Values.scratchStorageClass }}
+    scratchSpaceStorageClass: {{ . | quote }}
+    {{- end }}
+  imagePullPolicy: IfNotPresent
+  infra:
+    nodeSelector:
+      kubernetes.io/os: linux
+  workload:
+    nodeSelector:
+      kubernetes.io/os: linux

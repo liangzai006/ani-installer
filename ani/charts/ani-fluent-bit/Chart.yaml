@@ -1,0 +1,8 @@
+apiVersion: v2
+name: ani-fluent-bit
+description: Official Fluent Bit collector with OpenSearch ingestion initialization
+type: application
+version: 0.1.0
+dependencies:
+  - name: fluent-bit
+    version: 0.58.2

@@ -1,0 +1,10 @@
+{
+  "db": {
+    "file": "db.tar.gz",
+    "sha256": "81e96e2fa71a2e6a6520f02ab2b371bbf59fa06bdd64cf5ea07d3a4e653a9bf6"
+  },
+  "javaDB": {
+    "file": "java-db.tar.gz",
+    "sha256": "7a3b67cd5804cef62df90bd202b7bdd6fb936277903a82cf38f5214a307f03df"
+  }
+}

@@ -1,0 +1,283 @@
+{{- $hcu := .Values.hcuExporter | default dict -}}
+{{- if $hcu.enabled }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ani-hcu-exporter
+  namespace: {{ .Values.metricsNamespace }}
+  labels:
+    app.kubernetes.io/name: ani-hcu-exporter
+    app.kubernetes.io/part-of: ani-observability
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ani-hcu-exporter
+  labels:
+    app.kubernetes.io/name: ani-hcu-exporter
+    app.kubernetes.io/part-of: ani-observability
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+rules:
+  - apiGroups:
+      - ''
+    resources:
+      - pods
+    verbs:
+      - get
+      - list
+      - watch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: ani-hcu-exporter
+  labels:
+    app.kubernetes.io/name: ani-hcu-exporter
+    app.kubernetes.io/part-of: ani-observability
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+subjects:
+  - kind: ServiceAccount
+    name: ani-hcu-exporter
+    namespace: {{ .Values.metricsNamespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: ani-hcu-exporter
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: ani-hcu-exporter
+  namespace: {{ .Values.metricsNamespace }}
+  labels:
+    app.kubernetes.io/name: ani-hcu-exporter
+    app.kubernetes.io/part-of: ani-observability
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ani-hcu-exporter
+  updateStrategy:
+    type: {{ default "RollingUpdate" $hcu.updateStrategy }}
+    {{- if eq (default "RollingUpdate" $hcu.updateStrategy) "RollingUpdate" }}
+    rollingUpdate:
+      maxUnavailable: 1
+    {{- end }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ani-hcu-exporter
+        app.kubernetes.io/part-of: ani-observability
+    spec:
+      serviceAccountName: ani-hcu-exporter
+      automountServiceAccountToken: false
+      nodeSelector:
+        {{- toYaml $hcu.nodeSelector | nindent 8 }}
+      tolerations:
+        - operator: Exists
+          effect: NoSchedule
+      containers:
+        - name: hcu-exporter
+          image: {{ include "ani-observability.registryImage" (dict "root" $ "image" (printf "%s:%s" $hcu.image.repository $hcu.image.tag)) | quote }}
+          imagePullPolicy: {{ $hcu.image.pullPolicy }}
+          securityContext:
+            privileged: true
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: HCU_EXPORTER_LISTEN
+              value: {{ $hcu.port | quote }}
+            - name: PULSE
+              value: {{ default "10" $hcu.pulse | quote }}
+            - name: METRICS_LEVEL
+              value: {{ default "low" $hcu.metricsLevel | quote }}
+            - name: CONNECT_K8S
+              value: 'true'
+            - name: RESOURCE_PREFIX
+              value: {{ default "hcu" $hcu.resourcePrefix | quote }}
+            - name: LOG_THRESHOLD
+              value: {{ default "INFO" $hcu.logThreshold | quote }}
+            - name: LOG_VERBOSE
+              value: {{ default "2" $hcu.logVerbose | quote }}
+            - name: LOG_OUTPUT
+              value: {{ default "true" $hcu.logOutput | quote }}
+            - name: HYLINK_DETAIL
+              value: {{ default "false" $hcu.hylinkDetail | quote }}
+            - name: LD_LIBRARY_PATH
+              value: /opt/hyhal/lib
+          ports:
+            - name: metrics
+              containerPort: {{ $hcu.port }}
+              protocol: TCP
+          resources:
+            {{- toYaml $hcu.resources | nindent 12 }}
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: metrics
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: kubernetes-api
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
+            - name: kubelet-podresources
+              mountPath: /var/lib/kubelet/pod-resources
+              readOnly: true
+            - name: dev
+              mountPath: /dev
+            - name: hostname
+              mountPath: /etc/hostname
+              readOnly: true
+            - name: vdev
+              mountPath: /etc/vdev
+              readOnly: true
+            - name: hyhal
+              mountPath: /opt/hyhal
+              readOnly: true
+      volumes:
+        - name: kubernetes-api
+          projected:
+            defaultMode: 0440
+            sources:
+              - serviceAccountToken:
+                  expirationSeconds: 3600
+                  path: token
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+              - downwardAPI:
+                  items:
+                    - path: namespace
+                      fieldRef:
+                        fieldPath: metadata.namespace
+        - name: kubelet-podresources
+          hostPath:
+            path: /var/lib/kubelet/pod-resources
+            type: Directory
+        - name: dev
+          hostPath:
+            path: /dev
+            type: Directory
+        - name: hostname
+          hostPath:
+            path: /etc/hostname
+            type: File
+        - name: vdev
+          hostPath:
+            path: /etc/vdev
+            type: DirectoryOrCreate
+        - name: hyhal
+          hostPath:
+            path: /opt/hyhal
+            type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ani-hcu-exporter
+  namespace: {{ .Values.metricsNamespace }}
+  labels:
+    app.kubernetes.io/name: ani-hcu-exporter
+    app.kubernetes.io/part-of: ani-observability
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: ani-hcu-exporter
+  ports:
+    - name: metrics
+      port: {{ $hcu.port }}
+      targetPort: metrics
+      protocol: TCP
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ani-hcu-exporter
+  namespace: {{ .Values.metricsNamespace }}
+  labels:
+    app.kubernetes.io/name: ani-hcu-exporter
+    app.kubernetes.io/part-of: ani-observability
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    release: ani-metrics
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ani-hcu-exporter
+  namespaceSelector:
+    matchNames:
+      - {{ .Values.metricsNamespace }}
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: {{ $hcu.interval }}
+      scrapeTimeout: {{ $hcu.scrapeTimeout }}
+      honorLabels: true
+      relabelings:
+        - action: replace
+          replacement: {{ .Values.clusterID | quote }}
+          targetLabel: ani_cluster_id
+        - action: replace
+          sourceLabels:
+            - __meta_kubernetes_pod_node_name
+          targetLabel: ani_node_name
+        - action: replace
+          replacement: hygon-hcu-v1
+          targetLabel: adapter_id
+        {{- range .Values.acceleratorNodes }}
+        - action: replace
+          sourceLabels:
+            - __meta_kubernetes_pod_node_name
+          regex: {{ regexQuoteMeta .name | quote }}
+          replacement: {{ .uid | quote }}
+          targetLabel: ani_node_uid
+        {{- end }}
+      metricRelabelings:
+        - action: replace
+          sourceLabels:
+            - __name__
+          regex: hcu_.*
+          replacement: PHYSICAL_DEVICE
+          targetLabel: device_kind
+        - action: replace
+          sourceLabels:
+            - __name__
+            - device_id
+          regex: hcu_.*;(.+)
+          replacement: $1
+          targetLabel: device_uid
+        - action: replace
+          sourceLabels:
+            - __name__
+          regex: vhcu_.*
+          replacement: FIXED_PARTITION_DEVICE
+          targetLabel: device_kind
+        - action: replace
+          sourceLabels:
+            - __name__
+            - vhcu_minor_number
+          regex: vhcu_.*;([0-9]+)
+          replacement: vdev$1
+          targetLabel: device_uid
+        - action: replace
+          sourceLabels:
+            - __name__
+            - device_id
+          regex: vhcu_.*;(.+)
+          replacement: $1
+          targetLabel: parent_device_uid
+{{- end }}

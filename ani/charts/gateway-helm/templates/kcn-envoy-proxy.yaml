@@ -1,0 +1,39 @@
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: envoy-proxy-small-noeip
+  namespace: {{ include "eg.namespace" . }}
+spec:
+  preserveRouteOrder: true
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService:
+        type: ClusterIP
+      envoyDeployment:
+        replicas: 2
+        container:
+          image: {{ .Values.kcn.envoyImage | quote }}
+          resources:
+            requests:
+              cpu: 1
+              memory: 1Gi
+            limits:
+              cpu: 2
+              memory: 2Gi
+        patch:
+          type: StrategicMerge
+          value:
+            spec:
+              template:
+                spec:
+                  containers:
+                  - name: envoy
+                    startupProbe: null
+                    readinessProbe: null
+                    livenessProbe: null
+                  - name: shutdown-manager
+                    image: {{ .Values.kcn.shutdownImage | quote }}
+                    startupProbe: null
+                    readinessProbe: null
+                    livenessProbe: null

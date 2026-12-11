@@ -1,0 +1,119 @@
+{{- $name := required "name is required" .Values.name -}}
+{{- $secret := required "auth.existingConfigSecret is required" .Values.auth.existingConfigSecret -}}
+{{- $class := default "" .Values.persistence.storageClass -}}
+{{- $size := required "persistence.size is required" .Values.persistence.size -}}
+{{- $image := printf "%s:%s" (required "image.repository is required" (include "ani-valkey.registryImage" (dict "root" . "image" .Values.image.repository))) (required "image.tag is required" .Values.image.tag) -}}
+{{- $sts := lookup "apps/v1" "StatefulSet" .Release.Namespace $name -}}
+{{- $pvc := lookup "v1" "PersistentVolumeClaim" .Release.Namespace (printf "data-%s-0" $name) -}}
+{{- if and $pvc (not $sts) -}}
+{{- fail "existing Valkey PVC has no matching StatefulSet; refusing automatic adoption" -}}
+{{- end -}}
+{{- if and $pvc $class (ne (default "" $pvc.spec.storageClassName) $class) -}}
+{{- fail "existing Valkey PVC uses a different storage class" -}}
+{{- end -}}
+{{- if $sts -}}
+{{- $annotations := default dict $sts.metadata.annotations -}}
+{{- if or (ne (default "" (index $annotations "meta.helm.sh/release-name")) .Release.Name) (ne (default "" (index $annotations "meta.helm.sh/release-namespace")) .Release.Namespace) -}}
+{{- fail "existing Valkey StatefulSet belongs to a different release" -}}
+{{- end -}}
+{{- if not $sts.spec.volumeClaimTemplates -}}
+{{- fail "existing Valkey StatefulSet has no data claim template" -}}
+{{- end -}}
+{{- $claim := index $sts.spec.volumeClaimTemplates 0 -}}
+{{- if or (ne (default "" $claim.metadata.name) "data") (and $class (ne (default "" $claim.spec.storageClassName) $class)) (ne (default "" $claim.spec.resources.requests.storage) $size) -}}
+{{- fail "existing Valkey claim template differs; storage changes require a separate migration" -}}
+{{- end -}}
+{{- $secretFound := false -}}
+{{- range $volume := $sts.spec.template.spec.volumes -}}
+{{- if and (eq $volume.name "config") (eq (default "" $volume.secret.secretName) $secret) -}}
+{{- $secretFound = true -}}
+{{- end -}}
+{{- end -}}
+{{- if not $secretFound -}}
+{{- fail "existing Valkey StatefulSet uses a different configuration Secret" -}}
+{{- end -}}
+{{- $imageFound := false -}}
+{{- range $container := $sts.spec.template.spec.containers -}}
+{{- if and (eq $container.name "valkey") (eq $container.image $image) -}}
+{{- $imageFound = true -}}
+{{- end -}}
+{{- end -}}
+{{- if not $imageFound -}}
+{{- fail "existing Valkey image differs; upgrades require a separate migration" -}}
+{{- end -}}
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  type: ClusterIP
+  selector:
+    app: {{ $name | quote }}
+  ports:
+    - name: valkey
+      port: 6379
+      targetPort: 6379
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  serviceName: {{ $name | quote }}
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ $name | quote }}
+  template:
+    metadata:
+      labels:
+        app: {{ $name | quote }}
+    spec:
+      containers:
+        - name: valkey
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy | quote }}
+          command:
+            - valkey-server
+            - /etc/valkey/valkey.conf
+          ports:
+            - name: valkey
+              containerPort: 6379
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: config
+              mountPath: /etc/valkey
+              readOnly: true
+          readinessProbe:
+            tcpSocket:
+              port: 6379
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: 6379
+            initialDelaySeconds: 20
+            periodSeconds: 20
+      volumes:
+        - name: config
+          secret:
+            secretName: {{ $secret | quote }}
+            items:
+              - key: valkey.conf
+                path: valkey.conf
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        {{- if $class }}
+        storageClassName: {{ $class | quote }}
+        {{- end }}
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: {{ $size | quote }}

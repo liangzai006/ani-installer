@@ -1,0 +1,6 @@
+REVOKE ALL ON DATABASE ani_model FROM PUBLIC;
+GRANT CONNECT ON DATABASE ani_model TO ani_model_owner, ani_model_runtime;
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO ani_model_runtime;
+ALTER DEFAULT PRIVILEGES FOR ROLE ani_model_owner IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ani_model_runtime;
+ALTER DEFAULT PRIVILEGES FOR ROLE ani_model_owner IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ani_model_runtime;

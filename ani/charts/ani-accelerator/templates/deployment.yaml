@@ -1,0 +1,221 @@
+{{- include "ani-accelerator.validate" . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ani-accelerator.fullname" . }}
+  labels:
+    {{- include "ani-accelerator.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "ani-accelerator.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ani-accelerator.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "ani-accelerator.fullname" . }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        {{- include "ani-accelerator.podSecurityContext" . | nindent 8 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        - name: private-runtime-config
+          image: {{ include "ani-accelerator.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-accelerator.image" .Values.bootstrapImage))) | quote }}
+          imagePullPolicy: {{ .Values.bootstrapImage.pullPolicy }}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              umask 077
+              for file in database.dsn client-ca.pem server.pem server.key cursor-key obs-ca.pem obs-client.pem obs-client.key; do
+                test -s "/projected/$file"
+                cp "/projected/$file" "/private/$file"
+                chmod 0600 "/private/$file"
+              done
+              test "$(wc -c < /private/cursor-key)" -ge 32
+          securityContext:
+            {{- include "ani-accelerator.securityContext" . | nindent 12 }}
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          volumeMounts:
+            - name: projected-runtime
+              mountPath: /projected
+              readOnly: true
+            - name: private-runtime
+              mountPath: /private
+      containers:
+        - name: accelerator
+          image: {{ include "ani-accelerator.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-accelerator.image" .Values.image))) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # Use the image ENTRYPOINT so the business repository's Dockerfile
+          # and the existing installer-built image can both supply their binary.
+          args: ["-conf", "/etc/ani-accelerator"]
+          env:
+            - name: POD_UID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.uid
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+          ports:
+            - name: grpc
+              containerPort: {{ .Values.service.grpcPort }}
+            - name: admin
+              containerPort: {{ .Values.service.adminPort }}
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: admin
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: admin
+            periodSeconds: 15
+            timeoutSeconds: 2
+            failureThreshold: 3
+          startupProbe:
+            httpGet:
+              path: /readyz
+              port: admin
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 24
+          securityContext:
+            {{- include "ani-accelerator.securityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/ani-accelerator
+              readOnly: true
+            - name: provider
+              mountPath: /etc/ani-accelerator-provider
+              readOnly: true
+            - name: private-runtime
+              mountPath: /run/ani-accelerator
+              readOnly: true
+            - name: kubernetes-api
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
+            {{- if .Values.provider.kubernetesIdentity }}
+            - name: kubernetes-identity
+              mountPath: /var/run/ani/kubernetes
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: kubernetes-api
+          projected:
+            defaultMode: 0440
+            sources:
+              - serviceAccountToken:
+                  expirationSeconds: 3600
+                  path: token
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+              - downwardAPI:
+                  items:
+                    - path: namespace
+                      fieldRef:
+                        fieldPath: metadata.namespace
+        {{- if .Values.provider.kubernetesIdentity }}
+        - name: kubernetes-identity
+          projected:
+            defaultMode: 0440
+            sources:
+              - serviceAccountToken:
+                  expirationSeconds: 3600
+                  path: token
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+        {{- end }}
+        - name: config
+          configMap:
+            name: {{ include "ani-accelerator.fullname" . }}-config
+        - name: provider
+          configMap:
+            name: {{ include "ani-accelerator.fullname" . }}-provider
+        - name: projected-runtime
+          projected:
+            defaultMode: 0440
+            sources:
+              - secret:
+                  name: {{ .Values.database.runtimeSecret }}
+                  items:
+                    - key: {{ .Values.database.runtimeDSNKey }}
+                      path: database.dsn
+              - secret:
+                  name: {{ .Values.tls.caSecret }}
+                  items:
+                    - key: {{ .Values.tls.caKey }}
+                      path: client-ca.pem
+              - secret:
+                  name: {{ .Values.tls.serverSecret }}
+                  items:
+                    - key: tls.crt
+                      path: server.pem
+                    - key: tls.key
+                      path: server.key
+              - secret:
+                  name: {{ .Values.signing.cursorSecret }}
+                  items:
+                    - key: {{ .Values.signing.cursorKey }}
+                      path: cursor-key
+              - secret:
+                  name: {{ .Values.observability.clientSecret }}
+                  items:
+                    - key: ca.crt
+                      path: obs-ca.pem
+                    - key: tls.crt
+                      path: obs-client.pem
+                    - key: tls.key
+                      path: obs-client.key
+        - name: private-runtime
+          emptyDir:
+            medium: Memory
+            sizeLimit: 2Mi
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

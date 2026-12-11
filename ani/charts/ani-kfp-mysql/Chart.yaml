@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ani-kfp-mysql
+description: Dedicated MySQL for KFP and ML Metadata
+type: application
+version: 0.1.0
+appVersion: "8.4.11"

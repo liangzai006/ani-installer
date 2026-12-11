@@ -1,0 +1,112 @@
+{{- if .Values.migration.enabled }}
+{{- $name := include "ani-model.fullname" . -}}
+{{- $atlas := printf "%s:%s" .Values.atlasImage.repository .Values.atlasImage.tag -}}
+{{- $dsnKey := (default .Values.database.secretKey .Values.database.migrationSecretKey) -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-atlas
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-11"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+data:
+  atlas.hcl: |
+{{ .Files.Get "database/atlas.hcl" | indent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}-migrate
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: {{ .Values.migration.hookDeletePolicy | quote }}
+spec:
+  backoffLimit: {{ .Values.migration.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migration.activeDeadlineSeconds }}
+  {{- if hasKey .Values.migration "ttlSecondsAfterFinished" }}
+  ttlSecondsAfterFinished: {{ .Values.migration.ttlSecondsAfterFinished }}
+  {{- end }}
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with (default .Values.imagePullSecrets .Values.migration.imagePullSecrets) }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        - name: export-migrations
+          image: {{ include "ani-model.registryImage" (dict "root" . "image" (include "ani-model.image" .)) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - /ani-model-service
+            - export-migrations
+            - /work/migrations
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: migrations
+              mountPath: /work
+      containers:
+        - name: migrate
+          image: {{ include "ani-model.registryImage" (dict "root" . "image" $atlas) | quote }}
+          imagePullPolicy: {{ .Values.atlasImage.pullPolicy }}
+          {{- with .Values.migration.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          workingDir: /work
+          command:
+            - /bin/sh
+            - -ec
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          args:
+            - |
+              /atlas migrate validate --dir file://migrations
+              exec /atlas migrate apply --config file:///atlas-config/atlas.hcl --env app --tx-mode file --allow-dirty
+          env:
+            - name: ATLAS_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.migrationSecret }}
+                  key: {{ $dsnKey }}
+            - name: ATLAS_RUNTIME_ROLE
+              value: "ani_model_runtime"
+            - name: ATLAS_NO_UPDATE_NOTIFIER
+              value: "1"
+          volumeMounts:
+            - name: atlas-config
+              mountPath: /atlas-config
+              readOnly: true
+            - name: migrations
+              mountPath: /work
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: atlas-config
+          configMap:
+            name: {{ $name }}-atlas
+        - name: migrations
+          emptyDir:
+            medium: Memory
+        - name: tmp
+          emptyDir:
+            medium: Memory
+{{- end }}

@@ -1,0 +1,71 @@
+{{- $config := .Values.tenantExpiry }}
+{{- $jobName := printf "%s-tenant-expiry" (include "ani-governance.fullname" . | trunc 36 | trimSuffix "-") }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $jobName }}
+  labels:
+    app.kubernetes.io/name: {{ $jobName }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  schedule: {{ $config.schedule | quote }}
+  timeZone: {{ $config.timeZone | quote }}
+  suspend: {{ $config.suspend }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      parallelism: 1
+      completions: 1
+      backoffLimit: {{ $config.backoffLimit }}
+      activeDeadlineSeconds: {{ $config.activeDeadlineSeconds }}
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: {{ $jobName }}
+            app.kubernetes.io/instance: {{ .Release.Name }}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          serviceAccountName: {{ include "ani-governance.serviceAccountName" . }}
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- toYaml .Values.podSecurityContext | nindent 12 }}
+          {{- with .Values.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.tolerations }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          containers:
+            - name: admin
+              image: {{ include "ani-governance.registryImage" (dict "root" $ "image" (include "ani-governance.image" .Values.adminImage)) | quote }}
+              imagePullPolicy: {{ .Values.adminImage.pullPolicy }}
+              command: ["/app/bin/admin"]
+              args:
+                - tenant-expiry-scan
+                - --timeout
+                - {{ $config.timeout | quote }}
+              securityContext:
+                {{- toYaml .Values.securityContext | nindent 16 }}
+              env:
+                - name: ANI_DATABASE_DSN
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ required "config.existingSecret is required" .Values.config.existingSecret }}
+                      key: {{ .Values.config.runtimeDSNKey }}
+                - name: ANI_SESSION_REDIS_ADDR
+                  value: {{ .Values.redis.address | quote }}
+                - name: ANI_SESSION_REDIS_DB
+                  value: {{ .Values.redis.db | quote }}
+                - name: ANI_SESSION_REDIS_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ required "config.existingSecret is required" .Values.config.existingSecret }}
+                      key: {{ .Values.config.sessionRedisPasswordKey }}

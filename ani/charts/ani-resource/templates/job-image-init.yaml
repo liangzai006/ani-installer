@@ -1,0 +1,105 @@
+{{- if and .Values.migration.enabled .Values.governance.enabled }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ani-resource-image-init-hook
+  namespace: {{ .Release.Namespace | quote }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-5"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+  labels:
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ani-resource-image-init-hook
+  namespace: {{ .Release.Namespace | quote }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "0"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+  labels:
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  template:
+    spec:
+      restartPolicy: Never
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # The Image composition constructs an in-cluster client even though
+      # init-platform does not call it. This dedicated identity has no RBAC.
+      serviceAccountName: ani-resource-image-init-hook
+      automountServiceAccountToken: true
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+      - name: private-config
+        image: {{ include "ani-resource.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-resource.image" .Values.bootstrapImage))) | quote }}
+        command: ["/bin/sh", "-ec"]
+        args:
+        - |
+          umask 077
+          for key in config.yaml image-database.dsn harbor-password harbor-ca.crt image-cursor-key image-encryption-keys.json; do
+            test -s "/runtime/$key"
+            cp -L "/runtime/$key" "/private/$key"
+          done
+          mkdir -m 0700 /private/output
+          printf '{"subject":"kubekey","actor":"operator:kubekey","installation_id":"%s","secret_output_directory":"/run/ani-resource/output"}\n' "$ANI_INSTALLATION_ID" > /private/operator.json
+          printf '%s\n' '{"idempotency_key":"kubekey-init-platform-v1"}' > /private/request.json
+          chmod 0600 /private/image-database.dsn /private/config.yaml /private/harbor-password /private/harbor-ca.crt /private/image-cursor-key /private/image-encryption-keys.json /private/operator.json /private/request.json
+        env:
+        - name: ANI_INSTALLATION_ID
+          value: {{ default .Values.compute.clusterID .Values.governance.installationID | quote }}
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+        volumeMounts:
+        - name: runtime
+          mountPath: /runtime
+          readOnly: true
+        - name: private
+          mountPath: /private
+      containers:
+      - name: init-platform
+        image: {{ include "ani-resource.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-resource.image" .Values.image))) | quote }}
+        args:
+        - -conf
+        - /run/ani-resource/config.yaml
+        - -image-operator-config
+        - /run/ani-resource/operator.json
+        - -image-admin=init-platform
+        - -image-admin-input
+        - /run/ani-resource/request.json
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+        volumeMounts:
+        - name: private
+          mountPath: /run/ani-resource
+          readOnly: true
+      volumes:
+      - name: runtime
+        secret:
+          secretName: ani-resource-governance-runtime
+          defaultMode: 0440
+      - name: private
+        emptyDir:
+          medium: Memory
+          sizeLimit: 2Mi
+
+{{- end }}

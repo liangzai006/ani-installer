@@ -1,0 +1,267 @@
+{{- if .Values.governance.enabled }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Values.governance.serviceAccountName }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ani-resource.labels" . | nindent 4 }}
+{{- if .Values.governance.rbac.create }}
+---
+# Network provider permissions follow Resource's deployments/egress and
+# deployments/load-balancer RBAC. Tenant workload and Secret permissions are
+# deliberately granted per namespace, below, instead of cluster-wide.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "ani-resource.fullname" . }}-network
+rules:
+  - apiGroups: [networking.kubercloud.com]
+    resources: [vpcs, subnets, eips, snats, eipgateways, vlannetworks]
+    verbs: [get, list, watch, create, delete]
+  - apiGroups: [networking.kubercloud.com]
+    resources: [snats, eips]
+    verbs: [patch]
+  - apiGroups: [networking.kubercloud.com]
+    resources: [securitygroups]
+    verbs: [get, list, watch, create, patch, delete]
+  - apiGroups: [networking.kubercloud.com]
+    resources: [nats, vnics, vnicips]
+    verbs: [get, list, watch]
+  # Resource v1.6.0 egress workers allocate and release native VNICs/IPs.
+  - apiGroups: [networking.kubercloud.com]
+    resources: [vnics]
+    verbs: [create, patch, delete]
+  - apiGroups: [networking.kubercloud.com]
+    resources: [vnicips]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [nodes, pods, services, configmaps]
+    verbs: [get, list, watch]
+  {{- if .Values.governance.vmEnabled }}
+  # Resource >= 0bce651 observes VM/VMI power state using cluster-wide
+  # read-only informers; namespaced bindings cannot authorize these watches.
+  - apiGroups: [kubevirt.io]
+    resources: [virtualmachines, virtualmachineinstances]
+    verbs: [list, watch]
+  # VM backend-state validation and live disk attachment read operator settings.
+  - apiGroups: [kubevirt.io]
+    resources: [kubevirts]
+    verbs: [list]
+  {{- end }}
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [patch]
+  - apiGroups: [""]
+    resources: [namespaces, persistentvolumes]
+    verbs: [get]
+  # Sandbox provisions a tenant namespace when it does not exist.
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [create]
+  - apiGroups: [storage.k8s.io]
+    resources: [storageclasses]
+    verbs: [get, list]
+  - apiGroups: [snapshot.storage.k8s.io]
+    resources: [volumesnapshotclasses, volumesnapshotcontents]
+    verbs: [get, list]
+  - apiGroups: [cdi.kubevirt.io]
+    resources: [storageprofiles]
+    verbs: [get, list]
+  - apiGroups: [networking.k8s.io]
+    resources: [servicecidrs]
+    verbs: [get, list, watch]
+  - apiGroups: [gateway.networking.k8s.io]
+    resources: [gateways, httproutes, tcproutes, udproutes]
+    verbs: [get, list, watch, create, patch, delete]
+  - apiGroups: [gateway.envoyproxy.io]
+    resources: [backends, backendtrafficpolicies, clienttrafficpolicies, envoypatchpolicies]
+    verbs: [get, list, watch, create, patch, delete]
+  - apiGroups: [gateway.networking.k8s.io]
+    resources: [gatewayclasses]
+    verbs: [get, list, watch]
+  - apiGroups: [gateway.envoyproxy.io]
+    resources: [envoyproxies]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [get, list, watch]
+  - apiGroups: [apiextensions.k8s.io]
+    resources: [customresourcedefinitions]
+    verbs: [get, list, watch]
+  - apiGroups: [authorization.k8s.io]
+    resources: [subjectaccessreviews]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "ani-resource.fullname" . }}-network
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "ani-resource.fullname" . }}-network
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.governance.serviceAccountName }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "ani-resource.fullname" . }}-nic-reader
+  namespace: {{ .Values.governance.kcnNamespace }}
+rules:
+  - apiGroups: [networking.kubercloud.com]
+    resources: [nics]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "ani-resource.fullname" . }}-nic-reader
+  namespace: {{ .Values.governance.kcnNamespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "ani-resource.fullname" . }}-nic-reader
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.governance.serviceAccountName }}
+    namespace: {{ .Release.Namespace }}
+{{- $root := . }}
+{{- range .Values.governance.tenantNamespaces }}
+{{- if $root.Values.governance.instanceEnabled }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ani-instance-workload
+  namespace: {{ . }}
+  labels:
+    {{- include "ani-resource.labels" $root | nindent 4 }}
+automountServiceAccountToken: false
+{{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "ani-resource.fullname" $root }}-tenant
+  namespace: {{ . }}
+rules:
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims]
+    verbs: [get, list, create, update, patch, delete]
+  - apiGroups: [""]
+    resources: [pods, events, serviceaccounts]
+    verbs: [get, list, create]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [patch]
+  {{- if $root.Values.governance.instanceEnabled }}
+  # The original Notebook provider signs GPU Pods using Update, not Patch.
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [update]
+  {{- end }}
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get, create, update, patch, delete]
+  - apiGroups: [apps]
+    resources: [statefulsets]
+    verbs: [get, list]
+  {{- if $root.Values.governance.instanceEnabled }}
+  # A stopped Notebook's old child is deleted when network templates change.
+  - apiGroups: [apps]
+    resources: [statefulsets]
+    verbs: [delete]
+  {{- end }}
+  - apiGroups: [kubeflow.org]
+    resources: [notebooks]
+    verbs: [get, list, create, patch, delete]
+  {{- if $root.Values.governance.instanceEnabled }}
+  - apiGroups: [kubeflow.org]
+    resources: [notebooks]
+    verbs: [update]
+  {{- end }}
+  # Original load-balancer proxy writes belong only in the selected tenant.
+  - apiGroups: [gateway.envoyproxy.io]
+    resources: [envoyproxies]
+    verbs: [get, list, watch, create, patch, delete]
+  - apiGroups: [k8s.cni.cncf.io]
+    resources: [network-attachment-definitions]
+    verbs: [get, create]
+  - apiGroups: [kubevirt.io]
+    resources: [virtualmachines, virtualmachineinstances]
+    verbs: [get, list, create, update, patch, delete]
+  - apiGroups: [subresources.kubevirt.io]
+    resources: [virtualmachines/start, virtualmachines/stop, virtualmachines/restart, virtualmachineinstances/console, virtualmachineinstances/vnc, virtualmachineinstances/guestosinfo, virtualmachineinstances/filesystemlist]
+    verbs: [get, update]
+  - apiGroups: [cdi.kubevirt.io]
+    resources: [datavolumes]
+    verbs: [get, list, create, update, patch, delete]
+  - apiGroups: [upload.cdi.kubevirt.io]
+    resources: [uploadtokenrequests]
+    verbs: [get, create, delete]
+  - apiGroups: [snapshot.kubevirt.io]
+    resources: [virtualmachinesnapshots, virtualmachinesnapshotcontents, virtualmachinerestores]
+    verbs: [get, list, create, update, patch, delete]
+  - apiGroups: [snapshot.storage.k8s.io]
+    resources: [volumesnapshots]
+    verbs: [get, list, create, delete]
+  - apiGroups: [scheduling.volcano.sh]
+    resources: [podgroups]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "ani-resource.fullname" $root }}-tenant
+  namespace: {{ . }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "ani-resource.fullname" $root }}-tenant
+subjects:
+  - kind: ServiceAccount
+    name: {{ $root.Values.governance.serviceAccountName }}
+    namespace: {{ $root.Release.Namespace }}
+{{- end }}
+{{- range .Values.governance.mediaNamespaces }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "ani-resource.fullname" $root }}-media-reader
+  namespace: {{ . }}
+rules:
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims]
+    verbs: [get]
+  # CDI authorizes a cross-namespace source PVC clone separately from PVC reads.
+  - apiGroups: [cdi.kubevirt.io]
+    resources: [datavolumes/source]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "ani-resource.fullname" $root }}-media-reader
+  namespace: {{ . }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "ani-resource.fullname" $root }}-media-reader
+subjects:
+  - kind: ServiceAccount
+    name: {{ $root.Values.governance.serviceAccountName }}
+    namespace: {{ $root.Release.Namespace }}
+{{- end }}
+{{- end }}
+{{- end }}

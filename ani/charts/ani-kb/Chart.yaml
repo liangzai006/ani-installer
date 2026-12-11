@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ani-kb
+description: ANI knowledge base service
+type: application
+version: 0.1.0
+appVersion: main-a6fc6ae

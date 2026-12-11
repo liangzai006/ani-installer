@@ -1,0 +1,13 @@
+{{- if gt (int .Values.replicaCount) 1 }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "ani-governance.fullname" . }}
+  labels:
+    {{- include "ani-governance.labels" . | nindent 4 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "ani-governance.selectorLabels" . | nindent 6 }}
+{{- end }}

@@ -1,0 +1,12 @@
+global:
+  imageRegistry: ""
+  namespaceRewrite: {}
+clusterName: ani
+images:
+  cdiController: registry.example.invalid/kubevirt/cdi-controller:v1.66.1
+  cdiImporter: registry.example.invalid/kubevirt/cdi-importer:v1.66.1
+  cdiCloner: registry.example.invalid/kubevirt/cdi-cloner:v1.66.1
+  cdiApiserver: registry.example.invalid/kubevirt/cdi-apiserver:v1.66.1
+  cdiUploadserver: registry.example.invalid/kubevirt/cdi-uploadserver:v1.66.1
+  cdiUploadproxy: registry.example.invalid/kubevirt/cdi-uploadproxy:v1.66.1
+  cdiOperator: registry.example.invalid/kubevirt/cdi-operator:v1.66.1

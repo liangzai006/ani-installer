@@ -1,0 +1,177 @@
+{{- if ne .Release.Namespace "ani-system" }}{{ fail "ModelDev webhook requires namespace ani-system" }}{{ end -}}
+{{- $image := required "image is required" .Values.image -}}
+{{- $issuer := required "issuer is required" .Values.issuer -}}
+{{- $config := required "configMap is required" .Values.configMap -}}
+{{- $configSHA := required "configSHA256 is required" .Values.configSHA256 -}}
+{{- $bundle := required "materials.sha256 is required" .Values.materials.sha256 -}}
+{{- $bundleMap := required "materials.configMap is required" .Values.materials.configMap -}}
+{{- if or (not (regexMatch "^[0-9a-f]{64}$" $configSHA)) (not (regexMatch "^[0-9a-f]{64}$" $bundle)) }}{{ fail "config and material digests must be SHA256 values" }}{{ end -}}
+{{- $apiCIDRs := required "network.apiServerCIDRs is required" .Values.network.apiServerCIDRs -}}
+{{- $serviceCIDR := required "network.kubernetesServiceCIDR is required" .Values.network.kubernetesServiceCIDR -}}
+{{- range $cidr := append $apiCIDRs $serviceCIDR }}{{ if not (regexMatch "/(32|128)$" $cidr) }}{{ fail "API and Kubernetes Service CIDRs must identify individual addresses" }}{{ end }}{{ end -}}
+{{- $apiPort := int (required "network.apiServerPort is required" .Values.network.apiServerPort) -}}
+{{- $servicePort := int (required "network.kubernetesServicePort is required" .Values.network.kubernetesServicePort) -}}
+{{- if or (lt $apiPort 1) (gt $apiPort 65535) (lt $servicePort 1) (gt $servicePort 65535) }}{{ fail "invalid Kubernetes API ports" }}{{ end -}}
+{{- $principals := required "platformPrincipals is required" .Values.platformPrincipals -}}
+{{- if ne (len $principals) (len (uniq $principals)) }}{{ fail "platformPrincipals must not contain duplicates" }}{{ end -}}
+{{- range $principal := $principals }}{{ if not (regexMatch "^system:(serviceaccount:[a-z0-9.-]+:[a-z0-9.-]+|node:[a-z0-9.-]+)$" $principal) }}{{ fail "invalid platform principal" }}{{ end }}{{ end -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ani-modeldev-webhook
+  namespace: ani-system
+  labels: {app.kubernetes.io/name: ani-modeldev-webhook, app.kubernetes.io/part-of: ani-modeldev}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ani-modeldev-webhook-serving
+  namespace: ani-system
+  labels: {app.kubernetes.io/name: ani-modeldev-webhook, app.kubernetes.io/part-of: ani-modeldev}
+spec:
+  secretName: ani-modeldev-webhook-tls
+  issuerRef: {name: {{ $issuer | quote }}, kind: ClusterIssuer, group: cert-manager.io}
+  dnsNames: [ani-modeldev-webhook.ani-system.svc, ani-modeldev-webhook.ani-system.svc.cluster.local]
+  duration: 2160h
+  renewBefore: 360h
+  privateKey: {rotationPolicy: Always, algorithm: ECDSA, size: 256}
+  usages: [digital signature, server auth]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ani-modeldev-webhook
+  namespace: ani-system
+  labels: {app.kubernetes.io/name: ani-modeldev-webhook, app.kubernetes.io/part-of: ani-modeldev}
+spec:
+  selector: {app.kubernetes.io/name: ani-modeldev-webhook, app.kubernetes.io/part-of: ani-modeldev}
+  ports: [{name: https, port: 443, targetPort: 8443}]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ani-modeldev-webhook
+  namespace: ani-system
+  labels: {app.kubernetes.io/name: ani-modeldev-webhook, app.kubernetes.io/part-of: ani-modeldev}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: ani-modeldev-webhook, app.kubernetes.io/part-of: ani-modeldev}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ani-modeldev-webhook
+  namespace: ani-system
+  labels: {app.kubernetes.io/name: ani-modeldev-webhook, app.kubernetes.io/part-of: ani-modeldev}
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  strategy: {type: RollingUpdate, rollingUpdate: {maxUnavailable: 0, maxSurge: 1}}
+  selector:
+    matchLabels: {app.kubernetes.io/name: ani-modeldev-webhook, app.kubernetes.io/part-of: ani-modeldev}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: ani-modeldev-webhook, app.kubernetes.io/part-of: ani-modeldev}
+      annotations: {app.kubernetes.io/config-sha256: {{ $configSHA | quote }}}
+    spec:
+      imagePullSecrets:
+        - name: ani-modeldev-harbor-pull
+      serviceAccountName: ani-modeldev-webhook
+      automountServiceAccountToken: true
+      terminationGracePeriodSeconds: 15
+      securityContext: {fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels: {app.kubernetes.io/name: ani-modeldev-webhook, app.kubernetes.io/part-of: ani-modeldev}
+      initContainers:
+        - name: install-modeldev-materials
+          image: {{ $image | quote }}
+          command: [/usr/local/bin/ani-modeldev-webhook, --copy-materials-from, /source, --copy-materials-to, /materials, --copy-materials-manifest-sha256, {{ $bundle | quote }}]
+          securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: material-source, mountPath: /source, readOnly: true}
+            - {name: materials, mountPath: /materials}
+      containers:
+        - name: webhook
+          image: {{ $image | quote }}
+          imagePullPolicy: IfNotPresent
+          ports: [{name: https, containerPort: 8443}]
+          securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          volumeMounts:
+            - {name: config, mountPath: /etc/modeldev-webhook, readOnly: true}
+            - {name: tls, mountPath: /tls, readOnly: true}
+            - {name: materials, mountPath: /etc/modeldev-materials, readOnly: true}
+          readinessProbe: {httpGet: {scheme: HTTPS, path: /readyz, port: 8443}, timeoutSeconds: 3, periodSeconds: 5}
+          livenessProbe: {httpGet: {scheme: HTTPS, path: /livez, port: 8443}, timeoutSeconds: 2, periodSeconds: 10}
+      volumes:
+        - name: config
+          configMap: {name: {{ $config | quote }}, defaultMode: 0444, items: [{key: config.json, path: config.json}]}
+        - name: tls
+          secret: {secretName: ani-modeldev-webhook-tls, defaultMode: 0440}
+        - name: material-source
+          configMap: {name: {{ $bundleMap | quote }}, defaultMode: 0444}
+        - {name: materials, emptyDir: {}}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ani-modeldev-webhook
+  namespace: ani-system
+  labels: {app.kubernetes.io/name: ani-modeldev-webhook, app.kubernetes.io/part-of: ani-modeldev}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: ani-modeldev-webhook, app.kubernetes.io/part-of: ani-modeldev}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+{{- range $apiCIDRs }}
+        - ipBlock: {cidr: {{ . | quote }}}
+{{- end }}
+      ports: [{protocol: TCP, port: 8443}]
+  egress:
+    - to:
+{{- range $apiCIDRs }}
+        - ipBlock: {cidr: {{ . | quote }}}
+{{- end }}
+      ports: [{protocol: TCP, port: {{ $apiPort }}}]
+    - to: [{ipBlock: {cidr: {{ $serviceCIDR | quote }}}}]
+      ports: [{protocol: TCP, port: {{ $servicePort }}}]
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}}]
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+{{- if .Values.registration.enabled }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata:
+  name: ani-modeldev-webhook
+  labels: {app.kubernetes.io/name: ani-modeldev-webhook, app.kubernetes.io/part-of: ani-modeldev}
+  annotations: {cert-manager.io/inject-ca-from: ani-system/ani-modeldev-webhook-serving}
+webhooks:
+  - name: dynamic.modeldev.ani.io
+    admissionReviewVersions: [v1]
+    sideEffects: None
+    failurePolicy: Fail
+    matchPolicy: Exact
+    reinvocationPolicy: Never
+    timeoutSeconds: 8
+    matchConditions:
+      - name: platform-controller-trust
+        expression: {{ printf "!(request.userInfo.username in %s)" (toJson (sortAlpha $principals)) | quote }}
+      - name: modeldev-reserved-identity-or-reference
+        expression: {{ .Files.Get "files/workload-match.cel" | quote }}
+    clientConfig:
+      service: {name: ani-modeldev-webhook, namespace: ani-system, path: /mutate, port: 443}
+    rules:
+      - operations: [CREATE]
+        apiGroups: [""]
+        apiVersions: [v1]
+        resources: [pods]
+        scope: Namespaced
+{{- end }}

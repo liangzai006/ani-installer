@@ -1,0 +1,13 @@
+{{- if and .Values.migration.enabled (not .Values.governance.enabled) .Release.IsInstall }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ani-resource.fullname" . }}-compute-migration
+  annotations:
+    "helm.sh/hook": pre-install
+    "helm.sh/hook-weight": "-50"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+data:
+  tighten-runtime.sql: |
+{{ .Files.Get "files/tighten-runtime.sql" | indent 4 }}
+{{- end }}

@@ -1,0 +1,272 @@
+clusterName: ani-opensearch
+nodeGroup: master
+singleNode: true
+masterService: ani-opensearch-master
+roles:
+- master
+- ingest
+- data
+- remote_cluster_client
+replicas: 3
+majorVersion: ''
+global:
+  dockerRegistry: registry.example.invalid
+opensearchHome: /usr/share/opensearch
+config:
+  opensearch.yml: |
+    cluster.name: ani-opensearch
+    network.host: 0.0.0.0
+    plugins.security.ssl.transport.pemcert_filepath: ani-tls/tls.crt
+    plugins.security.ssl.transport.pemkey_filepath: ani-tls/tls.key
+    plugins.security.ssl.transport.pemtrustedcas_filepath: ani-tls/ca.crt
+    plugins.security.ssl.http.enabled: true
+    plugins.security.ssl.http.pemcert_filepath: ani-tls/tls.crt
+    plugins.security.ssl.http.pemkey_filepath: ani-tls/tls.key
+    plugins.security.ssl.http.pemtrustedcas_filepath: ani-tls/ca.crt
+    plugins.security.allow_unsafe_democertificates: false
+    plugins.security.allow_default_init_securityindex: false
+    plugins.security.authcz.admin_dn:
+      - CN=ani-opensearch-admin
+    plugins.security.nodes_dn:
+      - CN=ani-opensearch-node
+extraEnvs:
+- name: DISABLE_INSTALL_DEMO_CONFIG
+  value: 'true'
+envFrom: []
+secretMounts:
+- name: ani-opensearch-node-tls
+  secretName: ani-opensearch-node-tls
+  path: /usr/share/opensearch/config/ani-tls
+hostAliases: []
+image:
+  repository: opensearchproject/opensearch
+  tag: 3.8.0
+  pullPolicy: IfNotPresent
+podAnnotations: {}
+openSearchAnnotations: {}
+labels: {}
+opensearchJavaOpts: -Xms1g -Xmx1g
+resources:
+  requests:
+    cpu: 500m
+    memory: 2Gi
+  limits:
+    memory: 2Gi
+initResources: {}
+sidecarResources: {}
+networkHost: 0.0.0.0
+rbac:
+  create: false
+  serviceAccountAnnotations: {}
+  serviceAccountName: ''
+  automountServiceAccountToken: false
+podSecurityPolicy:
+  create: false
+  name: ''
+  spec:
+    privileged: true
+    fsGroup:
+      rule: RunAsAny
+    runAsUser:
+      rule: RunAsAny
+    seLinux:
+      rule: RunAsAny
+    supplementalGroups:
+      rule: RunAsAny
+    volumes:
+    - secret
+    - configMap
+    - persistentVolumeClaim
+    - emptyDir
+persistence:
+  enabled: true
+  enableInitChown: true
+  labels:
+    enabled: false
+    additionalLabels: {}
+  accessModes:
+  - ReadWriteOnce
+  size: 5Gi
+  annotations: {}
+  storageClass: ''
+  image: library/busybox
+  imageTag: 1.37.0
+extraVolumes: []
+extraVolumeMounts: []
+extraContainers: []
+extraInitContainers: []
+priorityClassName: ''
+antiAffinityTopologyKey: kubernetes.io/hostname
+antiAffinity: soft
+customAntiAffinity: {}
+nodeAffinity: {}
+podAffinity: {}
+topologySpreadConstraints: []
+podManagementPolicy: Parallel
+enableServiceLinks: true
+protocol: https
+httpPort: 9200
+transportPort: 9300
+metricsPort: 9600
+httpHostPort: ''
+transportHostPort: ''
+service:
+  labels: {}
+  labelsHeadless: {}
+  headless:
+    annotations: {}
+  type: ClusterIP
+  nodePort: ''
+  annotations: {}
+  httpPortName: http
+  transportPortName: transport
+  metricsPortName: metrics
+  loadBalancerIP: ''
+  loadBalancerSourceRanges: []
+  externalTrafficPolicy: ''
+updateStrategy: RollingUpdate
+maxUnavailable: 1
+podSecurityContext:
+  fsGroup: 1000
+  runAsUser: 1000
+securityContext:
+  capabilities:
+    drop:
+    - ALL
+  runAsNonRoot: true
+  runAsUser: 1000
+securityConfig:
+  enabled: true
+  createSecrets: true
+  path: /usr/share/opensearch/config/opensearch-security
+  actionGroupsSecret: null
+  configSecret: null
+  internalUsersSecret: null
+  rolesSecret: null
+  rolesMappingSecret: null
+  tenantsSecret: null
+  config:
+    securityConfigSecret: ani-opensearch-security-config
+    dataComplete: true
+    data: {}
+initialization:
+  retentionDays: 3
+  hookImage:
+    repository: natsio/nats-box
+    tag: 0.19.7
+    pullPolicy: IfNotPresent
+terminationGracePeriod: 120
+sysctlVmMaxMapCount: 262144
+startupProbe:
+  tcpSocket:
+    port: 9200
+  initialDelaySeconds: 5
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 30
+livenessProbe: {}
+readinessProbe:
+  tcpSocket:
+    port: 9200
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 3
+schedulerName: ''
+imagePullSecrets: []
+nodeSelector: {}
+tolerations: []
+ingress:
+  enabled: false
+  annotations: {}
+  ingressLabels: {}
+  path: /
+  hosts:
+  - chart-example.local
+  tls: []
+nameOverride: ''
+fullnameOverride: ''
+masterTerminationFix: false
+opensearchLifecycle: {}
+lifecycle: {}
+keystore: []
+networkPolicy:
+  create: false
+  http:
+    enabled: false
+fsGroup: ''
+sysctl:
+  enabled: false
+sysctlInit:
+  enabled: false
+plugins:
+  enabled: false
+  installList: []
+  removeList: []
+extraObjects:
+- apiVersion: cert-manager.io/v1
+  kind: Certificate
+  metadata:
+    name: ani-opensearch-node-tls
+    labels:
+      app.kubernetes.io/part-of: ani-observability
+  spec:
+    secretName: ani-opensearch-node-tls
+    commonName: ani-opensearch-node
+    dnsNames:
+    - ani-opensearch-master
+    - ani-opensearch-master.ani-observability
+    - ani-opensearch-master.ani-observability.svc
+    - ani-opensearch-master.ani-observability.svc.cluster.local
+    - ani-opensearch-master-headless
+    - ani-opensearch-master-headless.ani-observability
+    - ani-opensearch-master-headless.ani-observability.svc
+    - ani-opensearch-master-headless.ani-observability.svc.cluster.local
+    - ani-opensearch-master-0
+    - ani-opensearch-master-0.ani-opensearch-master-headless.ani-observability.svc.cluster.local
+    duration: 8760h
+    renewBefore: 720h
+    privateKey:
+      algorithm: RSA
+      size: 2048
+      rotationPolicy: Always
+    usages:
+    - server auth
+    - client auth
+    - digital signature
+    - key encipherment
+    issuerRef:
+      name: ani-ca
+      kind: ClusterIssuer
+- apiVersion: cert-manager.io/v1
+  kind: Certificate
+  metadata:
+    name: ani-opensearch-admin-tls
+    labels:
+      app.kubernetes.io/part-of: ani-observability
+  spec:
+    secretName: ani-opensearch-admin-tls
+    commonName: ani-opensearch-admin
+    duration: 8760h
+    renewBefore: 720h
+    privateKey:
+      algorithm: RSA
+      size: 2048
+      encoding: PKCS8
+      rotationPolicy: Always
+    usages:
+    - server auth
+    - client auth
+    - digital signature
+    - key encipherment
+    issuerRef:
+      name: ani-ca
+      kind: ClusterIssuer
+serviceMonitor:
+  enabled: false
+  path: /_prometheus/metrics
+  scheme: http
+  interval: 10s
+  labels: {}
+  tlsConfig: {}
+  basicAuth:
+    enabled: false

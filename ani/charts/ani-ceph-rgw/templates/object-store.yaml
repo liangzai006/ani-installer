@@ -1,0 +1,28 @@
+apiVersion: ceph.rook.io/v1
+kind: CephObjectStore
+metadata:
+  name: ani-store
+  namespace: {{ .Release.Namespace }}
+spec:
+  metadataPool:
+    failureDomain: host
+    replicated:
+      size: {{ .Values.objectStore.replicaSize }}
+      requireSafeReplicaSize: {{ gt (int .Values.objectStore.replicaSize) 1 }}
+    parameters:
+      compression_mode: none
+  dataPool:
+    failureDomain: host
+    replicated:
+      size: {{ .Values.objectStore.replicaSize }}
+      requireSafeReplicaSize: {{ gt (int .Values.objectStore.replicaSize) 1 }}
+    parameters:
+      bulk: "true"
+      compression_mode: none
+  preservePoolsOnDelete: false
+  gateway:
+    port: 80
+    securePort: 443
+    sslCertificateRef: ani-rgw-server-tls
+    instances: 1
+    priorityClassName: system-cluster-critical

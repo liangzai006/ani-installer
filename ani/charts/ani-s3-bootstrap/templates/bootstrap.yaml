@@ -1,0 +1,293 @@
+{{- if not (has .Values.profile (list "model" "modeldev" "kfp" "milvus" "kb")) }}{{ fail "profile must be model, modeldev, kfp, milvus or kb" }}{{ end }}
+{{- $name := printf "%s-bootstrap" .Release.Name }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-30"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ printf "%s-%s" $name .Release.Namespace | trunc 63 | trimSuffix "-" }}
+  namespace: {{ .Values.source.namespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-30"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [{{ .Values.source.rootSecret | quote }}]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [{{ .Values.source.caConfigMap | quote }}]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ printf "%s-%s" $name .Release.Namespace | trunc 63 | trimSuffix "-" }}
+  namespace: {{ .Values.source.namespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-29"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ printf "%s-%s" $name .Release.Namespace | trunc 63 | trimSuffix "-" }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-30"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames:
+{{- if eq .Values.profile "model" }}
+      - ani-model-minio
+{{- else if eq .Values.profile "kfp" }}
+      - ani-kfp-control-s3
+{{- else if eq .Values.profile "milvus" }}
+      - {{ .Values.milvus.secret | quote }}
+{{- else if eq .Values.profile "kb" }}
+      - ani-kb-rustfs
+{{- else }}
+      - ani-modeldev-artifacts
+      - ani-modeldev-storage
+{{- end }}
+    verbs: [get{{ if has .Values.profile (list "model" "modeldev") }}, patch{{ end }}]
+{{- if has .Values.profile (list "model" "modeldev" "kfp" "kb") }}
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames:
+      {{- if eq .Values.profile "model" }}
+      - ani-model-public-ca
+      {{- else if eq .Values.profile "kfp" }}
+      - ani-kfp-ca
+      {{- else if eq .Values.profile "kb" }}
+      - ani-kb-ca
+      {{- else }}
+      - {{ .Release.Name | quote }}
+      {{- end }}
+    verbs: [get, patch]
+{{- end }}
+  # Kubernetes cannot restrict create by resourceNames. The Hook only creates
+  # the named component credentials and, for ModelDev, its public result map.
+  - apiGroups: [""]
+    resources: [secrets{{ if has .Values.profile (list "model" "modeldev" "kfp" "kb") }}, configmaps{{ end }}]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-29"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-30"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+data:
+  configure.sh: |
+    {{- .Files.Get "files/configure.sh" | nindent 4 }}
+  {{- if eq .Values.profile "milvus" }}
+  configure-milvus.sh: |
+    {{- .Files.Get "files/configure-milvus.sh" | nindent 4 }}
+  {{- else if eq .Values.profile "kfp" }}
+  kfp-policy.json: |
+    {{- .Files.Get "files/kfp-policy.json" | nindent 4 }}
+  {{- else if eq .Values.profile "kb" }}
+  kb-policy.json: |
+    {{- .Files.Get "files/kb-policy.json" | nindent 4 }}
+  model-cors.xml: |
+    <CORSConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
+      <CORSRule>
+        <AllowedOrigin>{{ .Values.consoleURL | html }}</AllowedOrigin>
+        <AllowedMethod>GET</AllowedMethod><AllowedMethod>HEAD</AllowedMethod>
+        <AllowedMethod>PUT</AllowedMethod><AllowedMethod>POST</AllowedMethod><AllowedMethod>DELETE</AllowedMethod>
+        <AllowedHeader>*</AllowedHeader><ExposeHeader>ETag</ExposeHeader><MaxAgeSeconds>600</MaxAgeSeconds>
+      </CORSRule>
+    </CORSConfiguration>
+  {{- else }}
+  model-policy.json: |
+    {{- .Files.Get "files/model-policy.json" | nindent 4 }}
+  model-cors.xml: |
+    <CORSConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
+      <CORSRule>
+        <AllowedOrigin>{{ .Values.consoleURL | html }}</AllowedOrigin>
+        <AllowedMethod>GET</AllowedMethod><AllowedMethod>HEAD</AllowedMethod>
+        <AllowedMethod>PUT</AllowedMethod><AllowedMethod>POST</AllowedMethod><AllowedMethod>DELETE</AllowedMethod>
+        <AllowedHeader>*</AllowedHeader><ExposeHeader>ETag</ExposeHeader><MaxAgeSeconds>600</MaxAgeSeconds>
+      </CORSRule>
+    </CORSConfiguration>
+  {{- end }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  template:
+    spec:
+      serviceAccountName: {{ $name }}
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: install-rc
+          image: {{ printf "%s:%s" (required "clientImage.repository is required" (include "ani-s3-bootstrap.registryImage" (dict "root" . "image" .Values.clientImage.repository))) (required "clientImage.tag is required" .Values.clientImage.tag) | quote }}
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-ec", "cp /usr/bin/rc /tools/rc; chmod 0555 /tools/rc"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tools
+              mountPath: /tools
+      containers:
+        - name: configure
+          image: {{ printf "%s:%s" (required "hookImage.repository is required" (include "ani-s3-bootstrap.registryImage" (dict "root" . "image" .Values.hookImage.repository))) (required "hookImage.tag is required" .Values.hookImage.tag) | quote }}
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "/scripts/configure.sh"]
+          env:
+            - name: CONSOLE_URL
+              value: {{ .Values.consoleURL | quote }}
+            - name: PROFILE
+              value: {{ .Values.profile | quote }}
+            - name: TARGET_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: RESULT_CONFIGMAP
+              value: {{ .Release.Name | quote }}
+            - name: INSTALLATION_ID
+              value: {{ .Values.installationID | quote }}
+            - name: S3_ENDPOINT
+              value: {{ required "endpoint is required" .Values.endpoint | quote }}
+            - name: RUSTFS_NAMESPACE
+              value: {{ .Values.source.namespace | quote }}
+            - name: RUSTFS_SERVICE
+              value: {{ .Values.source.service | quote }}
+            - name: ROOT_SECRET
+              value: {{ .Values.source.rootSecret | quote }}
+            - name: CA_CONFIGMAP
+              value: {{ .Values.source.caConfigMap | quote }}
+            - name: MODEL_VERSIONING
+              value: {{ .Values.modelVersioning | quote }}
+            {{- if eq .Values.profile "milvus" }}
+            - name: MILVUS_OWNER
+              value: {{ required "milvus.owner is required" .Values.milvus.owner | quote }}
+            - name: MILVUS_BUCKET
+              value: {{ .Values.milvus.bucket | quote }}
+            - name: MILVUS_ROOT_PATH
+              value: {{ .Values.milvus.rootPath | quote }}
+            - name: MILVUS_SECRET
+              value: {{ .Values.milvus.secret | quote }}
+            {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+            - name: tools
+              mountPath: /tools
+              readOnly: true
+            - name: work
+              mountPath: /work
+      volumes:
+        - name: script
+          configMap:
+            name: {{ $name }}
+        - name: tools
+          emptyDir: {}
+        - name: work
+          emptyDir:
+            medium: Memory
+
+{{- if has .Values.profile (list "model" "kfp" "kb") }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}-ca-{{ .Release.Namespace }}
+  namespace: cert-manager
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-30"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [ani-root-ca]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}-ca-{{ .Release.Namespace }}
+  namespace: cert-manager
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-29"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}-ca-{{ .Release.Namespace }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

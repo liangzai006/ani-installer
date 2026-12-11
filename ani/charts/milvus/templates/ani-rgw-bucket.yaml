@@ -1,0 +1,10 @@
+{{- if and .Values.externalS3.enabled (eq .Values.externalS3.host "rook-ceph-rgw-ani-store.rook-ceph.svc.cluster.local") }}
+apiVersion: objectbucket.io/v1alpha1
+kind: ObjectBucketClaim
+metadata:
+  name: ani-milvus-objects
+  namespace: {{ .Release.Namespace }}
+spec:
+  bucketName: {{ .Values.externalS3.bucketName }}
+  storageClassName: ani-rgw-retain
+{{- end }}

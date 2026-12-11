@@ -1,0 +1,38 @@
+{{- if and .Values.governance.enabled .Values.governance.rbac.create }}
+# Resource v1.6.0 deployments/egress/network-rbac.yaml and
+# deployments/vm/network-rbac.yaml. These workers prepare dependencies for
+# dynamically created tenants; their grants must not depend on tenantNamespaces.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "ani-resource.fullname" . }}-network-preparation
+  labels:
+    {{- include "ani-resource.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [networking.kubercloud.com]
+    resources: [basicnetworkisolations]
+    verbs: [get, create, patch, update]
+  {{- if .Values.governance.vmEnabled }}
+  - apiGroups: [k8s.cni.cncf.io]
+    resources: [network-attachment-definitions]
+    verbs: [get, create]
+  - apiGroups: [""]
+    resources: [serviceaccounts]
+    verbs: [get, create]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "ani-resource.fullname" . }}-network-preparation
+  labels:
+    {{- include "ani-resource.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "ani-resource.fullname" . }}-network-preparation
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.governance.serviceAccountName }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

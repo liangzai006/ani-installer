@@ -1,0 +1,44 @@
+# Accelerator 服务端证书；Governance 服务仍在业务安装流程最后。
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ .Values.tls.serverSecret }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  secretName: {{ .Values.tls.serverSecret }}
+  duration: 2160h
+  renewBefore: 360h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  dnsNames:
+    - ani-accelerator-service
+  usages:
+    - digital signature
+    - server auth
+  issuerRef:
+    name: ani-ca
+    kind: ClusterIssuer
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ .Values.observability.clientSecret }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  secretName: {{ .Values.observability.clientSecret }}
+  duration: 2160h
+  renewBefore: 360h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  dnsNames:
+    - ani-accelerator-service
+  usages:
+    - digital signature
+    - client auth
+  issuerRef:
+    name: ani-ca
+    kind: ClusterIssuer

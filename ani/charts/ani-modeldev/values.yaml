@@ -1,0 +1,203 @@
+global:
+  imageRegistry: ""
+  namespaceRewrite: {}
+clusterID: ''
+images:
+  service: docker.changqingyun.cn/ani/ani-modeldev-service:main-ac7d034-atlas
+  webhook: docker.changqingyun.cn/ani/ani-modeldev-webhook:main-ac7d034
+  step: docker.changqingyun.cn/ani/ani-modeldev-step:main-ac7d034
+  pullPolicy: IfNotPresent
+imagePullSecrets:
+- name: ani-modeldev-harbor-pull
+service:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: '2'
+      memory: 1Gi
+  nodeSelector: {}
+  tolerations: []
+webhook:
+  replicas: 1
+  networkPolicy:
+    enabled: true
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: '1'
+      memory: 512Mi
+  nodeSelector: {}
+  tolerations: []
+tls:
+  ca:
+    namespace: ani-system
+    configMap: ani-internal-service-ca
+    key: ca.crt
+  certManager:
+    enabled: true
+    issuerRef:
+      name: ani-ca
+      kind: ClusterIssuer
+      group: cert-manager.io
+  serverSecret: ani-modeldev-server-tls
+  clientSecret: ani-modeldev-client-tls
+  webhookSecret: ani-modeldev-webhook-tls
+  serverName: ani-modeldev-service
+  clientName: ani-modeldev-service
+database:
+  server:
+    namespace: ani-platform
+    service: postgresql
+    adminSecret: ani-postgres-admin
+    passwordKey: postgres-password
+  hookImage:
+    repository: docker.io/natsio/nats-box
+    tag: 0.19.7
+  existingSecret: ani-modeldev-database
+  dsnKey: dsn
+  migrationSecret: ani-modeldev-migration
+  migrationDsnKey: dsn
+  runtimeRole: ani_modeldev_runtime
+kfp:
+  endpoint: https://ani-kfp-entry.kubeflow.svc.cluster.local:8443
+  ca:
+    namespace: kubeflow
+    configMap: ani-kfp-ca
+    key: ca.crt
+  connectionRef: modeldev-kfp
+  tokenAudience: pipelines.kubeflow.org
+  caKey: ca.crt
+  metadataHost: metadata-grpc-service.kubeflow.svc.cluster.local
+  metadataPort: '8080'
+  driverImage: ''
+  launcherImage: ''
+  argoexecImage: ''
+registry:
+  authority: ''
+  project: ''
+  anonymousImages: []
+training:
+  cpu:
+    image: docker.changqingyun.cn/ani/ani-modeldev-training-cpu:main-ac7d034
+    imageID: ''
+    imageVersion: '1'
+  gpu:
+    image: docker.changqingyun.cn/ani/ani-modeldev-training-gpu:main-ac7d034
+    imageID: ''
+    imageVersion: '1'
+workspace:
+  storageClass: ani-cephfs
+  size: 64Gi
+  accessMode: ReadWriteMany
+datasetImport:
+  enabled: false
+  image: docker.changqingyun.cn/ani/ani-modeldev-importer:main-ac7d034
+  huggingfaceEndpoint: https://huggingface.co
+  modelscopeEndpoint: https://modelscope.cn
+  storageClass: ani-block
+  size: 8Gi
+  maxRunningImports: 2
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: '1'
+      memory: 1Gi
+componentResources: {}
+timing:
+  executionDefaultSeconds: 10800
+  executionMaxSeconds: 14400
+  stepSeconds: 14400
+storage:
+  endpoint: https://ani-rustfs-svc.ani-platform.svc.cluster.local:9000
+  region: us-east-1
+  ca:
+    namespace: ani-platform
+    configMap: ani-rustfs-ca
+    key: ca.crt
+  connectionID: modeldev-rustfs
+  credentialReference: modeldev:storage-owner
+  buckets:
+    input: ''
+    publication: ''
+    model: ''
+    artifact: ''
+  credentialsSecret: ani-modeldev-storage
+  credentialsKey: credentials.json
+  artifactSecret: ani-modeldev-artifacts
+  artifactIsolationEvidenceSHA256: ''
+governance:
+  clientName: ani-governance
+kubernetes:
+  tokenAudience: https://kubernetes.default.svc.cluster.local
+resource:
+  endpoint: ani-resource-grpc.ani-system.svc.cluster.local:19094
+  serverName: ani-network-service
+  caSecret: ani-resource-server-tls
+  caKey: ca.crt
+model:
+  endpoint: ani-model-grpc.ani-system.svc.cluster.local:19090
+  serverName: ani-model.ani.internal
+  caSecret: ani-model-server-tls
+  caKey: ca.crt
+  actor: modeldev:service
+  maxContentBytes: '4294967296'
+gpuOwner:
+  enabled: false
+  endpoint: ''
+  serverName: ''
+  caSecret: ''
+  caKey: ca.crt
+  signingSecret: ''
+  signingKey: owner.key
+principals:
+  kfp_api: system:serviceaccount:kubeflow:ml-pipeline
+  argo: system:serviceaccount:kubeflow:argo
+  trainer: system:serviceaccount:kubeflow-system:kubeflow-trainer-controller-manager
+  jobset: system:serviceaccount:kubeflow-system:jobset-controller
+  job_controller: system:serviceaccount:kube-system:job-controller
+  persistence_agent: system:serviceaccount:kubeflow:ml-pipeline-persistenceagent
+nativePolicy:
+  networkMetadataWriter: system:serviceaccount:kcn-system:kcn-controller
+  networkStatusWriter: system:serviceaccount:kube-system:ani-multus
+  garbageCollector: system:serviceaccount:kube-system:generic-garbage-collector
+  scheduler: system:serviceaccount:volcano-system:ani-volcano-scheduler
+  devicePlugin: system:serviceaccount:kube-system:volcano-device-plugin
+replicas: 1
+configMap: ''
+configSHA256: ''
+materials:
+  configMap: ''
+  sha256: ''
+platform:
+  configMap: ''
+  sha256: ''
+secrets:
+  database: ani-modeldev-database
+  serverTLS: ani-modeldev-server-tls
+  stepTLS: ani-modeldev-server-tls
+  clientTLS: ani-modeldev-client-tls
+  resourceTLS: ani-resource-server-tls
+  modelTLS: ani-model-server-tls
+  storageCredentials: ani-modeldev-storage
+  artifactCredentials: ani-modeldev-artifacts
+caConfigMaps:
+  kfp: ani-modeldev-kfp-ca
+  storage: ani-modeldev-storage-ca
+
+atlasImage:
+  repository: docker.io/arigaio/atlas
+  tag: 1.3.0-community-alpine
+  pullPolicy: IfNotPresent
+migration:
+  enabled: true
+  image:
+    repository: docker.io/library/postgres
+    tag: 17.11-bookworm
+    pullPolicy: IfNotPresent

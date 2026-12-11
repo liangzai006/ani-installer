@@ -1,0 +1,188 @@
+global:
+  imageRegistry: ""
+  namespaceRewrite: {}
+
+image:
+  repository: registry.example.invalid/ani/ani-resource-service
+  tag: merge-8ceb6dd8-atlas
+  digest: ''
+  pullPolicy: IfNotPresent
+bootstrapImage:
+  repository: registry.example.invalid/library/postgres
+  tag: 17.11-bookworm
+  digest: ''
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+nameOverride: ''
+fullnameOverride: ani-resource-service
+replicaCount: 1
+compute:
+  clusterID: 7ee169fd-f432-4dfa-a65c-ec17d9507378
+imageRuntime:
+  enabled: true
+  port: 19094
+storageRuntime:
+  enabled: true
+  port: 19095
+governance:
+  enabled: true
+  installationID: ''
+  runtimeSecret: ani-resource-governance-runtime
+  clientTlsSecret: ani-resource-client-tls
+  instanceEnabled: true
+  vmEnabled: true
+  serviceAccountName: ani-resource-service
+  tenantNamespaces: []
+  mediaNamespaces: []
+  kcnNamespace: kcn-system
+  rbac:
+    create: true
+  terminalPort: 19092
+database:
+  server:
+    namespace: ani-platform
+    service: postgresql
+    adminSecret: ani-postgres-admin
+    passwordKey: postgres-password
+  hookImage:
+    repository: docker.io/natsio/nats-box
+    tag: 0.19.7
+  runtimeSecret: ani-resource-database
+  runtimeDSNKey: dsn
+  migrationSecret: ani-resource-migration
+  migrationDSNKey: dsn
+  runtimeRole: ani_resource_runtime
+tls:
+  serverSecret: ani-resource-server-tls
+  caSecret: ani-resource-server-tls
+  caKey: ca.crt
+service:
+  name: ani-resource-grpc
+  grpcPort: 19090
+  adminPort: 19091
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: '1'
+    memory: 512Mi
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+migration:
+  enabled: true
+  networkSecret: ani-resource-network-migration
+  networkRuntimeRole: ani_resource_net_runtime
+  imageSecret: ani-resource-image-migration
+  imageRuntimeRole: ani_resource_image_runtime
+  activeDeadlineSeconds: 300
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: '1'
+      memory: 512Mi
+runtime:
+  sources:
+    networkSecret: ani-resource-network-database
+    imageSecret: ani-resource-image-database
+    harborNamespace: ani-harbor
+    harborAdminSecret: ani-harbor-bootstrap
+    harborTLSSecret: ani-harbor-tls
+    rustfsNamespace: ani-platform
+    rustfsSecret: ani-rustfs-root
+    rustfsCAConfigMap: ani-rustfs-ca
+  configuration:
+    server:
+      grpc:
+        network: tcp
+        timeout: 10s
+      admin:
+        network: tcp
+        timeout: 1s
+      shutdown_timeout: 5s
+    network:
+      kubeconfig: ''
+      vpc_cidr_presets: []
+      worker:
+        lease: 20s
+        request_timeout: 5s
+        observe_every: 10s
+        stale_after: 60s
+        retry_min: 1s
+        retry_max: 60s
+        poll_interval: 0.1s
+    object_storage:
+      endpoint: https://ani-rustfs-svc.ani-platform.svc.cluster.local:9000
+      browser_endpoint: https://ani-rustfs-svc.ani-platform.svc.cluster.local:9000
+      region: us-east-1
+      path_style: true
+      credentials_file: /run/ani-resource/object-storage.credentials
+      ca_file: /run/ani-resource/object-storage-ca.crt
+      tenant_bucket_prefix: ani-obj-
+    image:
+      enabled: true
+      database_dsn_file: /run/ani-resource/image-database.dsn
+      harbor_url: https://harbor.example.invalid:30003
+      harbor_ca_file: /run/ani-resource/harbor-ca.crt
+      harbor_username: admin
+      harbor_password_file: /run/ani-resource/harbor-password
+      # The installer reads the actual value from Harbor configurations.
+      robot_name_prefix: ''
+      platform_project: ani-platform
+      encryption_keys_file: /run/ani-resource/image-encryption-keys.json
+      cursor_signing_key_file: /run/ani-resource/image-cursor-key
+      request_timeout: 10s
+      publisher_days: 30
+      pull_days: 365
+      pull_secret_callers: []
+  instance:
+    DatabaseDSNFile: /run/ani-resource/database.dsn
+    QuotaAddress: discovery:///gowind-ani-governance
+    QuotaCAFile: /service-identity/client/ca.crt
+    QuotaCertFile: /service-identity/client/tls.crt
+    QuotaKeyFile: /service-identity/client/tls.key
+    QuotaServerName: ani-governance
+    Service:
+      ServiceAccount: ani-instance-workload
+      StorageClass: ani-cephfs
+      WorkspaceSize: 10Gi
+      Shell: /bin/bash
+      UID: 1000
+      GID: 1000
+  vm:
+    DatabaseDSNFile: /run/ani-resource/database.dsn
+    GuestCredentialKeyFile: /run/ani-resource/vm-guest-key
+    NetworkServerSocket: ''
+    Networks: []
+    Service:
+      ServiceAccount: ani-vm-workload
+      StorageClass: ''
+      MediaStorageClass: ''
+      DefaultDNSServers: [114.114.114.114]
+      Media: []
+      ImageUpload:
+        ExternalUploadOrigin: https://cdi-uploadproxy.cdi.svc:443
+        UploadDeadline: 24h
+        TokenTTL: 5m
+objectStorage:
+  enabled: true
+  namespace: ani-platform
+  service: ani-rustfs-svc
+  credentialsSecret: ani-rustfs-root
+  caConfigMap: ani-rustfs-ca
+  browserEndpoint: https://ani-rustfs-svc.ani-platform.svc.cluster.local:9000
+  tenantBucketPrefix: ani-obj-
+  hookImage:
+    repository: docker.io/natsio/nats-box
+    tag: 0.19.7
+    pullPolicy: IfNotPresent
+
+atlasImage:
+  repository: docker.io/arigaio/atlas
+  tag: 1.3.0-community-alpine
+  pullPolicy: IfNotPresent

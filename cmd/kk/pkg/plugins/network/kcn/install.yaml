@@ -1,0 +1,1350 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kustomize
+    app.kubernetes.io/name: kc-networking
+    ani.io/managed-by: '{{ .Values.clusterName }}'
+  name: kcn-controller
+  namespace: kcn-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kustomize
+    app.kubernetes.io/name: kc-networking
+    ani.io/managed-by: '{{ .Values.clusterName }}'
+  name: kcn-leader-election-role
+  namespace: kcn-system
+rules:
+- apiGroups:
+  - ''
+  resources:
+  - configmaps
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+- apiGroups:
+  - coordination.k8s.io
+  resources:
+  - leases
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+- apiGroups:
+  - ''
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kcn-manager-role
+  labels:
+    ani.io/managed-by: '{{ .Values.clusterName }}'
+rules:
+- apiGroups:
+  - ''
+  resources:
+  - configmaps
+  - pods
+  verbs:
+  - get
+  - list
+  - patch
+  - watch
+- apiGroups:
+  - ''
+  resources:
+  - endpoints
+  - namespaces
+  - nodes
+  - services
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - ''
+  resources:
+  - endpoints/finalizers
+  - namespaces/finalizers
+  - nodes/finalizers
+  - pods/finalizers
+  - services/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - ''
+  resources:
+  - endpoints/status
+  - namespaces/status
+  - nodes/status
+  - services/status
+  verbs:
+  - get
+  - patch
+  - update
+- apiGroups:
+  - ''
+  resources:
+  - pods/status
+  verbs:
+  - get
+- apiGroups:
+  - apps
+  resources:
+  - controllerrevisions
+  - daemonsets
+  - deployments
+  - replicasets
+  - statefulsets
+  verbs:
+  - get
+  - list
+- apiGroups:
+  - discovery.k8s.io
+  resources:
+  - endpointslices
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - discovery.k8s.io
+  resources:
+  - endpointslices/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - discovery.k8s.io
+  resources:
+  - endpointslices/status
+  verbs:
+  - get
+  - patch
+  - update
+- apiGroups:
+  - k8s.cni.cncf.io
+  resources:
+  - network-attachment-definitions
+  verbs:
+  - get
+  - list
+  - patch
+  - watch
+- apiGroups:
+  - networking.kubercloud.com
+  resources:
+  - basicnetworkisolations
+  - eipgateways
+  - eips
+  - learnedroutes
+  - nats
+  - networkacls
+  - nics
+  - routetables
+  - securitygroups
+  - snats
+  - subnets
+  - transitrouters
+  - vlannetworks
+  - vnicips
+  - vnics
+  - vpcattachments
+  - vpcs
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - networking.kubercloud.com
+  resources:
+  - basicnetworkisolations/finalizers
+  - eipgateways/finalizers
+  - eips/finalizers
+  - learnedroutes/finalizers
+  - nats/finalizers
+  - networkacls/finalizers
+  - nics/finalizers
+  - routetables/finalizers
+  - securitygroups/finalizers
+  - snats/finalizers
+  - subnets/finalizers
+  - transitrouters/finalizers
+  - vlannetworks/finalizers
+  - vnicips/finalizers
+  - vnics/finalizers
+  - vpcattachments/finalizers
+  - vpcs/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - networking.kubercloud.com
+  resources:
+  - basicnetworkisolations/status
+  - eipgateways/status
+  - eips/status
+  - nats/status
+  - networkacls/status
+  - nics/status
+  - routetables/status
+  - securitygroups/status
+  - snats/status
+  - subnets/status
+  - transitrouters/status
+  - vlannetworks/status
+  - vnicips/status
+  - vnics/status
+  - vpcattachments/status
+  - vpcs/status
+  verbs:
+  - get
+  - patch
+  - update
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kcn-metrics-auth-role
+  labels:
+    ani.io/managed-by: '{{ .Values.clusterName }}'
+rules:
+- apiGroups:
+  - authentication.k8s.io
+  resources:
+  - tokenreviews
+  verbs:
+  - create
+- apiGroups:
+  - authorization.k8s.io
+  resources:
+  - subjectaccessreviews
+  verbs:
+  - create
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kcn-metrics-reader
+  labels:
+    ani.io/managed-by: '{{ .Values.clusterName }}'
+rules:
+- nonResourceURLs:
+  - /metrics
+  verbs:
+  - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kustomize
+    app.kubernetes.io/name: kc-networking
+    ani.io/managed-by: '{{ .Values.clusterName }}'
+  name: kcn-leader-election-rolebinding
+  namespace: kcn-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: kcn-leader-election-role
+subjects:
+- kind: ServiceAccount
+  name: kcn-controller
+  namespace: kcn-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kustomize
+    app.kubernetes.io/name: kc-networking
+    ani.io/managed-by: '{{ .Values.clusterName }}'
+  name: kcn-manager-rolebinding
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kcn-manager-role
+subjects:
+- kind: ServiceAccount
+  name: kcn-controller
+  namespace: kcn-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kcn-metrics-auth-rolebinding
+  labels:
+    ani.io/managed-by: '{{ .Values.clusterName }}'
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kcn-metrics-auth-role
+subjects:
+- kind: ServiceAccount
+  name: kcn-controller
+  namespace: kcn-system
+---
+apiVersion: v1
+data:
+  enablePortSecurity: 'false'
+  encapNetworks: '{{ join "," .Values.network.encapNetworks }}'
+  hasMultusCNI: '{{ .Values.multus.enabled }}'
+{{- $localDNS := "" }}
+{{- if .Values.nodeLocalDNS.enabled }}
+{{- $localDNS = printf "%s/32" .Values.nodeLocalDNS.ip }}
+{{- end }}
+  intranetNetworks: |
+{{- range .Values.network.intranetNetworks }}
+{{- if ne . $localDNS }}
+    - {{ . }}
+{{- end }}
+{{- end }}
+{{- if $localDNS }}
+    - {{ $localDNS }}
+{{- end }}
+  isDefaultCNI: 'true'
+  managedDevices: '{{ join "," .Values.network.managedDevices }}'
+  nadDefaultNamespace: kube-system
+  securityGroupMaxPortRanges: '10'
+  securityGroupMaxRemoteAddresses: '10'
+  securityGroupMaxRules: '100'
+kind: ConfigMap
+metadata:
+  name: kcn-config
+  namespace: kcn-system
+  labels:
+    ani.io/managed-by: '{{ .Values.clusterName }}'
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kcn-ovn-nb
+  namespace: kcn-system
+  labels:
+    ani.io/managed-by: '{{ .Values.clusterName }}'
+spec:
+  ports:
+  - name: ovn-nb
+    port: 6641
+    protocol: TCP
+    targetPort: 6641
+  selector:
+    networking.kubercloud.com/app: ovn-central
+    ovn-nb-leader: 'true'
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kcn-ovn-northd
+  namespace: kcn-system
+  labels:
+    ani.io/managed-by: '{{ .Values.clusterName }}'
+spec:
+  ports:
+  - name: ovn-northd
+    port: 6643
+    protocol: TCP
+    targetPort: 6643
+  selector:
+    networking.kubercloud.com/app: ovn-central
+    ovn-northd-leader: 'true'
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kcn-ovn-sb
+  namespace: kcn-system
+  labels:
+    ani.io/managed-by: '{{ .Values.clusterName }}'
+spec:
+  ports:
+  - name: ovn-sb
+    port: 6642
+    protocol: TCP
+    targetPort: 6642
+  selector:
+    networking.kubercloud.com/app: ovn-central
+    ovn-sb-leader: 'true'
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    networking.kubercloud.com/app: controller
+    ani.io/managed-by: '{{ .Values.clusterName }}'
+  name: kcn-controller
+  namespace: kcn-system
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels:
+      networking.kubercloud.com/app: controller
+  strategy:
+    rollingUpdate:
+      maxSurge: 0%
+      maxUnavailable: 100%
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        networking.kubercloud.com/app: controller
+      annotations:
+        ani.io/config-checksum: '{{ dict "network" .Values.network "multus" .Values.multus "nodeLocalDNS" .Values.nodeLocalDNS "nodes" .Values.nodeAddresses | toJson | sha256sum }}'
+    spec:
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchLabels:
+                networking.kubercloud.com/app: controller
+            topologyKey: kubernetes.io/hostname
+      automountServiceAccountToken: true
+      containers:
+      - args:
+        - --service-cluster-ip-range={{ .Values.network.serviceCIDR }}
+{{- if hasKey .Values.network "mtu" }}
+        - --mtu={{ .Values.network.mtu }}
+{{- end }}
+        - --default-cidr={{ .Values.network.podCIDR }}
+        command:
+        - /kc-networking/start-controller.sh
+        env:
+        - name: OVN_DB_IPS
+          value: '{{ join "," .Values.nodeAddresses }}'
+        - name: ENABLE_SSL
+          value: 'false'
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: metadata.name
+        - name: POD_NAMESPACE
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: metadata.namespace
+        - name: NODE_NAME
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: spec.nodeName
+        - name: POD_IP
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: status.podIP
+        - name: POD_IPS
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: status.podIPs
+        - name: KUBERNETES_SERVICE_HOST
+          value: '{{ index .Values.nodeAddresses 0 }}'
+        - name: KUBERNETES_SERVICE_PORT
+          value: '6443'
+        image: '{{ .Values.image }}'
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          failureThreshold: 5
+          httpGet:
+            path: /healthz
+            port: 18081
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+        name: kcn-controller
+        ports:
+        - containerPort: 18081
+          name: health
+          protocol: TCP
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: 18081
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 5
+        resources:
+          limits:
+            cpu: '1'
+            ephemeral-storage: 1Gi
+            memory: 1Gi
+          requests:
+            cpu: 200m
+            memory: 200Mi
+        securityContext:
+          capabilities:
+            add:
+            - NET_BIND_SERVICE
+            - NET_RAW
+          privileged: false
+          runAsUser: 65534
+        volumeMounts:
+        - mountPath: /etc/localtime
+          name: localtime
+          readOnly: true
+        - mountPath: /var/log/kc-networking
+          name: kc-networking-log
+        - mountPath: /var/log/ovn
+          name: ovn-log
+        - mountPath: /var/run/tls
+          name: kc-networking-tls
+      hostNetwork: true
+      initContainers:
+      - command:
+        - sh
+        - -c
+        - 'chown -R nobody: /var/log/kc-networking'
+        image: '{{ .Values.image }}'
+        imagePullPolicy: IfNotPresent
+        name: hostpath-init
+        securityContext:
+          allowPrivilegeEscalation: true
+          capabilities:
+            drop:
+            - ALL
+          privileged: true
+          runAsUser: 0
+        volumeMounts:
+        - mountPath: /var/log/kc-networking
+          name: kc-networking-log
+      nodeSelector:
+        kubernetes.io/os: linux
+        networking.kubercloud.com/role: master
+      priorityClassName: system-cluster-critical
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: kcn-controller
+      tolerations:
+      - effect: NoSchedule
+        operator: Exists
+      - key: CriticalAddonsOnly
+        operator: Exists
+      volumes:
+      - hostPath:
+          path: /etc/localtime
+        name: localtime
+      - hostPath:
+          path: /var/log/kc-networking
+        name: kc-networking-log
+      - hostPath:
+          path: /var/log/ovn
+        name: ovn-log
+      - name: kc-networking-tls
+        secret:
+          optional: true
+          secretName: kc-networking-tls
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    networking.kubercloud.com/app: ovn-central
+    ani.io/managed-by: '{{ .Values.clusterName }}'
+  name: kcn-ovn-central
+  namespace: kcn-system
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels:
+      networking.kubercloud.com/app: ovn-central
+  strategy:
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        component: network
+        networking.kubercloud.com/app: ovn-central
+        type: infra
+      annotations:
+        ani.io/config-checksum: '{{ dict "network" .Values.network "multus" .Values.multus "nodeLocalDNS" .Values.nodeLocalDNS "nodes" .Values.nodeAddresses | toJson | sha256sum }}'
+    spec:
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchLabels:
+                networking.kubercloud.com/app: ovn-central
+            topologyKey: kubernetes.io/hostname
+      automountServiceAccountToken: true
+      containers:
+      - command:
+        - bash
+        - /kc-networking/start-db.sh
+        env:
+        - name: NODE_IPS
+          value: '{{ join "," .Values.nodeAddresses }}'
+        - name: ENABLE_SSL
+          value: 'false'
+        - name: POD_IP
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: status.podIP
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: metadata.name
+        - name: POD_NAMESPACE
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: metadata.namespace
+        - name: POD_IPS
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: status.podIPs
+        - name: ENABLE_BIND_LOCAL_IP
+          value: 'true'
+        - name: DEBUG_WRAPPER
+        - name: PROBE_INTERVAL
+          value: '180000'
+        - name: OVN_NORTHD_PROBE_INTERVAL
+          value: '5000'
+        - name: OVN_LEADER_PROBE_INTERVAL
+          value: '5'
+        - name: OVN_NORTHD_N_THREADS
+          value: '1'
+        - name: ENABLE_COMPACT
+          value: 'false'
+        - name: KUBERNETES_SERVICE_HOST
+          value: '{{ index .Values.nodeAddresses 0 }}'
+        - name: KUBERNETES_SERVICE_PORT
+          value: '6443'
+        image: '{{ .Values.image }}'
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          exec:
+            command:
+            - bash
+            - /kc-networking/ovn-healthcheck.sh
+          failureThreshold: 5
+          initialDelaySeconds: 30
+          periodSeconds: 15
+          timeoutSeconds: 45
+        name: ovn-central
+        readinessProbe:
+          exec:
+            command:
+            - bash
+            - /kc-networking/ovn-healthcheck.sh
+          periodSeconds: 15
+          timeoutSeconds: 45
+        resources:
+          limits:
+            cpu: '4'
+            ephemeral-storage: 1Gi
+            memory: 4Gi
+          requests:
+            cpu: 300m
+            memory: 300Mi
+        securityContext:
+          capabilities:
+            add:
+            - NET_BIND_SERVICE
+            - SYS_NICE
+          privileged: false
+          runAsUser: 65534
+        volumeMounts:
+        - mountPath: /var/run/ovn
+          name: host-run-ovn
+        - mountPath: /etc/ovn
+          name: host-config-ovn
+        - mountPath: /var/log/ovn
+          name: host-log-ovn
+        - mountPath: /etc/localtime
+          name: localtime
+          readOnly: true
+        - mountPath: /var/run/tls
+          name: kc-networking-tls
+      hostNetwork: true
+      initContainers:
+      - command:
+        - sh
+        - -c
+        - 'chown -R nobody: /var/run/ovn /etc/ovn /var/log/ovn'
+        image: '{{ .Values.image }}'
+        imagePullPolicy: IfNotPresent
+        name: hostpath-init
+        securityContext:
+          allowPrivilegeEscalation: true
+          capabilities:
+            drop:
+            - ALL
+          privileged: true
+          runAsUser: 0
+        volumeMounts:
+        - mountPath: /var/run/ovn
+          name: host-run-ovn
+        - mountPath: /etc/ovn
+          name: host-config-ovn
+        - mountPath: /var/log/ovn
+          name: host-log-ovn
+      nodeSelector:
+        kubernetes.io/os: linux
+        networking.kubercloud.com/role: master
+      priorityClassName: system-cluster-critical
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: kcn-controller
+      tolerations:
+      - effect: NoSchedule
+        operator: Exists
+      - effect: NoExecute
+        operator: Exists
+      - key: CriticalAddonsOnly
+        operator: Exists
+      volumes:
+      - hostPath:
+          path: /run/ovn
+        name: host-run-ovn
+      - hostPath:
+          path: /etc/origin/ovn
+        name: host-config-ovn
+      - hostPath:
+          path: /var/log/ovn
+        name: host-log-ovn
+      - hostPath:
+          path: /etc/localtime
+        name: localtime
+      - name: kc-networking-tls
+        secret:
+          optional: true
+          secretName: kc-networking-tls
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  labels:
+    networking.kubercloud.com/app: cni-ds
+    ani.io/managed-by: '{{ .Values.clusterName }}'
+  name: kcn-cni-ds
+  namespace: kcn-system
+spec:
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      networking.kubercloud.com/app: cni-ds
+  template:
+    metadata:
+      labels:
+        networking.kubercloud.com/app: cni-ds
+      annotations:
+        ani.io/config-checksum: '{{ dict "network" .Values.network "multus" .Values.multus "nodeLocalDNS" .Values.nodeLocalDNS "nodes" .Values.nodeAddresses | toJson | sha256sum }}'
+    spec:
+      automountServiceAccountToken: true
+      containers:
+      - args:
+        - --service-cluster-ip-range={{ .Values.network.serviceCIDR }}
+{{- if hasKey .Values.network "mtu" }}
+        - --mtu={{ .Values.network.mtu }}
+{{- end }}
+        command:
+        - /kc-networking/start-cniserver.sh
+        env:
+        - name: ENABLE_SSL
+          value: 'false'
+        - name: POD_IP
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: status.podIP
+        - name: NODE_NAME
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: spec.nodeName
+        - name: POD_IPS
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: status.podIPs
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: metadata.name
+        - name: POD_NAMESPACE
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: metadata.namespace
+        - name: KUBERNETES_SERVICE_HOST
+          value: '{{ index .Values.nodeAddresses 0 }}'
+        - name: KUBERNETES_SERVICE_PORT
+          value: '6443'
+        image: '{{ .Values.image }}'
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          failureThreshold: 5
+          httpGet:
+            path: /healthz
+            port: 18082
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+        name: kcn-cni-server
+        ports:
+        - containerPort: 18082
+          name: health
+          protocol: TCP
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: 18082
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 5
+        resources:
+          limits:
+            cpu: '1'
+            ephemeral-storage: 1Gi
+            memory: 1Gi
+          requests:
+            cpu: 100m
+            memory: 100Mi
+        securityContext:
+          capabilities:
+            add:
+            - NET_ADMIN
+            - NET_BIND_SERVICE
+            - NET_RAW
+            - SYS_ADMIN
+            - SYS_NICE
+            - SYS_PTRACE
+          privileged: false
+          runAsUser: 0
+        volumeMounts:
+        - mountPath: /etc/cni/net.d
+          name: cni-conf
+        - mountPath: /usr/local/sbin
+          name: usr-local-sbin
+        - mountPath: /lib/modules
+          name: host-modules
+          readOnly: true
+        - mountPath: /run/xtables.lock
+          name: xtables-lock
+        - mountPath: /var/lib/kubelet/pods
+          name: shared-dir
+        - mountPath: /etc/openvswitch
+          name: systemid
+          readOnly: true
+        - mountPath: /etc/ovs_ipsec_keys
+          name: ovs-ipsec-keys
+        - mountPath: /run/openvswitch
+          mountPropagation: HostToContainer
+          name: host-run-ovs
+        - mountPath: /run/ovn
+          name: host-run-ovn
+        - mountPath: /host/var/run/dbus
+          mountPropagation: HostToContainer
+          name: host-dbus
+        - mountPath: /var/run/netns
+          mountPropagation: HostToContainer
+          name: host-ns
+        - mountPath: /var/lib/cni/kc-networking
+          name: host-lib-cni
+        - mountPath: /var/log/kc-networking
+          name: kc-networking-log
+        - mountPath: /var/log/openvswitch
+          name: host-log-ovs
+        - mountPath: /var/log/ovn
+          name: host-log-ovn
+        - mountPath: /etc/localtime
+          name: localtime
+          readOnly: true
+      hostNetwork: true
+      hostPID: true
+      initContainers:
+      - command:
+        - /kc-networking/install-cni.sh
+        env:
+        - name: POD_IPS
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: status.podIPs
+        image: '{{ .Values.image }}'
+        imagePullPolicy: IfNotPresent
+        name: install-cni
+        securityContext:
+          privileged: true
+          runAsUser: 0
+        volumeMounts:
+        - mountPath: /opt/cni/bin
+          name: cni-bin
+        - mountPath: /usr/local/bin
+          name: local-bin
+      - command:
+        - sh
+        - -xec
+        - 'chmod +t /usr/local/sbin
+
+          iptables -V
+
+          chown -R nobody: /var/log/kc-networking
+
+          '
+        image: '{{ .Values.image }}'
+        imagePullPolicy: IfNotPresent
+        name: hostpath-init
+        securityContext:
+          allowPrivilegeEscalation: true
+          capabilities:
+            drop:
+            - ALL
+          privileged: true
+          runAsUser: 0
+        volumeMounts:
+        - mountPath: /usr/local/sbin
+          name: usr-local-sbin
+        - mountPath: /run/xtables.lock
+          name: xtables-lock
+        - mountPath: /var/run/netns
+          name: host-ns
+        - mountPath: /var/log/kc-networking
+          name: kc-networking-log
+      nodeSelector:
+        kubernetes.io/os: linux
+      priorityClassName: system-node-critical
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: kcn-controller
+      tolerations:
+      - effect: NoSchedule
+        operator: Exists
+      - effect: NoExecute
+        operator: Exists
+      - key: CriticalAddonsOnly
+        operator: Exists
+      volumes:
+      - emptyDir: {}
+        name: usr-local-sbin
+      - hostPath:
+          path: /lib/modules
+        name: host-modules
+      - hostPath:
+          path: /run/xtables.lock
+          type: FileOrCreate
+        name: xtables-lock
+      - hostPath:
+          path: /var/lib/kubelet/pods
+        name: shared-dir
+      - hostPath:
+          path: /etc/origin/openvswitch
+        name: systemid
+      - hostPath:
+          path: /etc/origin/ovs_ipsec_keys
+        name: ovs-ipsec-keys
+      - hostPath:
+          path: /run/openvswitch
+        name: host-run-ovs
+      - hostPath:
+          path: /run/ovn
+        name: host-run-ovn
+      - hostPath:
+          path: /etc/cni/net.d
+        name: cni-conf
+      - hostPath:
+          path: /opt/cni/bin
+        name: cni-bin
+      - hostPath:
+          path: /var/run/netns
+        name: host-ns
+      - hostPath:
+          path: /var/run/dbus
+        name: host-dbus
+      - hostPath:
+          path: /var/lib/cni/kc-networking
+        name: host-lib-cni
+      - hostPath:
+          path: /var/log/openvswitch
+        name: host-log-ovs
+      - hostPath:
+          path: /var/log/ovn
+        name: host-log-ovn
+      - hostPath:
+          path: /var/log/kc-networking
+        name: kc-networking-log
+      - hostPath:
+          path: /etc/localtime
+        name: localtime
+      - hostPath:
+          path: /usr/local/bin
+        name: local-bin
+  updateStrategy:
+    rollingUpdate:
+      maxUnavailable: 1
+    type: RollingUpdate
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  labels:
+    networking.kubercloud.com/app: ovs-ds
+    ani.io/managed-by: '{{ .Values.clusterName }}'
+  name: kcn-ovs-ds
+  namespace: kcn-system
+spec:
+  selector:
+    matchLabels:
+      networking.kubercloud.com/app: ovs-ds
+  template:
+    metadata:
+      labels:
+        component: network
+        networking.kubercloud.com/app: ovs-ds
+        type: infra
+      annotations:
+        ani.io/config-checksum: '{{ dict "network" .Values.network "multus" .Values.multus "nodeLocalDNS" .Values.nodeLocalDNS "nodes" .Values.nodeAddresses | toJson | sha256sum }}'
+    spec:
+      automountServiceAccountToken: true
+      containers:
+      - command:
+        - /kc-networking/start-ovs.sh
+        env:
+        - name: OVN_DB_IPS
+          value: '{{ join "," .Values.nodeAddresses }}'
+        - name: ENABLE_SSL
+          value: 'false'
+        - name: POD_IP
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: status.podIP
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: metadata.name
+        - name: POD_NAMESPACE
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: metadata.namespace
+        - name: HW_OFFLOAD
+          value: 'false'
+        - name: TUNNEL_TYPE
+          value: geneve
+        - name: NODE_NAME
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: spec.nodeName
+        - name: DEBUG_WRAPPER
+        - name: OVN_REMOTE_PROBE_INTERVAL
+          value: '10000'
+        - name: OVN_REMOTE_OPENFLOW_INTERVAL
+          value: '180'
+        - name: KUBERNETES_SERVICE_HOST
+          value: '{{ index .Values.nodeAddresses 0 }}'
+        - name: KUBERNETES_SERVICE_PORT
+          value: '6443'
+        image: '{{ .Values.image }}'
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          exec:
+            command:
+            - bash
+            - /kc-networking/ovs-healthcheck.sh
+          failureThreshold: 5
+          initialDelaySeconds: 60
+          periodSeconds: 5
+          timeoutSeconds: 45
+        name: openvswitch
+        readinessProbe:
+          exec:
+            command:
+            - bash
+            - /kc-networking/ovs-healthcheck.sh
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 45
+        resources:
+          limits:
+            cpu: '2'
+            ephemeral-storage: 1Gi
+            memory: 1000Mi
+          requests:
+            cpu: 200m
+            memory: 200Mi
+        securityContext:
+          capabilities:
+            add:
+            - NET_ADMIN
+            - NET_BIND_SERVICE
+            - NET_RAW
+            - SYS_NICE
+            - SYS_ADMIN
+          privileged: false
+          runAsUser: 65534
+        volumeMounts:
+        - mountPath: /usr/local/sbin
+          name: usr-local-sbin
+        - mountPath: /lib/modules
+          name: host-modules
+          readOnly: true
+        - mountPath: /var/run/openvswitch
+          name: host-run-ovs
+        - mountPath: /var/run/ovn
+          name: host-run-ovn
+        - mountPath: /etc/openvswitch
+          name: host-config-openvswitch
+        - mountPath: /var/log/openvswitch
+          name: host-log-ovs
+        - mountPath: /var/log/ovn
+          name: host-log-ovn
+        - mountPath: /etc/localtime
+          name: localtime
+          readOnly: true
+        - mountPath: /var/run/tls
+          name: kc-networking-tls
+        - mountPath: /var/run/containerd
+          name: cruntime
+          readOnly: true
+      hostNetwork: true
+      hostPID: true
+      initContainers:
+      - command:
+        - sh
+        - -xec
+        - 'chmod +t /usr/local/sbin
+
+          chown -R nobody: /var/run/ovn /var/log/ovn /etc/openvswitch /var/run/openvswitch
+          /var/log/openvswitch
+
+          iptables -V
+
+          /usr/share/openvswitch/scripts/ovs-ctl load-kmod
+
+          '
+        image: '{{ .Values.image }}'
+        imagePullPolicy: IfNotPresent
+        name: hostpath-init
+        securityContext:
+          allowPrivilegeEscalation: true
+          capabilities:
+            drop:
+            - ALL
+          privileged: true
+          runAsUser: 0
+        volumeMounts:
+        - mountPath: /lib/modules
+          name: host-modules
+          readOnly: true
+        - mountPath: /usr/local/sbin
+          name: usr-local-sbin
+        - mountPath: /var/log/ovn
+          name: host-log-ovn
+        - mountPath: /var/run/ovn
+          name: host-run-ovn
+        - mountPath: /etc/openvswitch
+          name: host-config-openvswitch
+        - mountPath: /var/run/openvswitch
+          name: host-run-ovs
+        - mountPath: /var/log/openvswitch
+          name: host-log-ovs
+      nodeSelector:
+        kubernetes.io/os: linux
+      priorityClassName: system-node-critical
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: kcn-controller
+      tolerations:
+      - effect: NoSchedule
+        operator: Exists
+      - effect: NoExecute
+        operator: Exists
+      - key: CriticalAddonsOnly
+        operator: Exists
+      volumes:
+      - emptyDir: {}
+        name: usr-local-sbin
+      - hostPath:
+          path: /lib/modules
+        name: host-modules
+      - hostPath:
+          path: /run/openvswitch
+        name: host-run-ovs
+      - hostPath:
+          path: /run/ovn
+        name: host-run-ovn
+      - hostPath:
+          path: /etc/origin/openvswitch
+        name: host-config-openvswitch
+      - hostPath:
+          path: /var/log/openvswitch
+        name: host-log-ovs
+      - hostPath:
+          path: /var/log/ovn
+        name: host-log-ovn
+      - hostPath:
+          path: /etc/localtime
+        name: localtime
+      - hostPath:
+          path: /var/run/containerd
+        name: cruntime
+      - name: kc-networking-tls
+        secret:
+          optional: true
+          secretName: kc-networking-tls
+  updateStrategy:
+    rollingUpdate:
+      maxUnavailable: 1
+    type: RollingUpdate
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: monitor-ds
+  namespace: kcn-system
+  labels:
+    networking.kubercloud.com/app: monitor-ds
+spec:
+  selector:
+    matchLabels:
+      networking.kubercloud.com/app: monitor-ds
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        networking.kubercloud.com/app: monitor-ds
+        component: network
+        type: infra
+    spec:
+      nodeSelector:
+        kubernetes.io/os: linux
+      tolerations:
+      - effect: NoSchedule
+        operator: Exists
+      - effect: NoExecute
+        operator: Exists
+      - key: CriticalAddonsOnly
+        operator: Exists
+      priorityClassName: system-node-critical
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: network-monitor
+        image: '{{ .Values.image }}'
+        imagePullPolicy: IfNotPresent
+        command:
+        - /kc-networking/kc-networking-monitor
+        args:
+        - --interval=5s
+        - --command-timeout=5s
+        - --max-age=20s
+        env:
+        - name: MONITOR_LISTEN_ADDRESS
+          value: :19090
+        - name: NODE_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: spec.nodeName
+        - name: ENABLE_SSL
+          value: 'false'
+        - name: OVN_DB_IPS
+          value: '{{ join "," .Values.nodeAddresses }}'
+        ports:
+        - name: ovs-metrics
+          containerPort: 19090
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: ovs-metrics
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 3
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: ovs-metrics
+          initialDelaySeconds: 60
+          periodSeconds: 5
+          failureThreshold: 5
+          timeoutSeconds: 3
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
+            ephemeral-storage: 1Gi
+        securityContext:
+          privileged: false
+          runAsUser: 65534
+          runAsNonRoot: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: host-run-ovs
+          mountPath: /var/run/openvswitch
+          readOnly: true
+        - name: host-run-ovn
+          mountPath: /var/run/ovn
+          readOnly: true
+        - name: kc-networking-tls
+          mountPath: /var/run/tls
+          readOnly: true
+      volumes:
+      - name: host-run-ovs
+        hostPath:
+          path: /run/openvswitch
+          type: DirectoryOrCreate
+      - name: host-run-ovn
+        hostPath:
+          path: /run/ovn
+          type: DirectoryOrCreate
+      - name: kc-networking-tls
+        secret:
+          optional: true
+          secretName: kc-networking-tls

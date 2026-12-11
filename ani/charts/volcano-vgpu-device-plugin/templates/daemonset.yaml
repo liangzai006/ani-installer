@@ -1,0 +1,226 @@
+{{/* nvmlMock and CDI are mutually exclusive: nvmlMock injects its own
+NVIDIA_DRIVER_ROOT/DEVICE_DISCOVERY_STRATEGY which would override CDI's
+driver root and device list strategy. Fail loudly instead of silently
+dropping one of them. */}}
+{{- if and .Values.nvmlMock.enabled .Values.cdi.enabled }}
+{{- fail "nvmlMock.enabled and cdi.enabled are mutually exclusive; the nvml-mock driver root would override the CDI driver root. Disable one of them." }}
+{{- end }}
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: volcano-device-plugin
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "volcano-vgpu.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      name: volcano-device-plugin
+  updateStrategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      annotations:
+        scheduler.alpha.kubernetes.io/critical-pod: ""
+      labels:
+        name: volcano-device-plugin
+        {{- include "volcano-vgpu.selectorLabels" . | nindent 8 }}
+    spec:
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.daemonset.priorityClassName }}
+      priorityClassName: {{ .Values.daemonset.priorityClassName }}
+      {{- end }}
+      {{- if .Values.runtimeClassName }}
+      runtimeClassName: {{ .Values.runtimeClassName }}
+      {{- end }}
+      serviceAccountName: {{ .Values.rbac.serviceAccountName }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+      - name: volcano-device-plugin
+        image: "{{ (include "volcano-vgpu-device-plugin.registryImage" (dict "root" . "image" .Values.image.repository)) }}:{{ .Values.image.tag | default (hasPrefix "v" .Chart.AppVersion | ternary .Chart.AppVersion (printf "v%s" .Chart.AppVersion)) }}"
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        lifecycle:
+          postStart:
+            exec:
+              command: ["/bin/sh", "-c", "cp -f /k8s-vgpu/lib/nvidia/* /usr/local/vgpu/"]
+        env:
+        - name: NODE_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: spec.nodeName
+        - name: HOOK_PATH
+          value: "/usr/local/vgpu"
+        - name: NVIDIA_VISIBLE_DEVICES
+          value: "all"
+        - name: NVIDIA_MIG_MONITOR_DEVICES
+          value: "all"
+        - name: NVIDIA_DRIVER_CAPABILITIES
+          value: "utility"
+        - name: DEVICE_CONFIG_NAMESPACE
+          value: {{ .Values.namespace | quote }}
+        - name: KLOG_LEVEL
+          value: {{ .Values.logging.klogLevel | quote }}
+        {{- if .Values.nvmlMock.enabled }}
+        - name: NVIDIA_DRIVER_ROOT
+          value: {{ .Values.nvmlMock.driverRoot }}
+        - name: CONTAINER_DRIVER_ROOT
+          value: {{ .Values.nvmlMock.driverRoot }}
+        - name: NVIDIA_DEV_ROOT
+          value: {{ .Values.nvmlMock.driverRoot }}
+        - name: DEVICE_DISCOVERY_STRATEGY
+          value: "nvml"
+        - name: DP_DISABLE_HEALTHCHECKS
+          value: "all"
+        {{- else if .Values.cdi.enabled }}
+        - name: DEVICE_LIST_STRATEGY
+          value: {{ .Values.cdi.deviceListStrategy }}
+        - name: NVIDIA_DRIVER_ROOT
+          value: {{ .Values.cdi.nvidiaDriverRoot }}
+        - name: NVIDIA_CDI_HOOK_PATH
+          value: {{ .Values.cdi.nvidiaHookPath }}
+        - name: GDRCOPY_ENABLED
+          value: "false"
+        - name: GDS_ENABLED
+          value: "false"
+        - name: MOFED_ENABLED
+          value: "false"
+        {{- end }}
+        securityContext:
+          allowPrivilegeEscalation: true
+          privileged: true
+          capabilities:
+            drop: ["ALL"]
+            add: ["SYS_ADMIN"]
+        volumeMounts:
+        - name: deviceconfig
+          mountPath: /config
+        - name: device-plugin
+          mountPath: /var/lib/kubelet/device-plugins
+        - name: lib
+          mountPath: /usr/local/vgpu
+        - name: hosttmp
+          mountPath: /tmp
+        {{- if .Values.nvmlMock.enabled }}
+        - name: mock-root
+          mountPath: {{ .Values.nvmlMock.driverRoot }}
+          readOnly: true
+        {{- else if .Values.cdi.enabled }}
+        - name: cdi-root
+          mountPath: /var/run/cdi
+        - name: driver-root
+          mountPath: /driver-root
+          readOnly: true
+        - name: usrbin
+          mountPath: /usrbin
+          readOnly: true
+        {{- end }}
+      {{- if and .Values.monitor.enabled (not .Values.nvmlMock.enabled) }}
+      - name: monitor
+        image: "{{ (include "volcano-vgpu-device-plugin.registryImage" (dict "root" . "image" .Values.monitor.image.repository)) }}:{{ .Values.monitor.image.tag | default (hasPrefix "v" .Chart.AppVersion | ternary .Chart.AppVersion (printf "v%s" .Chart.AppVersion)) }}"
+        command:
+        - /bin/bash
+        - -c
+        - volcano-vgpu-monitor
+        imagePullPolicy: {{ .Values.monitor.image.pullPolicy }}
+        env:
+        - name: NVIDIA_VISIBLE_DEVICES
+          value: "all"
+        - name: NVIDIA_MIG_MONITOR_DEVICES
+          value: "all"
+        - name: HOOK_PATH
+          value: "/usr/local/vgpu"
+        - name: NODE_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: spec.nodeName
+        - name: KLOG_LEVEL
+          value: {{ .Values.logging.klogLevel | quote }}
+        securityContext:
+          privileged: true
+          allowPrivilegeEscalation: true
+          capabilities:
+            drop: ["ALL"]
+            add: ["SYS_ADMIN"]
+        volumeMounts:
+        - name: dockers
+          mountPath: /run/docker
+        - name: containerds
+          mountPath: /run/containerd
+        - name: sysinfo
+          mountPath: /sysinfo
+        - name: hostvar
+          mountPath: /hostvar
+        - name: hosttmp
+          mountPath: /tmp
+        - name: lib
+          mountPath: /usr/local/vgpu
+      {{- end }}
+      volumes:
+      {{- if and .Values.nodeConfig.enabled .Values.nodeConfig.configs }}
+      - name: deviceconfig
+        configMap:
+          name: volcano-vgpu-node-config
+      {{- else }}
+      - name: deviceconfig
+        configMap:
+          name: volcano-vgpu-device-config
+      {{- end }}
+      - name: device-plugin
+        hostPath:
+          path: {{ .Values.hostPaths.devicePlugin }}
+          type: Directory
+      - name: lib
+        hostPath:
+          path: {{ .Values.hostPaths.vgpuLib }}
+          type: DirectoryOrCreate
+      - name: hosttmp
+        hostPath:
+          path: {{ .Values.hostPaths.tmp }}
+          type: DirectoryOrCreate
+      {{- if and .Values.monitor.enabled (not .Values.nvmlMock.enabled) }}
+      - name: dockers
+        hostPath:
+          path: {{ .Values.hostPaths.docker }}
+          type: DirectoryOrCreate
+      - name: containerds
+        hostPath:
+          path: {{ .Values.hostPaths.containerd }}
+          type: DirectoryOrCreate
+      - name: sysinfo
+        hostPath:
+          path: {{ .Values.hostPaths.sys }}
+          type: Directory
+      - name: hostvar
+        hostPath:
+          path: {{ .Values.hostPaths.var }}
+          type: Directory
+      {{- end }}
+      {{- if .Values.nvmlMock.enabled }}
+      - name: mock-root
+        hostPath:
+          path: {{ .Values.nvmlMock.driverRoot }}
+          type: Directory
+      {{- else if .Values.cdi.enabled }}
+      - name: driver-root
+        hostPath:
+          path: /
+          type: Directory
+      - name: cdi-root
+        hostPath:
+          path: /var/run/cdi
+          type: DirectoryOrCreate
+      - name: usrbin
+        hostPath:
+          path: /usr/bin
+          type: Directory
+      {{- end }}

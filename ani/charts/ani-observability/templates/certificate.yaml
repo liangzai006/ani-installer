@@ -1,0 +1,18 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ani-observability-server
+spec:
+  secretName: ani-observability-server-tls
+  dnsNames:
+    - ani-observability-service
+  issuerRef:
+    name: {{ required "issuer is required" .Values.issuer | quote }}
+    kind: ClusterIssuer
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages:
+    - digital signature
+    - server auth

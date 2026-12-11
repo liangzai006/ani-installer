@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ani-kfp-entry
+description: TLS entry for the KFP API
+type: application
+version: 0.1.0
+appVersion: "2.16.0"

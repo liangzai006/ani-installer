@@ -1,0 +1,51 @@
+{{- include "ani-accelerator.validate" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ani-accelerator.fullname" . }}-config
+  labels:
+    {{- include "ani-accelerator.labels" . | nindent 4 }}
+data:
+  config.yaml: |-
+    server:
+      grpc:
+        network: tcp
+        addr: "0.0.0.0:{{ .Values.service.grpcPort }}"
+        timeout: 10s
+      admin:
+        network: tcp
+        addr: "0.0.0.0:{{ .Values.service.adminPort }}"
+        timeout: 1s
+      shutdown_timeout: 5s
+    database:
+      dsn_file: /run/ani-accelerator/database.dsn
+    security:
+      ca_file: /run/ani-accelerator/client-ca.pem
+      cert_file: /run/ani-accelerator/server.pem
+      key_file: /run/ani-accelerator/server.key
+      governance_dns_name: {{ .Values.security.governanceDNSName | quote }}
+      inference_dns_name: {{ .Values.security.inferenceDNSName | quote }}
+      resource_dns_name: {{ .Values.security.resourceDNSName | quote }}
+      modeldev_dns_name: {{ .Values.security.modeldevDNSName | quote }}
+      cursor_key_file: /run/ani-accelerator/cursor-key
+    accelerator:
+      max_replicas: {{ .Values.accelerator.maxReplicas }}
+      freshness: {{ printf "%ds" (int .Values.accelerator.freshnessSeconds) | quote }}
+      collect_interval: {{ printf "%ds" (int .Values.accelerator.collectIntervalSeconds) | quote }}
+      provider_config_file: /etc/ani-accelerator-provider/provider.json
+    observability:
+      address: {{ .Values.observability.address | quote }}
+      server_name: {{ .Values.observability.serverName | quote }}
+      ca_file: /run/ani-accelerator/obs-ca.pem
+      cert_file: /run/ani-accelerator/obs-client.pem
+      key_file: /run/ani-accelerator/obs-client.key
+      timeout: {{ .Values.observability.timeout | quote }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ani-accelerator.fullname" . }}-provider
+  labels:
+    {{- include "ani-accelerator.labels" . | nindent 4 }}
+data:
+  provider.json: {{ dict "connections" .Values.provider.connections | toJson | quote }}

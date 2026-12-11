@@ -1,0 +1,79 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ani-inference.fullname" . }}-lws-webhook
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ani-inference.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "ani-inference.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: https
+      port: 443
+      targetPort: lws-webhook
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "ani-inference.fullname" . }}-lws-webhook-tls
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ani-inference.labels" . | nindent 4 }}
+spec:
+  secretName: {{ include "ani-inference.fullname" . }}-lws-webhook-tls
+  dnsNames:
+    - {{ printf "%s-lws-webhook.%s.svc" (include "ani-inference.fullname" .) .Release.Namespace | quote }}
+    - {{ printf "%s-lws-webhook.%s.svc.cluster.local" (include "ani-inference.fullname" .) .Release.Namespace | quote }}
+  usages:
+    - digital signature
+    - server auth
+  duration: {{ .Values.gpuLWS.certificate.duration }}
+  renewBefore: {{ .Values.gpuLWS.certificate.renewBefore }}
+  issuerRef:
+    name: {{ .Values.gpuLWS.certificate.issuer.name | quote }}
+    kind: {{ .Values.gpuLWS.certificate.issuer.kind }}
+    group: {{ .Values.gpuLWS.certificate.issuer.group }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata:
+  name: {{ include "ani-inference.fullname" . }}-gpu-lws
+  labels:
+    {{- include "ani-inference.labels" . | nindent 4 }}
+  annotations:
+    cert-manager.io/inject-ca-from: {{ printf "%s/%s-lws-webhook-tls" .Release.Namespace (include "ani-inference.fullname" .) | quote }}
+webhooks:
+  - name: gpu-lws.inference.ani.kubercloud.com
+    admissionReviewVersions: [v1]
+    sideEffects: None
+    failurePolicy: Fail
+    matchPolicy: Equivalent
+    reinvocationPolicy: IfNeeded
+    timeoutSeconds: 10
+    clientConfig:
+      service:
+        namespace: {{ .Release.Namespace }}
+        name: {{ include "ani-inference.fullname" . }}-lws-webhook
+        path: /mutate-inference-gpu-lws
+        port: 443
+    rules:
+      - operations: [CREATE, UPDATE]
+        apiGroups: [leaderworkerset.x-k8s.io]
+        apiVersions: [v1]
+        resources: [leaderworkersets]
+        scope: Namespaced
+    matchConditions:
+      - name: ani-inference-managed
+        expression: "has(object.metadata.annotations) && 'leaderworkerset.sigs.k8s.io/ani-inference-managed' in object.metadata.annotations && object.metadata.annotations['leaderworkerset.sigs.k8s.io/ani-inference-managed'] == 'true'"
+      - name: llmi-owned
+        expression: "has(object.metadata.ownerReferences) && object.metadata.ownerReferences.exists(o, o.apiVersion == 'serving.kserve.io/v1alpha1' && o.kind == 'LLMInferenceService' && has(o.controller) && o.controller)"
+      - name: has-device-resources
+        expression: "object.spec.leaderWorkerTemplate.workerTemplate.spec.containers.exists(c, has(c.resources) && has(c.resources.limits) && c.resources.limits.exists(k, k.contains('/')))"
+      - name: not-deleting
+        expression: "!has(object.metadata.deletionTimestamp)"

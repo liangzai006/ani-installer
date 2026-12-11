@@ -1,0 +1,49 @@
+{{- if and .Values.governance.enabled .Values.governance.rbac.create }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "ani-resource.fullname" . }}-cluster-ops-read
+  labels:
+    {{- include "ani-resource.labels" . | nindent 4 }}
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name | quote }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace | quote }}
+rules:
+  # Cluster operations manages ConfigMaps in the selected namespace.
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [create, update, patch, delete]
+  - apiGroups: [""]
+    resources: [namespaces, secrets, serviceaccounts, persistentvolumeclaims, events]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+  - apiGroups: [apps]
+    resources: [statefulsets, daemonsets]
+    verbs: [get, list]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, list]
+  - apiGroups: [scheduling.volcano.sh]
+    resources: [queues]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "ani-resource.fullname" . }}-cluster-ops-read
+  labels:
+    {{- include "ani-resource.labels" . | nindent 4 }}
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name | quote }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace | quote }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "ani-resource.fullname" . }}-cluster-ops-read
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.governance.serviceAccountName }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

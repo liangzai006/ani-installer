@@ -1,0 +1,345 @@
+global:
+  namespaceRewrite: {}
+  image:
+    pullPolicy: null
+    pullSecretNames: []
+    registry: null
+  labels: {}
+nameOverride: null
+fullnameOverride: null
+namespaceOverride: null
+tlsCA:
+  enabled: false
+  configMapName: null
+  secretName: null
+  dir: /etc/nats-ca-cert
+  key: ca.crt
+config:
+  cluster:
+    enabled: false
+    port: 6222
+    replicas: 3
+    noAdvertise: true
+    routeURLs:
+      user: null
+      password: null
+      useFQDN: false
+      k8sClusterDomain: cluster.local
+    tls:
+      enabled: false
+      secretName: null
+      dir: /etc/nats-certs/cluster
+      cert: tls.crt
+      key: tls.key
+      merge: {}
+      patch: []
+    merge: {}
+    patch: []
+  jetstream:
+    enabled: true
+    fileStore:
+      enabled: true
+      dir: /data
+      pvc:
+        enabled: true
+        size: 10Gi
+        storageClassName: null
+        merge: {}
+        patch: []
+        name: null
+      maxSize: null
+    memoryStore:
+      enabled: false
+      maxSize: 1Gi
+    merge: {}
+    patch: []
+  nats:
+    port: 4222
+    tls:
+      enabled: false
+      secretName: null
+      dir: /etc/nats-certs/nats
+      cert: tls.crt
+      key: tls.key
+      merge: {}
+      patch: []
+  leafnodes:
+    enabled: false
+    port: 7422
+    tls:
+      enabled: false
+      secretName: null
+      dir: /etc/nats-certs/leafnodes
+      cert: tls.crt
+      key: tls.key
+      merge: {}
+      patch: []
+    merge: {}
+    patch: []
+  websocket:
+    enabled: false
+    port: 8080
+    tls:
+      enabled: false
+      secretName: null
+      dir: /etc/nats-certs/websocket
+      cert: tls.crt
+      key: tls.key
+      merge: {}
+      patch: []
+    ingress:
+      enabled: false
+      hosts: []
+      path: /
+      pathType: Exact
+      className: null
+      tlsSecretName: null
+      merge: {}
+      patch: []
+      name: null
+    merge: {}
+    patch: []
+  mqtt:
+    enabled: false
+    port: 1883
+    tls:
+      enabled: false
+      secretName: null
+      dir: /etc/nats-certs/mqtt
+      cert: tls.crt
+      key: tls.key
+      merge: {}
+      patch: []
+    merge: {}
+    patch: []
+  gateway:
+    enabled: false
+    port: 7222
+    tls:
+      enabled: false
+      secretName: null
+      dir: /etc/nats-certs/gateway
+      cert: tls.crt
+      key: tls.key
+      merge: {}
+      patch: []
+    merge: {}
+    patch: []
+  monitor:
+    enabled: true
+    port: 8222
+    tls:
+      enabled: false
+  profiling:
+    enabled: false
+    port: 65432
+  resolver:
+    enabled: false
+    dir: /data/resolver
+    pvc:
+      enabled: true
+      size: 1Gi
+      storageClassName: null
+      merge: {}
+      patch: []
+      name: null
+    merge: {}
+    patch: []
+  lameDuckGracePeriod: 10s
+  lameDuckDuration: 30s
+  serverNamePrefix: ''
+  merge:
+    authorization:
+      token: << $TOKEN >>
+  patch: []
+container:
+  image:
+    repository: library/nats
+    tag: 2.14.6-alpine
+    pullPolicy: null
+    registry: null
+    digest: null
+    fullImageName: null
+  ports:
+    nats: {}
+    leafnodes: {}
+    websocket: {}
+    mqtt: {}
+    cluster: {}
+    gateway: {}
+    monitor: {}
+    profiling: {}
+  env:
+    TOKEN:
+      valueFrom:
+        secretKeyRef:
+          name: ani-nats-auth
+          key: token
+  startupProbe:
+    httpGet:
+      path: /healthz
+      port: monitor
+    initialDelaySeconds: 10
+    timeoutSeconds: 5
+    periodSeconds: 10
+    successThreshold: 1
+    failureThreshold: 90
+  readinessProbe:
+    httpGet:
+      path: /healthz?js-server-only=true
+      port: monitor
+    initialDelaySeconds: 10
+    timeoutSeconds: 5
+    periodSeconds: 10
+    successThreshold: 1
+    failureThreshold: 3
+  livenessProbe:
+    httpGet:
+      path: /healthz?js-enabled-only=true
+      port: monitor
+    initialDelaySeconds: 10
+    timeoutSeconds: 5
+    periodSeconds: 30
+    successThreshold: 1
+    failureThreshold: 3
+  merge: {}
+  patch: []
+  resources: {}
+reloader:
+  enabled: true
+  image:
+    repository: natsio/nats-server-config-reloader
+    tag: 0.23.0
+    pullPolicy: null
+    registry: null
+    digest: null
+    fullImageName: null
+  env: {}
+  natsVolumeMountPrefixes:
+  - /etc/
+  merge: {}
+  patch: []
+promExporter:
+  enabled: false
+  image:
+    repository: natsio/prometheus-nats-exporter
+    tag: 0.20.1
+    pullPolicy: null
+    registry: null
+    digest: null
+    fullImageName: null
+  port: 7777
+  monitorDomain: localhost
+  env: {}
+  merge: {}
+  patch: []
+  podMonitor:
+    enabled: false
+    merge: {}
+    patch: []
+    name: null
+service:
+  enabled: true
+  ports:
+    nats:
+      enabled: true
+    leafnodes:
+      enabled: true
+    websocket:
+      enabled: true
+    mqtt:
+      enabled: true
+    cluster:
+      enabled: false
+    gateway:
+      enabled: false
+    monitor:
+      enabled: false
+    profiling:
+      enabled: false
+  merge: {}
+  patch: []
+  name: null
+statefulSet:
+  merge: {}
+  patch: []
+  name: null
+podTemplate:
+  configChecksumAnnotation: false
+  terminationGracePeriodSeconds: 60
+  topologySpreadConstraints: {}
+  merge: {}
+  patch: []
+headlessService:
+  merge: {}
+  patch: []
+  name: null
+configMap:
+  merge: {}
+  patch: []
+  name: null
+podDisruptionBudget:
+  enabled: true
+  merge: {}
+  patch: []
+  name: null
+serviceAccount:
+  enabled: false
+  merge: {}
+  patch: []
+  name: null
+natsBox:
+  enabled: false
+  contexts:
+    default:
+      creds:
+        contents: null
+        secretName: null
+        dir: null
+        key: nats.creds
+      nkey:
+        contents: null
+        secretName: null
+        dir: null
+        key: nats.nk
+      tls:
+        secretName: null
+        dir: null
+        cert: tls.crt
+        key: tls.key
+      merge: {}
+      patch: []
+  defaultContextName: default
+  container:
+    image:
+      repository: natsio/nats-box
+      tag: 0.19.7
+      pullPolicy: null
+      registry: null
+      digest: null
+      fullImageName: null
+      resources: {}
+    env: {}
+    merge: {}
+    patch: []
+  deployment:
+    merge: {}
+    patch: []
+    name: null
+  podTemplate:
+    merge: {}
+    patch: []
+  contextsSecret:
+    merge: {}
+    patch: []
+    name: null
+  contentsSecret:
+    merge: {}
+    patch: []
+    name: null
+  serviceAccount:
+    enabled: false
+    merge: {}
+    patch: []
+    name: null
+extraResources: []

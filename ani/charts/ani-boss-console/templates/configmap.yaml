@@ -1,0 +1,59 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ printf "%s-nginx" (include "ani-boss-console.fullname" .) | quote }}
+  labels:
+    {{- include "ani-boss-console.labels" . | nindent 4 }}
+data:
+  default.conf: |
+    map $http_upgrade $connection_upgrade {
+      default upgrade;
+      '' close;
+    }
+
+    server {
+      listen 80;
+      server_name _;
+      # Resolve Gov when forwarding a request, so Console can start before Gov.
+      resolver {{ .Values.backend.resolver }} valid=5s ipv6=off;
+      resolver_timeout 5s;
+      set $governance_rest "{{ .Values.backend.host }}:{{ .Values.backend.port }}";
+      set $governance_sse "{{ .Values.backend.host }}:{{ .Values.backend.ssePort }}";
+
+      root /usr/share/nginx/html;
+      index index.html;
+      client_max_body_size {{ .Values.nginx.clientMaxBodySize }};
+
+      location = /api/v1/events {
+        proxy_pass http://$governance_sse;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout {{ .Values.backend.readTimeoutSeconds }}s;
+        proxy_send_timeout {{ .Values.backend.sendTimeoutSeconds }}s;
+      }
+
+      location /api/ {
+        proxy_pass http://$governance_rest;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout {{ .Values.backend.readTimeoutSeconds }}s;
+        proxy_send_timeout {{ .Values.backend.sendTimeoutSeconds }}s;
+      }
+
+      location / {
+        try_files $uri $uri/ /index.html;
+      }
+    }

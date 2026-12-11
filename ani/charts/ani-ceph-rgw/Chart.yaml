@@ -1,0 +1,5 @@
+apiVersion: v2
+name: ani-ceph-rgw
+description: ANI Ceph RGW service, certificate and bucket StorageClass
+type: application
+version: 0.1.0

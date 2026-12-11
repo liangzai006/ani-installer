@@ -1,0 +1,7 @@
+apiVersion: v2
+name: ani-console
+description: ANI Web Console with an Nginx proxy to Governance
+type: application
+version: 0.1.1
+appVersion: 1.7.4-20261204
+kubeVersion: ">=1.24.0-0"

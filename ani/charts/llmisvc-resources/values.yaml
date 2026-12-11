@@ -1,0 +1,84 @@
+global:
+  imageRegistry: ""
+  namespaceRewrite: {}
+
+ani:
+  inferenceOnly: true
+commonLabels: {}
+commonAnnotations: {}
+kserve:
+  version: v0.16.0
+  llmisvc:
+    controller:
+      image: registry.example.invalid/kserve/llmisvc-controller
+      tag: v0.16.0
+      imagePullPolicy: IfNotPresent
+      imagePullSecrets: []
+      labels: {}
+      podLabels: {}
+      annotations: {}
+      podAnnotations: {}
+      serviceAnnotations: {}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containerSecurityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+          - ALL
+        privileged: false
+        readOnlyRootFilesystem: true
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      metricsBindAddress: 127.0.0.1
+      metricsBindPort: '8443'
+      nodeSelector: {}
+      tolerations: []
+      topologySpreadConstraints: []
+      affinity: {}
+      resources:
+        limits:
+          cpu: '1'
+          memory: 1Gi
+        requests:
+          cpu: 100m
+          memory: 256Mi
+      replicas: 1
+      strategy:
+        type: RollingUpdate
+        rollingUpdate:
+          maxSurge: 1
+          maxUnavailable: 0
+      livenessProbe:
+        enabled: true
+        initialDelaySeconds: 30
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 5
+        httpGet:
+          path: /healthz
+          port: 8081
+      readinessProbe:
+        enabled: true
+        initialDelaySeconds: 30
+        periodSeconds: 5
+        timeoutSeconds: 5
+        failureThreshold: 5
+        httpGet:
+          path: /readyz
+          port: 8081
+      service:
+        type: ClusterIP
+        port: 8443
+        targetPort: metrics
+      serviceAccount:
+        name: ''
+      env: []
+      extraVolumes: []
+      extraVolumeMounts: []
+      extraArgs: []
+      terminationGracePeriodSeconds: 10

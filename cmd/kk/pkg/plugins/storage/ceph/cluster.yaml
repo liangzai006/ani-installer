@@ -1,0 +1,131 @@
+{{- $replicas := int (dig "replicaSize" (min 3 (len .Values.storage.nodes)) .Values.storage) }}
+apiVersion: ceph.rook.io/v1
+kind: CephCluster
+metadata:
+  name: rook-ceph
+  namespace: rook-ceph
+spec:
+  cephVersion:
+    image: {{ index .Values.images "quay.io/ceph/ceph:v20.2.4" }}
+    allowUnsupported: false
+  security:
+    cephx:
+      csi:
+        # Supported Ubuntu kernels are below 7.0; AES cephx key type is required.
+        keyType: aes
+{{- if ne $replicas 3 }}
+  # Keep Ceph's internally created pools consistent with the requested replica count.
+  cephConfig:
+    global:
+      osd_pool_default_size: "{{ $replicas }}"
+{{- end }}
+  dataDirHostPath: /var/lib/rook
+  skipUpgradeChecks: false
+  continueUpgradeAfterChecksEvenIfNotHealthy: false
+  waitTimeoutForHealthyOSDInMinutes: 10
+  upgradeOSDRequiresHealthyPGs: false
+  mon:
+    count: {{ if ge (len .Values.storage.nodes) 3 }}3{{ else }}1{{ end }}
+    allowMultiplePerNode: false
+  mgr:
+    count: {{ if ge (len .Values.storage.nodes) 2 }}2{{ else }}1{{ end }}
+    allowMultiplePerNode: false
+    modules:
+      - name: rook
+        enabled: false
+  dashboard:
+    enabled: true
+    ssl: true
+  monitoring:
+    enabled: false
+  network:
+    # Default (unset) provider: Ceph daemons run on the pod network provided by kcn/OVN.
+    # No dedicated storage NIC (ens36 is DOWN with no address); this is the shared-management mode.
+    connections:
+      encryption:
+        enabled: false
+      compression:
+        enabled: false
+      requireMsgr2: false
+  crashCollector:
+    disable: false
+  logCollector:
+    enabled: true
+    periodicity: daily
+    maxLogSize: 500M
+  cleanupPolicy:
+    confirmation: ""
+    sanitizeDisks:
+      method: quick
+      dataSource: zero
+      iteration: 1
+    allowUninstallWithVolumes: false
+  removeOSDsIfOutAndSafeToRemove: false
+  priorityClassNames:
+    mon: system-node-critical
+    osd: system-node-critical
+    mgr: system-cluster-critical
+  storage:
+    # An explicit allowlist, never discovery (R05/A02). Every node's devices are
+    # declared by the site config and verified by the pre-flight task before this
+    # manifest is applied: useAllNodes would also configure nodes with no
+    # declaration, and a device filter would authorise whichever disk happened to
+    # match. Rook is told exactly which devices, per node, may carry OSDs.
+    useAllNodes: false
+    useAllDevices: false
+    nodes:
+{{- range .Values.storage.nodes }}
+      - name: {{ .name }}
+        devices:
+{{- range .devices }}
+          - name: {{ . }}
+{{- end }}
+{{- end }}
+    allowDeviceClassUpdate: false
+    allowOsdCrushWeightUpdate: false
+    scheduleAlways: false
+    onlyApplyOSDPlacement: false
+  disruptionManagement:
+    managePodBudgets: true
+    osdMaintenanceTimeout: 30
+  healthCheck:
+    daemonHealth:
+      mon:
+        disabled: false
+        interval: 45s
+      osd:
+        disabled: false
+        interval: 60s
+      status:
+        disabled: false
+        interval: 60s
+    livenessProbe:
+      mon:
+        disabled: false
+      mgr:
+        disabled: false
+      osd:
+        disabled: false
+    startupProbe:
+      mon:
+        disabled: false
+      mgr:
+        disabled: false
+      osd:
+        disabled: false
+
+{{- if ne $replicas 3 }}
+---
+# Reconcile Ceph's internal manager pool when not using the default of three replicas.
+apiVersion: ceph.rook.io/v1
+kind: CephBlockPool
+metadata:
+  name: builtin-mgr
+  namespace: rook-ceph
+spec:
+  name: .mgr
+  failureDomain: host
+  replicated:
+    size: {{ $replicas }}
+    requireSafeReplicaSize: {{ if eq $replicas 1 }}false{{ else }}true{{ end }}
+{{- end }}

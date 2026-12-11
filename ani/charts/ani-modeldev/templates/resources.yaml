@@ -1,0 +1,162 @@
+{{- if .Values.configMap }}
+{{- if ne .Release.Namespace "ani-system" }}{{ fail "ModelDev 1.6.0 requires namespace ani-system" }}{{ end -}}
+{{- $service := required "images.service is required" .Values.images.service -}}
+{{- $webhook := required "images.webhook is required" .Values.images.webhook -}}
+{{- $bundle := required "materials.sha256 is required" .Values.materials.sha256 -}}
+{{- $platform := required "platform.sha256 is required" .Values.platform.sha256 -}}
+{{- if not (regexMatch "^[0-9a-f]{64}$" $bundle) }}{{ fail "materials.sha256 must be a SHA256 digest" }}{{ end -}}
+{{- if not (regexMatch "^[0-9a-f]{64}$" $platform) }}{{ fail "platform.sha256 must be a SHA256 digest" }}{{ end -}}
+{{- $config := required "configMap is required" .Values.configMap -}}
+{{- $configSHA := required "configSHA256 is required" .Values.configSHA256 -}}
+{{- if not (regexMatch "^[0-9a-f]{64}$" $configSHA) }}{{ fail "configSHA256 must be a SHA256 digest" }}{{ end -}}
+{{- $bundleMap := required "materials.configMap is required" .Values.materials.configMap -}}
+{{- $platformMap := required "platform.configMap is required" .Values.platform.configMap -}}
+{{- $database := required "secrets.database is required" .Values.secrets.database -}}
+{{- $server := required "secrets.serverTLS is required" .Values.secrets.serverTLS -}}
+{{- $stepTLS := required "secrets.stepTLS is required" .Values.secrets.stepTLS -}}
+{{- $client := required "secrets.clientTLS is required" .Values.secrets.clientTLS -}}
+{{- $resource := required "secrets.resourceTLS is required" .Values.secrets.resourceTLS -}}
+{{- $model := required "secrets.modelTLS is required" .Values.secrets.modelTLS -}}
+{{- $storage := required "secrets.storageCredentials is required" .Values.secrets.storageCredentials -}}
+{{- $artifact := required "secrets.artifactCredentials is required" .Values.secrets.artifactCredentials -}}
+{{- $kfpCA := required "caConfigMaps.kfp is required" .Values.caConfigMaps.kfp -}}
+{{- $storageCA := required "caConfigMaps.storage is required" .Values.caConfigMaps.storage -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: modeldev-control
+  namespace: ani-system
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ani-modeldev
+  namespace: ani-system
+spec:
+  selector: {app: ani-modeldev}
+  ports:
+    - {name: command, port: 19090, targetPort: command}
+    - {name: step, port: 19092, targetPort: step}
+    - {name: admin, port: 19091, targetPort: admin}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ani-modeldev
+  namespace: ani-system
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels: {app: ani-modeldev}
+  template:
+    metadata:
+      labels: {app: ani-modeldev}
+      annotations:
+        app.kubernetes.io/material-bundle-sha256: {{ $bundle | quote }}
+        ani.io/platform-config-sha256: {{ $platform | quote }}
+        ani.io/runtime-config-sha256: {{ $configSHA | quote }}
+    spec:
+      imagePullSecrets:
+        {{- toYaml .Values.imagePullSecrets | nindent 8 }}
+      serviceAccountName: modeldev-control
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: install-modeldev-materials
+          image: {{ $webhook | quote }}
+          imagePullPolicy: IfNotPresent
+          command: [/usr/local/bin/ani-modeldev-webhook, --copy-materials-from, /source, --copy-materials-to, /materials, --copy-materials-manifest-sha256, {{ $bundle | quote }}]
+          securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: material-source, mountPath: /source, readOnly: true}
+            - {name: materials, mountPath: /materials}
+        - name: install-modeldev-platform
+          image: {{ $webhook | quote }}
+          imagePullPolicy: IfNotPresent
+          command: [/usr/local/bin/ani-modeldev-webhook, --copy-platform-from, /source/platform.json, --copy-platform-to, /platform/platform.json, --copy-platform-sha256, {{ $platform | quote }}]
+          securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: platform-source, mountPath: /source, readOnly: true}
+            - {name: platform, mountPath: /platform}
+      containers:
+        - name: modeldev
+          image: {{ $service | quote }}
+          imagePullPolicy: IfNotPresent
+          args: [-conf, /etc/modeldev/config/config.yaml]
+          ports:
+            - {name: command, containerPort: 19090}
+            - {name: step, containerPort: 19092}
+            - {name: admin, containerPort: 19091}
+          readinessProbe:
+            httpGet: {path: /readyz, port: admin}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: admin}
+            periodSeconds: 10
+          securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: runtime-config, mountPath: /etc/modeldev/config, readOnly: true}
+            - {name: database, mountPath: /etc/modeldev/database, readOnly: true}
+            - {name: server-tls, mountPath: /etc/modeldev/tls/server, readOnly: true}
+            - {name: step-tls, mountPath: /etc/modeldev/tls/step, readOnly: true}
+            - {name: client-tls, mountPath: /etc/modeldev/tls/client, readOnly: true}
+            - {name: resource-tls, mountPath: /etc/modeldev/tls/resource, readOnly: true}
+            - {name: model-tls, mountPath: /etc/modeldev/tls/model, readOnly: true}
+            - {name: storage-credentials, mountPath: /etc/modeldev/storage, readOnly: true}
+            - {name: kfp-ca, mountPath: /etc/modeldev/ca/kfp, readOnly: true}
+            - {name: storage-ca, mountPath: /etc/modeldev/ca/storage, readOnly: true}
+            - {name: materials, mountPath: /etc/modeldev-materials, readOnly: true}
+            - {name: platform, mountPath: /etc/modeldev-platform, readOnly: true}
+            - {name: artifact-credentials, mountPath: /var/run/modeldev-kfp-artifact-credentials, readOnly: true}
+            - {name: kfp-token, mountPath: /var/run/modeldev-kfp, readOnly: true}
+            - {name: api-token, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
+      volumes:
+        - name: runtime-config
+          configMap: {name: {{ $config | quote }}}
+        - name: database
+          secret: {secretName: {{ $database | quote }}, defaultMode: 0440}
+        - name: server-tls
+          secret: {secretName: {{ $server | quote }}, defaultMode: 0440}
+        - name: step-tls
+          secret: {secretName: {{ $stepTLS | quote }}, defaultMode: 0440}
+        - name: client-tls
+          secret: {secretName: {{ $client | quote }}, defaultMode: 0440}
+        - name: resource-tls
+          secret: {secretName: {{ $resource | quote }}, defaultMode: 0440, items: [{key: ca.crt, path: ca.crt}]}
+        - name: model-tls
+          secret: {secretName: {{ $model | quote }}, defaultMode: 0440, items: [{key: ca.crt, path: ca.crt}]}
+        - name: storage-credentials
+          secret: {secretName: {{ $storage | quote }}, defaultMode: 0440}
+        - name: kfp-ca
+          configMap: {name: {{ $kfpCA | quote }}}
+        - name: storage-ca
+          configMap: {name: {{ $storageCA | quote }}}
+        - name: artifact-credentials
+          secret:
+            secretName: {{ $artifact | quote }}
+            defaultMode: 0440
+            items: [{key: access_key, path: access_key}, {key: secret_key, path: secret_key}]
+        - name: material-source
+          configMap: {name: {{ $bundleMap | quote }}, defaultMode: 0444}
+        - {name: materials, emptyDir: {}}
+        - name: platform-source
+          configMap: {name: {{ $platformMap | quote }}, defaultMode: 0444}
+        - {name: platform, emptyDir: {}}
+        - name: kfp-token
+          projected:
+            defaultMode: 0440
+            sources:
+              - serviceAccountToken: {audience: pipelines.kubeflow.org, expirationSeconds: 3600, path: token}
+        - name: api-token
+          projected:
+            defaultMode: 0440
+            sources:
+              - serviceAccountToken: {audience: "https://kubernetes.default.svc.cluster.local", expirationSeconds: 3600, path: token}
+              - configMap: {name: kube-root-ca.crt, items: [{key: ca.crt, path: ca.crt}]}
+              - downwardAPI: {items: [{path: namespace, fieldRef: {apiVersion: v1, fieldPath: metadata.namespace}}]}
+
+{{- end }}

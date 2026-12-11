@@ -1,0 +1,283 @@
+{{- if .Values.bootstrap.migration.enabled -}}
+{{- $name := printf "%s-database-%s" (include "ani-governance.fullname" .) .Release.Namespace | trunc 63 | trimSuffix "-" -}}
+{{- $server := .Values.database.server -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ $server.namespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-50"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-50"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames:
+      - {{ .Values.database.existingSecret | quote }}
+      - {{ .Values.database.migrationSecret | quote }}
+      - {{ .Values.config.existingSecret | quote }}
+    verbs: [get, patch]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames:
+      - ani-governance-auth
+      - ani-governance-jwt
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-49"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $server.namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}-valkey
+  namespace: {{ $server.namespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-50"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames:
+      - {{ .Values.redis.passwordSecret | quote }}
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}-valkey
+  namespace: {{ $server.namespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-49"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}-valkey
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $server.namespace }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  namespace: {{ $server.namespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-50"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+data:
+  prepare.sh: |
+{{ .Files.Get "database/prepare.sh" | indent 4 }}
+  bootstrap.sh: |
+{{ .Files.Get "database/bootstrap.sh" | indent 4 }}
+{{- range $directory := list "bootstrap" "access" }}
+{{- range $path, $_ := $.Files.Glob (printf "database/%s/*" $directory) }}
+  {{ $directory }}-{{ base $path }}: |
+{{ $.Files.Get $path | indent 4 }}
+{{- end }}
+{{- end }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  namespace: {{ $server.namespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-30"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 900
+  template:
+    spec:
+      serviceAccountName: {{ $name }}
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+{{ toYaml . | indent 8 }}
+      {{- end }}
+      initContainers:
+        - name: atlas
+          image: {{ include "ani-governance.registryImage" (dict "root" . "image" (printf "%s:%s" .Values.atlasImage.repository .Values.atlasImage.tag)) | quote }}
+          command: ["/bin/sh", "-ec", "cp /atlas /tools/atlas; chmod 0555 /tools/atlas"]
+          securityContext:
+            runAsNonRoot: false
+            runAsUser: 0
+            runAsGroup: 0
+          volumeMounts:
+            - name: tools
+              mountPath: /tools
+        - name: generate-credentials
+          image: {{ include "ani-governance.registryImage" (dict "root" . "image" (include "ani-governance.image" .Values.bootstrapImage)) | quote }}
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              umask 077
+              cd /work
+              global=$(openssl rand -hex "$GOVERNANCE_RANDOM_BYTES")
+              access=$(openssl rand -hex "$GOVERNANCE_RANDOM_BYTES")
+              [ "$global" != "$access" ]
+              printf '%s' "$global" > generated-global-key
+              printf '%s' "$access" > generated-access-key
+              printf '%s%s' "$GOVERNANCE_ADMIN_PASSWORD_PREFIX" "$(openssl rand -hex "$GOVERNANCE_RANDOM_BYTES")" > generated-admin-password
+              openssl genpkey -algorithm RSA -pkeyopt "rsa_keygen_bits:$GOVERNANCE_JWT_RSA_BITS" -out generated-private.pem
+              openssl pkey -in generated-private.pem -pubout -out generated-public.pem
+              [ "$(head -n 1 generated-private.pem)" = '-----BEGIN PRIVATE KEY-----' ]
+              [ "$(head -n 1 generated-public.pem)" = '-----BEGIN PUBLIC KEY-----' ]
+              openssl pkey -in generated-private.pem -check -noout
+              openssl pkey -pubin -in generated-public.pem -pubcheck -noout
+              openssl pkey -in generated-private.pem -pubout | cmp - generated-public.pem
+          env:
+            - name: GOVERNANCE_RANDOM_BYTES
+              value: {{ .Values.bootstrap.credentials.randomBytes | quote }}
+            - name: GOVERNANCE_ADMIN_PASSWORD_PREFIX
+              value: {{ .Values.bootstrap.credentials.adminPasswordPrefix | quote }}
+            - name: GOVERNANCE_JWT_RSA_BITS
+              value: {{ .Values.bootstrap.credentials.jwtRSABits | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: work
+              mountPath: /work
+        - name: credentials
+          image: {{ include "ani-governance.registryImage" (dict "root" . "image" (printf "%s:%s" .Values.database.hookImage.repository .Values.database.hookImage.tag)) | quote }}
+          command: ["/bin/sh", "/database/prepare.sh"]
+          env:
+            - name: GOVERNANCE_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: GOVERNANCE_MIGRATION_SECRET
+              value: {{ .Values.database.migrationSecret | quote }}
+            - name: GOVERNANCE_MIGRATION_KEY
+              value: {{ .Values.database.dsnKey | quote }}
+            - name: GOVERNANCE_RUNTIME_SECRET
+              value: {{ .Values.database.existingSecret | quote }}
+            - name: GOVERNANCE_RUNTIME_KEY
+              value: {{ .Values.database.dsnKey | quote }}
+            - name: GOVERNANCE_RANDOM_BYTES
+              value: {{ .Values.bootstrap.credentials.randomBytes | quote }}
+            - name: GOVERNANCE_ADMIN_PASSWORD_PREFIX
+              value: {{ .Values.bootstrap.credentials.adminPasswordPrefix | quote }}
+            - name: GOVERNANCE_REDIS_ADDRESS
+              value: {{ .Values.redis.address | quote }}
+            - name: GOVERNANCE_ASYNQ_DB
+              value: {{ .Values.asynq.db | quote }}
+            - name: VALKEY_NAMESPACE
+              value: {{ $server.namespace | quote }}
+            - name: VALKEY_SECRET
+              value: {{ .Values.redis.passwordSecret | quote }}
+            - name: VALKEY_PASSWORD_KEY
+              value: {{ .Values.redis.passwordKey | quote }}
+            - name: POSTGRES_SERVICE
+              value: {{ $server.service | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: database
+              mountPath: /database
+              readOnly: true
+            - name: admin
+              mountPath: /admin
+              readOnly: true
+            - name: work
+              mountPath: /work
+      containers:
+        - name: bootstrap
+          image: {{ include "ani-governance.registryImage" (dict "root" . "image" (include "ani-governance.image" .Values.bootstrapImage)) | quote }}
+          command: ["/bin/sh", "/database/bootstrap.sh"]
+          env:
+            - name: ATLAS_NO_UPDATE_NOTIFIER
+              value: "1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: database
+              mountPath: /database
+              readOnly: true
+            - name: tools
+              mountPath: /tools
+              readOnly: true
+            - name: work
+              mountPath: /work
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: database
+          configMap:
+            name: {{ $name }}
+            items:
+              - key: prepare.sh
+                path: prepare.sh
+              - key: bootstrap.sh
+                path: bootstrap.sh
+{{- range $directory := list "bootstrap" "access" }}
+{{- range $path, $_ := $.Files.Glob (printf "database/%s/*" $directory) }}
+              - key: {{ $directory }}-{{ base $path }}
+                path: {{ $directory }}/{{ base $path }}
+{{- end }}
+{{- end }}
+        - name: admin
+          secret:
+            secretName: {{ $server.adminSecret }}
+            items:
+              - key: {{ $server.passwordKey }}
+                path: password
+        - name: tools
+          emptyDir:
+            medium: Memory
+        - name: work
+          emptyDir:
+            medium: Memory
+        - name: tmp
+          emptyDir:
+            medium: Memory
+{{- end }}

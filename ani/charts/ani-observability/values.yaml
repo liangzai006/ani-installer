@@ -1,0 +1,101 @@
+global:
+  imageRegistry: ""
+  namespaceRewrite: {}
+
+image:
+  repository: registry.example.invalid/ani/ani-observability-service
+  tag: main-7c968cd
+  pullPolicy: IfNotPresent
+clusterID: 7ee169fd-f432-4dfa-a65c-ec17d9507378
+prometheusURL: http://ani-metrics-prometheus.ani-observability.svc:9090
+issuer: ani-ca
+metricsNamespace: ani-observability
+acceleratorEnabled: true
+resources:
+  requests:
+    cpu: 100m
+    memory: 64Mi
+  limits:
+    cpu: '1'
+    memory: 256Mi
+logs:
+  enabled: true
+  sourceID: ani-primary-logs
+  credentialsSecretName: ani-observability-logs-credentials
+  sourceProfileConfigMapName: ani-observability-logs-profile
+  opensearchEndpoint: https://ani-opensearch-master.ani-observability.svc.cluster.local:9200
+  opensearchServerName: ani-opensearch-master.ani-observability.svc.cluster.local
+  indexPrefix: ani-logs-
+  redisAddress: valkey.ani-platform.svc.cluster.local:6379
+  redisDB: 0
+  credentialsManaged: true
+  profileManaged: true
+  opensearchNamespace: ani-observability
+  opensearchCASecret: ani-opensearch-node-tls
+  opensearchAdminSecret: ani-opensearch-admin-tls
+  redisNamespace: ani-platform
+  redisSecretName: ani-valkey-auth
+  redisPasswordKey: valkey-password
+kataMonitorImage:
+  repository: docker.changqingyun.cn/ani/kata-monitor
+  tag: 4.3.1
+kataProxyImage:
+  repository: docker.changqingyun.cn/brancz/kube-rbac-proxy
+  tag: v0.18.0
+kataNodeSelector:
+  katacontainers.io/kata-runtime: 'true'
+kataCRISocket: /run/containerd/containerd.sock
+kataRuntimeDirectory: /run/kata
+hookImage:
+  repository: docker.io/natsio/nats-box
+  tag: 0.19.7
+  pullPolicy: IfNotPresent
+acceleratorNodes: []
+nvidiaExporter:
+  enabled: true
+  image:
+    repository: docker.io/utkuozdemir/nvidia_gpu_exporter
+    tag: 1.16.0-nvml
+    pullPolicy: IfNotPresent
+  runtimeClassName: nvidia
+  nodeSelector:
+    ani.io/gpu-enabled: 'true'
+    kubernetes.io/os: linux
+  port: 9835
+  interval: 15s
+  scrapeTimeout: 10s
+  updateStrategy: RollingUpdate
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+hcuExporter:
+  enabled: true
+  image:
+    repository: docker.changqingyun.cn/ani/hcu-exporter
+    tag: v3.0.1
+    pullPolicy: IfNotPresent
+  nodeSelector:
+    hygon.com/hcu: 'true'
+    kubernetes.io/os: linux
+  port: 16080
+  interval: 15s
+  scrapeTimeout: 10s
+  pulse: '10'
+  metricsLevel: low
+  resourcePrefix: hcu
+  logThreshold: INFO
+  logVerbose: '2'
+  logOutput: 'true'
+  hylinkDetail: 'false'
+  updateStrategy: RollingUpdate
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: '1'
+      memory: 512Mi

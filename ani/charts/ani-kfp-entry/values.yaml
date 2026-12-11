@@ -1,0 +1,7 @@
+global:
+  imageRegistry: ""
+  namespaceRewrite: {}
+image: docker.io/library/nginx:1.30.5
+issuer:
+  name: ani-ca
+  kind: ClusterIssuer

@@ -1,0 +1,9 @@
+{{- if .Values.componentLogStream.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.componentLogStream.configMapName }}
+data:
+  stream-config.json: |
+    {"open_timeout_seconds":3,"write_timeout_seconds":2,"heartbeat_seconds":2,"max_frame_bytes":262144,"process_connections":16,"user_connections":4,"component_connections":4}
+{{- end }}

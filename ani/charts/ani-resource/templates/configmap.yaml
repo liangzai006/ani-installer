@@ -1,0 +1,19 @@
+{{- include "ani-resource.validate" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ani-resource.fullname" . }}-config
+  labels:
+    {{- include "ani-resource.labels" . | nindent 4 }}
+data:
+  config.yaml: |-
+    server:
+      grpc:
+        network: tcp
+        addr: "0.0.0.0:{{ .Values.service.grpcPort }}"
+        timeout: 10s
+      admin:
+        network: tcp
+        addr: "0.0.0.0:{{ .Values.service.adminPort }}"
+        timeout: 1s
+      shutdown_timeout: 5s

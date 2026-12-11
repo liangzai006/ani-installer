@@ -1,0 +1,15 @@
+global:
+  imageRegistry: ""
+  namespaceRewrite: {}
+name: valkey
+image:
+  repository: registry.example.invalid/valkey/valkey
+  tag: 8.1.10-alpine
+  pullPolicy: IfNotPresent
+auth:
+  createSecrets: true
+  existingAuthSecret: ani-valkey-auth
+  existingConfigSecret: ani-valkey-config
+persistence:
+  storageClass: ""
+  size: 2Gi

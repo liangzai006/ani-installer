@@ -1,0 +1,66 @@
+# VM（KubeVirt）实例指标记录规则。
+# 数值来源：KubeVirt 原生 kubevirt_vmi_*（virt-handler /metrics，经 ServiceMonitor ani-metrics-kubevirt 采集）；
+#   内存口径为 Guest 已用内存 = kubevirt_vmi_memory_available_bytes - kubevirt_vmi_memory_usable_bytes，
+#   等价于 Guest 内「总量 - MemAvailable」；不读取宿主侧 resident/RSS，也不用配置容量补值。
+# 身份来源：KSM 的 kube_pod_container_info / status_running / labels / pod_info（见 identity helper 5 条）。
+#   binding 额外携带 launcher Pod 所在节点，四条 canonical 按 (集群,命名空间,VM ID,节点) 关联样本；
+#   旧 launcher 的样本一旦与新 Pod 所在节点不一致即被丢弃，不会挂到新 Pod 的 UID/容器 ID 上。
+# 与容器实例规则隔离：不修改 ani-instance-metrics-v1 组，避免影响已验证的容器实例指标。
+# 前提：KSM pod label allowlist 需包含 vm.ani.io/vm-id（label_vm_ani_io_vm_id）；
+#      ServiceMonitor 已把 kubernetes_vmi_label_vm_ani_io_vm_id 改名为 ani_instance_id，
+#      并把 kubernetes_vmi_label_ani_io_tenant_id 改名为 ani_tenant_id，同时 labeldrop 其余 kubernetes_vmi_label_*。
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ani-vm-metrics-v1
+  namespace: ani-observability
+  labels:
+    release: ani-metrics
+spec:
+  groups:
+    - name: ani-vm-metrics-v1
+      interval: 30s
+      rules:
+        - record: ani:vm:cpu_source
+          expr: |
+            max by (ani_cluster_id, namespace, ani_instance_id, node) (rate(kubevirt_vmi_cpu_usage_seconds_total{ani_cluster_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",ani_instance_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",namespace!="",name!=""}[5m]) and (time() - timestamp(kubevirt_vmi_cpu_usage_seconds_total{ani_cluster_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",ani_instance_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",namespace!="",name!=""}) <= 45))
+        - record: ani:vm:memory_source
+          expr: |
+            max by (ani_cluster_id, namespace, ani_instance_id, node) (
+              (kubevirt_vmi_memory_available_bytes{ani_cluster_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",ani_instance_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",namespace!="",name!=""} and (time() - timestamp(kubevirt_vmi_memory_available_bytes{ani_cluster_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",ani_instance_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",namespace!="",name!=""}) <= 45))
+              -
+              (kubevirt_vmi_memory_usable_bytes{ani_cluster_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",ani_instance_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",namespace!="",name!=""} and (time() - timestamp(kubevirt_vmi_memory_usable_bytes{ani_cluster_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",ani_instance_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",namespace!="",name!=""}) <= 45))
+            )
+        - record: ani:vm:info_source
+          expr: |
+            label_replace((label_replace(((kube_pod_container_info{container="compute",container_id=~"containerd://[0-9a-f]{64}",uid=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",ani_cluster_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",namespace!="",pod!=""}) and (time() - timestamp(kube_pod_container_info{container="compute",container_id=~"containerd://[0-9a-f]{64}",uid=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",ani_cluster_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",namespace!="",pod!=""}) <= 45) and (time() - timestamp(kube_pod_container_info{container="compute",container_id=~"containerd://[0-9a-f]{64}",uid=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",ani_cluster_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",namespace!="",pod!=""}) >= 0)), "pod_uid", "$1", "uid", "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})")), "runtime_container_id", "$1", "container_id", "containerd://([0-9a-f]{64})")
+        - record: ani:vm:running_source
+          expr: |
+            label_replace((((kube_pod_container_status_running{container="compute",uid=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",ani_cluster_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",namespace!="",pod!=""}) and (time() - timestamp(kube_pod_container_status_running{container="compute",uid=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",ani_cluster_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",namespace!="",pod!=""}) <= 45) and (time() - timestamp(kube_pod_container_status_running{container="compute",uid=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",ani_cluster_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",namespace!="",pod!=""}) >= 0)) == 1), "pod_uid", "$1", "uid", "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})")
+        - record: ani:vm:labels_source
+          expr: |
+            label_replace(label_replace(label_replace(((kube_pod_labels{uid=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",label_ani_io_tenant_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",label_ani_io_tenant_id!="00000000-0000-0000-0000-000000000000",label_vm_ani_io_vm_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",label_vm_ani_io_vm_id!="00000000-0000-0000-0000-000000000000",ani_cluster_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",namespace!="",pod!=""}) and (time() - timestamp(kube_pod_labels{uid=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",label_ani_io_tenant_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",label_ani_io_tenant_id!="00000000-0000-0000-0000-000000000000",label_vm_ani_io_vm_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",label_vm_ani_io_vm_id!="00000000-0000-0000-0000-000000000000",ani_cluster_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",namespace!="",pod!=""}) <= 45) and (time() - timestamp(kube_pod_labels{uid=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",label_ani_io_tenant_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",label_ani_io_tenant_id!="00000000-0000-0000-0000-000000000000",label_vm_ani_io_vm_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",label_vm_ani_io_vm_id!="00000000-0000-0000-0000-000000000000",ani_cluster_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",namespace!="",pod!=""}) >= 0)), "pod_uid", "$1", "uid", "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"), "ani_tenant_id", "$1", "label_ani_io_tenant_id", "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"), "ani_instance_id", "$1", "label_vm_ani_io_vm_id", "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})")
+        - record: ani:vm:node_source
+          expr: |
+            max by (ani_cluster_id, namespace, pod_uid, node) (label_replace((kube_pod_info{ani_cluster_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",namespace!="",pod!=""} and (time() - timestamp(kube_pod_info{ani_cluster_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",namespace!="",pod!=""}) <= 45)) and on(ani_cluster_id,namespace,uid) (kube_pod_container_info{container="compute",ani_cluster_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",namespace!="",pod!=""} and (time() - timestamp(kube_pod_container_info{container="compute",ani_cluster_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",namespace!="",pod!=""}) <= 45)), "pod_uid", "$1", "uid", "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"))
+        - record: ani:vm:network_receive_source
+          expr: |
+            sum by (ani_cluster_id, namespace, ani_instance_id, node) (max by (ani_cluster_id, namespace, ani_instance_id, node, interface) (rate(kubevirt_vmi_network_receive_bytes_total{ani_cluster_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",ani_instance_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",namespace!="",name!=""}[5m]) and (time() - timestamp(kubevirt_vmi_network_receive_bytes_total{ani_cluster_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",ani_instance_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",namespace!="",name!=""}) <= 45)))
+        - record: ani:vm:network_transmit_source
+          expr: |
+            sum by (ani_cluster_id, namespace, ani_instance_id, node) (max by (ani_cluster_id, namespace, ani_instance_id, node, interface) (rate(kubevirt_vmi_network_transmit_bytes_total{ani_cluster_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",ani_instance_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",namespace!="",name!=""}[5m]) and (time() - timestamp(kubevirt_vmi_network_transmit_bytes_total{ani_cluster_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",ani_instance_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",namespace!="",name!=""}) <= 45)))
+        - record: ani:vm:binding
+          expr: |
+            group by(ani_cluster_id,ani_tenant_id,ani_instance_id,namespace,pod_uid,runtime_container_id,container,pod,node) (((((ani:vm:info_source and (timestamp(ani:vm:info_source) == time())) and on(ani_cluster_id,namespace,pod_uid,container) (count by(ani_cluster_id,namespace,pod_uid,container) ((ani:vm:info_source and (timestamp(ani:vm:info_source) == time()))) == 1)) * on(ani_cluster_id,namespace,pod,pod_uid,container) group_left() (((ani:vm:running_source and (timestamp(ani:vm:running_source) == time())) and on(ani_cluster_id,namespace,pod_uid,container) (count by(ani_cluster_id,namespace,pod_uid,container) ((ani:vm:running_source and (timestamp(ani:vm:running_source) == time()))) == 1)))) * on(ani_cluster_id,namespace,pod,pod_uid) group_left(ani_tenant_id,ani_instance_id) (((ani:vm:labels_source and (timestamp(ani:vm:labels_source) == time())) and on(ani_cluster_id,namespace,pod_uid) (count by(ani_cluster_id,namespace,pod_uid) ((ani:vm:labels_source and (timestamp(ani:vm:labels_source) == time()))) == 1)))) * on(ani_cluster_id,namespace,pod_uid) group_left(node) (ani:vm:node_source and (timestamp(ani:vm:node_source) == time())))
+        - record: ani_vm_cpu_usage_cores
+          expr: |
+            max by(ani_cluster_id,ani_tenant_id,ani_instance_id,namespace,pod_uid,runtime_container_id,container) ((ani:vm:cpu_source and (timestamp(ani:vm:cpu_source) == time())) * on(ani_cluster_id,namespace,ani_instance_id,node) group_left(ani_tenant_id,pod_uid,runtime_container_id,container) ((ani:vm:binding and (timestamp(ani:vm:binding) == time())) and on(ani_cluster_id,namespace,ani_instance_id) (count by(ani_cluster_id,namespace,ani_instance_id) ((ani:vm:binding and (timestamp(ani:vm:binding) == time()))) == 1)))
+        - record: ani_vm_memory_guest_used_bytes
+          expr: |
+            max by(ani_cluster_id,ani_tenant_id,ani_instance_id,namespace,pod_uid,runtime_container_id,container) ((ani:vm:memory_source and (timestamp(ani:vm:memory_source) == time())) * on(ani_cluster_id,namespace,ani_instance_id,node) group_left(ani_tenant_id,pod_uid,runtime_container_id,container) ((ani:vm:binding and (timestamp(ani:vm:binding) == time())) and on(ani_cluster_id,namespace,ani_instance_id) (count by(ani_cluster_id,namespace,ani_instance_id) ((ani:vm:binding and (timestamp(ani:vm:binding) == time()))) == 1)))
+        - record: ani_vm_network_receive_bytes_per_second
+          expr: |
+            max by(ani_cluster_id,ani_tenant_id,ani_instance_id,namespace,pod_uid,runtime_container_id,container) ((ani:vm:network_receive_source and (timestamp(ani:vm:network_receive_source) == time())) * on(ani_cluster_id,namespace,ani_instance_id,node) group_left(ani_tenant_id,pod_uid,runtime_container_id,container) ((ani:vm:binding and (timestamp(ani:vm:binding) == time())) and on(ani_cluster_id,namespace,ani_instance_id) (count by(ani_cluster_id,namespace,ani_instance_id) ((ani:vm:binding and (timestamp(ani:vm:binding) == time()))) == 1)))
+        - record: ani_vm_network_transmit_bytes_per_second
+          expr: |
+            max by(ani_cluster_id,ani_tenant_id,ani_instance_id,namespace,pod_uid,runtime_container_id,container) ((ani:vm:network_transmit_source and (timestamp(ani:vm:network_transmit_source) == time())) * on(ani_cluster_id,namespace,ani_instance_id,node) group_left(ani_tenant_id,pod_uid,runtime_container_id,container) ((ani:vm:binding and (timestamp(ani:vm:binding) == time())) and on(ani_cluster_id,namespace,ani_instance_id) (count by(ani_cluster_id,namespace,ani_instance_id) ((ani:vm:binding and (timestamp(ani:vm:binding) == time()))) == 1)))

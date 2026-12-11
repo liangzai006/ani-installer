@@ -1,0 +1,96 @@
+{{- $image := required "image is required" (include "ani-kfp-entry.registryImage" (dict "root" . "image" .Values.image)) -}}
+{{- $issuer := required "issuer.name is required" .Values.issuer.name -}}
+{{- if ne .Release.Namespace "kubeflow" }}{{ fail "KFP entry requires namespace kubeflow" }}{{ end -}}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ani-kfp-entry
+  namespace: {{ .Release.Namespace }}
+spec:
+  secretName: ani-kfp-entry-tls
+  issuerRef:
+    name: {{ $issuer | quote }}
+    kind: {{ .Values.issuer.kind | quote }}
+  dnsNames:
+    - ani-kfp-entry
+    - ani-kfp-entry.kubeflow
+    - ani-kfp-entry.kubeflow.svc
+    - ani-kfp-entry.kubeflow.svc.cluster.local
+  usages: [server auth]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ani-kfp-entry
+  namespace: {{ .Release.Namespace }}
+data:
+  nginx.conf: |
+{{ .Files.Get "files/nginx.conf" | indent 4 }}
+  start-nginx.sh: |
+{{ .Files.Get "files/start-nginx.sh" | indent 4 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ani-kfp-entry
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector: {app: ani-kfp-entry}
+  ports:
+    - {name: https, port: 8443, targetPort: 8443, protocol: TCP}
+    - {name: grpcs, port: 8444, targetPort: 8444, protocol: TCP}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ani-kfp-entry
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: ani-kfp-entry}
+  template:
+    metadata:
+      labels: {app: ani-kfp-entry}
+      annotations:
+        checksum/config: {{ printf "%s\n%s" (.Files.Get "files/nginx.conf") (.Files.Get "files/start-nginx.sh") | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: nginx
+          image: {{ $image | quote }}
+          imagePullPolicy: IfNotPresent
+          command: [/bin/sh, /etc/ani-kfp/start-nginx.sh]
+          ports:
+            - {name: https, containerPort: 8443}
+            - {name: grpcs, containerPort: 8444}
+          readinessProbe:
+            tcpSocket: {port: https}
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: {port: https}
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+          volumeMounts:
+            - {name: configuration, mountPath: /etc/ani-kfp, readOnly: true}
+            - {name: tls, mountPath: /etc/kfp-tls, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: configuration
+          configMap: {name: ani-kfp-entry}
+        - name: tls
+          secret: {secretName: ani-kfp-entry-tls, defaultMode: 0440}
+        - name: tmp
+          emptyDir: {}

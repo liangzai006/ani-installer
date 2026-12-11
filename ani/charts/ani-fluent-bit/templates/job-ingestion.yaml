@@ -1,0 +1,84 @@
+{{- if .Values.ingestion.enabled }}
+{{- $name := "ani-fluent-bit-ingestion" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-20"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+data:
+  configure.sh: |
+    {{- .Files.Get "files/configure-opensearch-ingestion.sh" | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  template:
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: configure
+          image: {{ include "ani-fluent-bit.registryImage" (dict "root" $ "image" (printf "%v" (printf "%s:%s" (required "hookImage.repository is required" .Values.hookImage.repository) (required "hookImage.tag is required" .Values.hookImage.tag)))) | quote }}
+          imagePullPolicy: {{ .Values.hookImage.pullPolicy }}
+          command: ["/bin/sh", "/scripts/configure.sh"]
+          env:
+            - name: OPENSEARCH_ENDPOINT
+              value: {{ required "ingestion.endpoint is required" .Values.ingestion.endpoint | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+            - name: admin-tls
+              mountPath: /tls
+              readOnly: true
+            - name: work
+              mountPath: /work
+      volumes:
+        - name: script
+          configMap:
+            name: {{ $name }}
+        - name: admin-tls
+          secret:
+            secretName: {{ .Values.ingestion.adminTLSSecret | quote }}
+            defaultMode: 0440
+            items:
+              - key: ca.crt
+                path: ca.crt
+              - key: tls.crt
+                path: tls.crt
+              - key: tls.key
+                path: tls.key
+        - name: work
+          emptyDir:
+            medium: Memory
+{{- end }}

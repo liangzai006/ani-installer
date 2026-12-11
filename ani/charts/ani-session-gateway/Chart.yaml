@@ -1,0 +1,5 @@
+apiVersion: v2
+name: ani-session-gateway
+version: 0.1.0
+type: application
+description: ANI terminal session gateway

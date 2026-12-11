@@ -1,0 +1,52 @@
+{{- if or .Values.downstream.resource.enabled .Values.quotaInternal.enabled }}
+{{- $discoverNamespace := default .Release.Namespace .Values.rpcDiscovery.namespace }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "ani-governance.fullname" . }}-rpc-discovery
+  namespace: {{ $discoverNamespace | quote }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "ani-governance.fullname" . }}-rpc-discovery
+  namespace: {{ $discoverNamespace | quote }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "ani-governance.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace | quote }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "ani-governance.fullname" . }}-rpc-discovery
+{{- if .Values.quotaInternal.enabled }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "ani-governance.fullname" . }}-rpc-registration
+  namespace: {{ .Release.Namespace | quote }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "ani-governance.fullname" . }}-rpc-registration
+  namespace: {{ .Release.Namespace | quote }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "ani-governance.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace | quote }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "ani-governance.fullname" . }}-rpc-registration
+{{- end }}
+{{- end }}

@@ -1,0 +1,107 @@
+{{- $image := required "image is required" (include "ani-kfp-mysql.registryImage" (dict "root" . "image" .Values.image)) -}}
+{{- $class := default "" .Values.storage.className -}}
+{{- $rootSecret := required "credentials.rootSecret is required" .Values.credentials.rootSecret -}}
+{{- $appSecret := required "credentials.applicationSecret is required" .Values.credentials.applicationSecret -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ani-kfp-mysql-init
+  namespace: {{ .Release.Namespace }}
+data:
+  initialize-kfp.sh: |
+{{ .Files.Get "files/initialize-kfp.sh" | indent 4 }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mysql-pv-claim
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- if $class }}
+  storageClassName: {{ $class | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ required "storage.size is required" .Values.storage.size | quote }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector: {app: ani-kfp-mysql}
+  ports:
+    - {port: 3306, targetPort: 3306, protocol: TCP}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mysql
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: ani-kfp-mysql}
+  template:
+    metadata:
+      labels: {app: ani-kfp-mysql}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: mysql
+          image: {{ $image | quote }}
+          imagePullPolicy: IfNotPresent
+          args: ["--datadir=/var/lib/mysql/data", "--authentication-policy=mysql_native_password", "--mysql-native-password=ON", "--disable-log-bin"]
+          env:
+            - name: MYSQL_ROOT_HOST
+              value: localhost
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: {{ $rootSecret | quote }}, key: password}
+            - name: KFP_MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: {{ $appSecret | quote }}, key: password}
+          lifecycle:
+            postStart:
+              exec:
+                command: ["/bin/sh", "/scripts/initialize-kfp.sh"]
+          ports:
+            - {name: mysql, containerPort: 3306, protocol: TCP}
+          startupProbe:
+            tcpSocket: {port: mysql}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command: ["sh", "-ec", 'MYSQL_PWD="$KFP_MYSQL_PASSWORD" mysql --protocol=tcp -h 127.0.0.1 -u ani_kfp -D mlpipeline -Nse "SELECT 1" >/dev/null']
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            tcpSocket: {port: mysql}
+            periodSeconds: 20
+            timeoutSeconds: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 800Mi}
+          volumeMounts:
+            - {name: mysql-data, mountPath: /var/lib/mysql}
+            - {name: initialize, mountPath: /scripts, readOnly: true}
+      volumes:
+        - name: mysql-data
+          persistentVolumeClaim: {claimName: mysql-pv-claim}
+        - name: initialize
+          configMap: {name: ani-kfp-mysql-init, defaultMode: 0555}

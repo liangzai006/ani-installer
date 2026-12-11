@@ -1,0 +1,164 @@
+global:
+  imageRegistry: ""
+  namespaceRewrite: {}
+image:
+  repository: registry.example.invalid/metrics-server/metrics-server
+  tag: v0.8.1
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+nameOverride: ''
+fullnameOverride: ani-metrics-server
+namespaceOverride: ''
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ''
+  secrets: []
+rbac:
+  create: true
+  pspEnabled: false
+apiService:
+  create: true
+  annotations: {}
+  insecureSkipTLSVerify: false
+  caBundle: ''
+commonLabels: {}
+podLabels: {}
+podAnnotations: {}
+podSecurityContext: {}
+hostUsers: null
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 1000
+  seccompProfile:
+    type: RuntimeDefault
+  capabilities:
+    drop:
+    - ALL
+priorityClassName: system-cluster-critical
+containerPort: 10250
+hostNetwork:
+  enabled: false
+replicas: 1
+revisionHistoryLimit: null
+updateStrategy: {}
+podDisruptionBudget:
+  enabled: false
+  minAvailable: null
+  maxUnavailable: null
+  unhealthyPodEvictionPolicy: null
+defaultArgs:
+- --cert-dir=/tmp
+- --kubelet-preferred-address-types=InternalIP
+- --kubelet-use-node-status-port
+- --metric-resolution=15s
+args:
+- --kubelet-certificate-authority=/etc/metrics-server/kubelet-ca/ca.crt
+livenessProbe:
+  httpGet:
+    path: /livez
+    port: https
+    scheme: HTTPS
+  initialDelaySeconds: 0
+  periodSeconds: 10
+  failureThreshold: 3
+readinessProbe:
+  httpGet:
+    path: /readyz
+    port: https
+    scheme: HTTPS
+  initialDelaySeconds: 20
+  periodSeconds: 10
+  failureThreshold: 3
+service:
+  type: ClusterIP
+  port: 443
+  annotations: {}
+  labels: {}
+addonResizer:
+  enabled: false
+  image:
+    repository: registry.k8s.io/autoscaling/addon-resizer
+    tag: 1.8.23
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 1000
+    seccompProfile:
+      type: RuntimeDefault
+    capabilities:
+      drop:
+      - ALL
+  resources:
+    requests:
+      cpu: 40m
+      memory: 25Mi
+    limits:
+      cpu: 40m
+      memory: 25Mi
+  nanny:
+    cpu: 0m
+    extraCpu: 1m
+    memory: 0Mi
+    extraMemory: 2Mi
+    minClusterSize: 100
+    pollPeriod: 300000
+    threshold: 5
+metrics:
+  enabled: false
+serviceMonitor:
+  enabled: false
+  additionalLabels: {}
+  interval: 1m
+  scrapeTimeout: 10s
+  metricRelabelings: []
+  relabelings: []
+resources:
+  requests:
+    cpu: 100m
+    memory: 200Mi
+extraVolumeMounts:
+- name: kubelet-ca
+  mountPath: /etc/metrics-server/kubelet-ca
+  readOnly: true
+extraVolumes:
+- name: kubelet-ca
+  configMap:
+    name: ani-metrics-server-kubelet-ca
+nodeSelector: {}
+tolerations:
+- key: node-role.kubernetes.io/control-plane
+  operator: Exists
+  effect: NoSchedule
+- key: node-role.kubernetes.io/master
+  operator: Exists
+  effect: NoSchedule
+affinity: {}
+topologySpreadConstraints: []
+dnsConfig: {}
+deploymentAnnotations: {}
+schedulerName: ''
+tmpVolume:
+  emptyDir: {}
+tls:
+  type: helm
+  clusterDomain: cluster.local
+  certManager:
+    addInjectorAnnotations: true
+    existingIssuer:
+      enabled: false
+      kind: Issuer
+      name: my-issuer
+    duration: ''
+    renewBefore: ''
+    annotations: {}
+    labels: {}
+  helm:
+    lookup: true
+    certDurationDays: 365
+  existingSecret:
+    name: ''
+    lookup: true

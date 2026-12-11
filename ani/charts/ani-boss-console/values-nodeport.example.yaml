@@ -1,0 +1,14 @@
+# Replace with an image already imported into the target registry.
+image:
+  repository: registry.example.com/ani/ani-boss-console
+  tag: REPLACE_WITH_PUBLISHED_TAG
+  # Prefer an immutable digest when available:
+  # digest: sha256:<64 lowercase hex characters>
+
+service:
+  type: NodePort
+  nodePort: 30082
+
+backend:
+  host: ani-governance.ani-system.svc.cluster.local
+  port: 7788

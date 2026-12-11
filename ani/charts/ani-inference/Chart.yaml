@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ani-inference
+description: ANI inference control-plane service
+type: application
+version: 0.1.3
+appVersion: 1.7.4-20261204

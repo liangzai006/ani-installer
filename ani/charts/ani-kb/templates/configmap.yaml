@@ -1,0 +1,46 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ani-kb-config
+data:
+  LOG_LEVEL: INFO
+  GRPC_PORT: "50053"
+  KB_GRPC_TLS_CA_FILE: /etc/ani-kb-tls/ca.crt
+  KB_GRPC_TLS_CERT_FILE: /etc/ani-kb-tls/tls.crt
+  KB_GRPC_TLS_KEY_FILE: /etc/ani-kb-tls/tls.key
+  RAG_ENGINE_GRPC_ADDR: rag-engine.ani-system.svc.cluster.local:50052
+  MILVUS_ADDR: ani-milvus.ani-platform.svc.cluster.local:19530
+  MILVUS_TIMEOUT: "10.0"
+  RUSTFS_ENDPOINT: ani-rustfs-svc.ani-platform.svc.cluster.local:9000
+  RUSTFS_PUBLIC_ENDPOINT: ani-rustfs-svc.ani-platform:9000
+  RUSTFS_SECURE: "true"
+  RUSTFS_BUCKET: ani-kb-docs
+  RUSTFS_REGION: us-east-1
+  RUSTFS_PRESIGN_TTL_SECONDS: "900"
+  INFERENCE_SERVICE_GRPC_ADDR: ani-inference-grpc.ani-system.svc.cluster.local:19090
+  INFERENCE_SERVICE_TLS_NAME: ani-inference.ani.internal
+  INFERENCE_MTLS_CERT_DIR: /etc/ani-inference-tls
+  KB_TENANT_SCOPE_KEY: kb
+  KB_UPLOAD_CLOSE_LEGACY_MAX_TTL_SECONDS: {{ .Values.uploadClose.legacyMaxTTLSeconds | quote }}
+  KB_UPLOAD_CLOSE_MAX_REQUEST_DURATION_SECONDS: {{ .Values.uploadClose.maxRequestDurationSeconds | quote }}
+  KB_UPLOAD_CLOSE_MAX_REQUEST_DURATION_VERIFIED: {{ .Values.uploadClose.maxRequestDurationVerified | quote }}
+  KB_EMBEDDING_SERVICE_ID: ""
+  KB_CHAT_SERVICE_ID: ""
+  KB_INFERENCE_SELFCHECK_TENANT_ID: ""
+  KB_EMBEDDING_MODEL: {{ .Values.embeddingModel | quote }}
+  KB_EMBEDDING_DIM: "1024"
+  NATS_PARSE_SUBJECT_V2: ani.tasks.kb.parse.v2
+  NATS_REBUILD_SUBJECT: ani.tasks.kb.rebuild.v1
+  NATS_PARSE_DURABLE: kb-parse-consumer
+  NATS_REBUILD_DURABLE: kb-rebuild-consumer
+  KB_REBUILD_CONSUMER_ENABLED: "false"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ani-rag-engine-config
+data:
+  GRPC_BIND_ADDR: "[::]:50052"
+  RAG_EMBEDDING_MODEL: {{ .Values.embeddingModel | quote }}
+  VLLM_MODEL: ""
+  VLLM_CONTEXT_WINDOW: "32768"

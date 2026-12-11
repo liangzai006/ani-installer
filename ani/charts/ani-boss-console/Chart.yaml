@@ -1,0 +1,7 @@
+apiVersion: v2
+name: ani-boss-console
+description: ANI BOSS Console with an Nginx proxy to Governance
+type: application
+version: 0.1.0
+appVersion: 1.7.4-20261204
+kubeVersion: ">=1.24.0-0"

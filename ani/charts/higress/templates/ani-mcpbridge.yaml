@@ -1,0 +1,15 @@
+apiVersion: networking.higress.io/v1
+kind: McpBridge
+metadata:
+  name: default
+  namespace: {{ .Release.Namespace }}
+  labels:
+    ani.liangzai006.io/environment: ani-inference-batch2
+    ani.liangzai006.io/purpose: inference-gateway
+spec:
+  registries:
+    - name: ani-inference-authz
+      type: dns
+      domain: ani-inference-authz.ani-system.svc.cluster.local
+      port: 8080
+      protocol: http

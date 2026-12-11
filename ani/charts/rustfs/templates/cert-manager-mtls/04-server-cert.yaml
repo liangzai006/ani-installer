@@ -1,0 +1,49 @@
+{{- if .Values.mtls.enabled }}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "rustfs.fullname" . }}-server-tls
+  namespace: {{ .Release.Namespace }}
+spec:
+  secretName: {{ include "rustfs.fullname" . }}-server-tls
+  {{- if .Values.mtls.existingIssuerRef.enabled }}
+  issuerRef:
+    name: {{ .Values.mtls.existingIssuerRef.name }}
+    kind: {{ .Values.mtls.existingIssuerRef.kind }}
+    group: {{ .Values.mtls.existingIssuerRef.group }}
+  {{- else }}
+  issuerRef:
+    name: {{ include "rustfs.fullname" . }}-ca-issuer
+    kind: Issuer
+  {{- end }}
+  commonName: {{ include "rustfs.fullname" . }}-cluster
+  dnsNames:
+    - "*.{{ include "rustfs.fullname" . }}-headless"
+    - "*.{{ include "rustfs.fullname" . }}-headless.{{ .Release.Namespace }}.svc.{{ include "rustfs.clusterDomain" . }}"
+    - "{{ include "rustfs.fullname" . }}-svc.{{ .Release.Namespace }}.svc.{{ include "rustfs.clusterDomain" . }}"
+  usages:
+    - server auth
+{{- else if .Values.ani.certificate }}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ani-rustfs-server
+  namespace: {{ .Release.Namespace }}
+spec:
+  secretName: {{ .Values.ani.publicCA.sourceSecret }}
+  duration: 2160h
+  renewBefore: 360h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Never
+  usages:
+    - server auth
+  dnsNames:
+    {{- toYaml .Values.ani.certificate.dnsNames | nindent 4 }}
+  ipAddresses:
+    {{- toYaml .Values.ani.certificate.ipAddresses | nindent 4 }}
+  issuerRef:
+    name: ani-ca
+    kind: ClusterIssuer
+{{- end }}

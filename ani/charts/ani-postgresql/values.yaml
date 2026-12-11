@@ -1,0 +1,15 @@
+global:
+  imageRegistry: ""
+  namespaceRewrite: {}
+name: postgresql
+image:
+  repository: registry.example.invalid/library/postgres
+  tag: 17.11-bookworm
+  pullPolicy: IfNotPresent
+auth:
+  createSecrets: true
+  existingSecret: ani-postgres-admin
+  passwordKey: postgres-password
+persistence:
+  storageClass: ""
+  size: 10Gi

@@ -1,0 +1,232 @@
+# ANI 的 KK3.1 原生 Manifest，当前材料面向 linux/amd64。
+# 基础项由 kk create manifest --with-kubernetes v1.35.11 --with-registry 生成；
+# 追加当前安装流程的基础组件、WASM、扫描数据库和业务镜像。
+# Resource/Inference/Governance 使用 101–103 已实测的临时卷挂载镜像。
+# 临时镜像与其他业务镜像共用原有 docker.changqingyun.cn/ani 源仓库。
+# 镜像由 KK 原生流程收集；系统依赖使用本机 Ubuntu 22.04/24.04 Toolkit ISO。
+# 此前 1.7.3 已通过离线导入和安装；本批重构包不代表已完成现场验证。
+# 现场配置仍需填写实际 Registry、节点及磁盘。
+apiVersion: kubekey.kubesphere.io/v1alpha2
+kind: Manifest
+metadata:
+  name: ani
+spec:
+  arches:
+    - amd64
+  # ISO 路径以仓库根目录为执行目录；其他环境按实际材料位置修改。
+  operatingSystems:
+    - arch: amd64
+      type: linux
+      id: ubuntu
+      version: "22.04"
+      osImage: Ubuntu 22.04 LTS
+      repository:
+        iso:
+          localPath: ./materials/repository/ubuntu-22.04-debs-toolkit-amd64.iso
+    - arch: amd64
+      type: linux
+      id: ubuntu
+      version: "24.04"
+      osImage: Ubuntu 24.04 LTS
+      repository:
+        iso:
+          localPath: ./materials/repository/ubuntu-24.04-debs-toolkit-amd64.iso
+  kubernetesDistributions:
+    - type: kubernetes
+      version: v1.35.11
+  components:
+    helm:
+      version: v3.18.5
+    cni:
+      version: v1.2.0
+    etcd:
+      version: v3.5.24
+    containerRuntimes:
+      - type: docker
+        version: 24.0.9
+      - type: containerd
+        version: 1.7.13
+    calicoctl:
+      version: v3.27.4
+    crictl:
+      version: v1.29.0
+    docker-registry:
+      version: '2'
+    harbor:
+      version: v2.10.2
+    docker-compose:
+      version: v2.26.1
+  images:
+    - docker.changqingyun.cn/ani/higress-wasm-plugins:2.0
+    # 插件与扫描数据库和其他镜像一起进入原生镜像流程。
+    - docker.changqingyun.cn/kubercon/pause:3.10.1
+    - docker.changqingyun.cn/kubercon/kube-apiserver:v1.35.11
+    - docker.changqingyun.cn/kubercon/kube-controller-manager:v1.35.11
+    - docker.changqingyun.cn/kubercon/kube-scheduler:v1.35.11
+    - docker.changqingyun.cn/kubercon/kube-proxy:v1.35.11
+    - docker.changqingyun.cn/kubercon/coredns:v1.13.1
+    # 1.33 → 1.35 原生升级的 1.34 桥接镜像。
+    - docker.changqingyun.cn/kubercon/kube-apiserver:v1.34.13
+    - docker.changqingyun.cn/kubercon/kube-controller-manager:v1.34.13
+    - docker.changqingyun.cn/kubercon/kube-scheduler:v1.34.13
+    - docker.changqingyun.cn/kubercon/kube-proxy:v1.34.13
+    - docker.changqingyun.cn/kubercon/coredns:v1.12.1
+    - docker.changqingyun.cn/kubercon/k8s-dns-node-cache:1.22.20
+    - docker.changqingyun.cn/calico/kube-controllers:v3.27.4
+    - docker.changqingyun.cn/calico/cni:v3.27.4
+    - docker.changqingyun.cn/calico/node:v3.27.4
+    - docker.changqingyun.cn/calico/pod2daemon-flexvol:v3.27.4
+    - docker.changqingyun.cn/calico/typha:v3.27.4
+    - docker.changqingyun.cn/flannel/flannel:v0.21.3
+    - docker.changqingyun.cn/flannel/flannel-cni-plugin:v1.1.2
+    - docker.changqingyun.cn/cilium/cilium:v1.15.3
+    - docker.changqingyun.cn/cilium/operator-generic:v1.15.3
+    - docker.changqingyun.cn/hybridnetdev/hybridnet:v0.8.6
+    - docker.changqingyun.cn/kubeovn/kube-ovn:v1.10.10
+    - docker.changqingyun.cn/kubercon/multus-cni:v3.8
+    - docker.changqingyun.cn/openebs/provisioner-localpv:3.3.0
+    - docker.changqingyun.cn/openebs/linux-utils:3.3.0
+    - docker.changqingyun.cn/library/haproxy:2.9.6-alpine
+    - docker.changqingyun.cn/plndr/kube-vip:v0.7.2
+    - docker.changqingyun.cn/kata-containers/kata-deploy:4.3.1
+    - docker.changqingyun.cn/kubercon/node-feature-discovery:v0.10.0
+    # 旧流程的 Volcano GPU 设备插件，和其他镜像一起由 KK 收集。
+    - docker.changqingyun.cn/projecthami/volcano-vgpu-device-plugin:v1.13.0
+    - docker.changqingyun.cn/jetstack/cert-manager-controller:v1.21.2
+    - docker.changqingyun.cn/jetstack/cert-manager-webhook:v1.21.2
+    - docker.changqingyun.cn/jetstack/cert-manager-cainjector:v1.21.2
+    - docker.changqingyun.cn/jetstack/cert-manager-startupapicheck:v1.21.2
+    - docker.changqingyun.cn/jetstack/cert-manager-acmesolver:v1.21.2
+    # Higress 控制器、Pilot 和网关。
+    - docker.changqingyun.cn/higress/higress:2.2.4
+    - docker.changqingyun.cn/higress/pilot:2.2.4
+    - docker.changqingyun.cn/higress/gateway:2.2.4
+    # ModelDev amd64 镜像。tag 与仓库里的普通 tag 对齐。
+    - docker.changqingyun.cn/ani/ani-modeldev-service:main-ac7d034-atlas
+    - docker.changqingyun.cn/ani/ani-modeldev-webhook:main-ac7d034
+    - docker.changqingyun.cn/ani/ani-modeldev-step:main-ac7d034
+    - docker.changqingyun.cn/ani/ani-modeldev-importer:main-ac7d034
+    - docker.changqingyun.cn/ani/ani-modeldev-training-cpu:main-ac7d034
+    - docker.changqingyun.cn/ani/ani-modeldev-training-gpu:main-ac7d034
+    - docker.changqingyun.cn/kubeflow/kfp-driver:2.16.0
+    - docker.changqingyun.cn/kubeflow/kfp-launcher:2.16.0
+    - docker.changqingyun.cn/kubeflow/argoexec:v3.7.3
+    # KFP 2.16.0、Argo、MySQL 和入口镜像，来源与旧安装器一致。
+    - docker.changqingyun.cn/argoproj/workflow-controller:v3.7.3
+    - docker.changqingyun.cn/library/mysql:8.4.11
+    - docker.changqingyun.cn/library/nginx:1.30.5
+    - docker.changqingyun.cn/kubeflow/kfp-api-server:2.16.0
+    - docker.changqingyun.cn/kubeflow/kfp-metadata-envoy:2.16.0
+    - docker.changqingyun.cn/tfx-oss-public/ml_metadata_store_server:1.14.0
+    - docker.changqingyun.cn/kubeflow/kfp-metadata-writer:2.16.0
+    - docker.changqingyun.cn/kubeflow/kfp-persistence-agent:2.16.0
+    - docker.changqingyun.cn/kubeflow/kfp-scheduled-workflow-controller:2.16.0
+    # Kubeflow Trainer 和 JobSet 控制器。
+    - docker.changqingyun.cn/kubeflow/trainer/trainer-controller-manager:v2.1.0
+    - docker.changqingyun.cn/kubeflow/jobset/jobset:v0.10.1
+    # Notebook 终端会话网关。
+    - docker.changqingyun.cn/ani/ani-session-gateway:main-9258402
+    # 指标、日志采集和 ANI 观测服务。
+    - docker.changqingyun.cn/prometheus-operator/prometheus-operator:v0.90.1
+    - docker.changqingyun.cn/prometheus-operator/prometheus-config-reloader:v0.90.1
+    - docker.changqingyun.cn/prometheus/prometheus:v3.11.3-distroless
+    - docker.changqingyun.cn/prometheus/alertmanager:v0.32.1
+    - docker.changqingyun.cn/kube-state-metrics/kube-state-metrics:v2.19.0
+    - docker.changqingyun.cn/prometheus/node-exporter:v1.11.1-distroless
+    - docker.changqingyun.cn/jkroepke/kube-webhook-certgen:1.8.3
+    - docker.changqingyun.cn/fluent/fluent-bit:5.1.2
+    - docker.changqingyun.cn/ani/ani-observability-service:main-7c968cd
+    # NVIDIA NVML 加速器指标导出器（供 ani-observability 部署，节点存在 ani.io/gpu-enabled=true 标签时自动调度）。
+    - docker.changqingyun.cn/utkuozdemir/nvidia_gpu_exporter:1.16.0-nvml
+    # 海光 HCU 加速器指标导出器（官方 harbor.sourcefind.cn:5443/hcu/admin/base/hcu-exporter:v3.0.1 镜像同步至自有源，节点存在 hygon.com/hcu=true 标签时自动调度）。
+    - docker.changqingyun.cn/ani/hcu-exporter:v3.0.1
+    # Volcano 调度控制器和 Notebook 控制器。
+    - docker.changqingyun.cn/volcanosh/vc-controller-manager:v1.15.2
+    - docker.changqingyun.cn/volcanosh/vc-scheduler:v1.15.2
+    - docker.changqingyun.cn/volcanosh/vc-webhook-manager:v1.15.2
+    - docker.changqingyun.cn/kubeflow/kubeflow/notebook-controller:v1.10.0
+    # KServe 控制器、运行期辅助镜像和 LLMInferenceService 控制器。
+    - docker.changqingyun.cn/kserve/kserve-controller:v0.16.0
+    - docker.changqingyun.cn/kserve/agent:v0.16.0
+    - docker.changqingyun.cn/kserve/router:v0.16.0
+    - docker.changqingyun.cn/kserve/storage-initializer:v0.16.0
+    - docker.changqingyun.cn/brancz/kube-rbac-proxy:v0.18.0
+    - docker.changqingyun.cn/kserve/llmisvc-controller:v0.16.0
+    # LWS 控制器，离线导入后对应 registry.example.invalid/lws/lws:v0.6.2。
+    - docker.changqingyun.cn/lws/lws:v0.6.2
+    - docker.changqingyun.cn/library/postgres:17.11-bookworm
+    - docker.changqingyun.cn/arigaio/atlas:1.3.0-community-alpine
+    - docker.changqingyun.cn/ani/ani-resource-service:merge-8ceb6dd8-atlas
+    - docker.changqingyun.cn/ani/ani-accelerator-service:main-10b0221-atlas
+    - docker.changqingyun.cn/ani/model-service:main-32c3a8e-atlas
+    - docker.changqingyun.cn/ani/model-import-worker:main-32c3a8e
+    - docker.changqingyun.cn/ani/inference-service:merge-cbd646a-atlas
+    - docker.changqingyun.cn/ani/inference-gateway-authz:merge-cbd646a
+    # KB/RAG：同一主干提交，包含入站 mTLS 和配套数据库迁移。
+    - docker.changqingyun.cn/ani/kb-service:main-3c23588-readyz-20261210-2019
+    - docker.changqingyun.cn/ani/rag-engine:main-3c23588
+    - docker.changqingyun.cn/ani/console:main-c962aaec
+    - docker.changqingyun.cn/ani/boss-console:main-dcb0ce6
+    - docker.changqingyun.cn/ani/governance:merge-9f90e89e-atlas
+    - docker.changqingyun.cn/ani/governance-admin:merge-9f90e89e
+    # KCN 镜像由仓库提交 7199cf2 构建，已推送至源 Registry。
+    - docker.changqingyun.cn/kubercloud/kc-networking:main-7199cf2
+    # KCN Gateway 镜像；本次 artifact 索引保存 gateway-dev:latest 实际收集的内容。
+    - docker.changqingyun.cn/kubercloud/gateway:v1.8.3
+    - docker.changqingyun.cn/kubercloud/envoy:distroless-v1.38.3
+    - docker.changqingyun.cn/kubercloud/ratelimit:1e50889b
+    - docker.changqingyun.cn/kubercloud/gateway-dev:latest
+    # Ceph/CSI 镜像；私有 Registry 导入仍待执行验证。
+    - docker.changqingyun.cn/rook/ceph:v1.20.7
+    - docker.changqingyun.cn/ceph/ceph:v20.2.4
+    - docker.changqingyun.cn/cephcsi/ceph-csi-operator:v1.0.4
+    - docker.changqingyun.cn/cephcsi/cephcsi:v3.17.1
+    - docker.changqingyun.cn/csiaddons/k8s-sidecar:v0.14.0
+    - docker.changqingyun.cn/sig-storage/csi-provisioner:v6.2.0
+    - docker.changqingyun.cn/sig-storage/csi-attacher:v4.12.0
+    - docker.changqingyun.cn/sig-storage/csi-resizer:v2.1.0
+    - docker.changqingyun.cn/sig-storage/csi-snapshotter:v8.5.0
+    - docker.changqingyun.cn/sig-storage/csi-node-driver-registrar:v2.17.0
+    - docker.changqingyun.cn/library/busybox:1.37.0
+    - docker.changqingyun.cn/opensearchproject/opensearch:3.8.0
+    - docker.changqingyun.cn/rustfs/rustfs:1.0.0
+    # Milvus Standalone 和独立 etcd。
+    - docker.changqingyun.cn/milvusdb/milvus:v2.6.24
+    - docker.changqingyun.cn/milvusdb/etcd:3.5.25-r1
+    # metrics-server 官方镜像同步至私有 Harbor。
+    - docker.changqingyun.cn/metrics-server/metrics-server:v0.8.1
+    # Harbor 业务实例；独立于 components.harbor 的 KK 引导仓库。含 Trivy 离线扫描器。
+    - docker.changqingyun.cn/goharbor/nginx-photon:v2.15.2
+    - docker.changqingyun.cn/goharbor/harbor-portal:v2.15.2
+    - docker.changqingyun.cn/goharbor/harbor-core:v2.15.2
+    - docker.changqingyun.cn/goharbor/harbor-jobservice:v2.15.2
+    - docker.changqingyun.cn/goharbor/registry-photon:v2.15.2
+    - docker.changqingyun.cn/goharbor/harbor-registryctl:v2.15.2
+    - docker.changqingyun.cn/goharbor/harbor-db:v2.15.2
+    - docker.changqingyun.cn/goharbor/valkey-photon:v2.15.2
+    - docker.changqingyun.cn/goharbor/trivy-adapter-photon:v2.15.2
+    - docker.changqingyun.cn/sig-storage/snapshot-controller:v8.5.0
+    - docker.changqingyun.cn/library/nats:2.14.6-alpine
+    - docker.changqingyun.cn/natsio/nats-server-config-reloader:0.23.0
+    - docker.changqingyun.cn/natsio/nats-box:0.19.7
+    - docker.changqingyun.cn/rustfs/rc:v0.1.36
+    - docker.changqingyun.cn/valkey/valkey:8.1.10-alpine
+    - docker.changqingyun.cn/kubevirt/virt-operator:v1.9.0
+    - docker.changqingyun.cn/kubevirt/virt-api:v1.9.0
+    - docker.changqingyun.cn/kubevirt/virt-controller:v1.9.0
+    - docker.changqingyun.cn/kubevirt/virt-handler:v1.9.0
+    - docker.changqingyun.cn/kubevirt/virt-launcher:v1.9.0
+    - docker.changqingyun.cn/kubevirt/virt-exportproxy:v1.9.0
+    - docker.changqingyun.cn/kubevirt/virt-exportserver:v1.9.0
+    - docker.changqingyun.cn/kubevirt/virt-synchronization-controller:v1.9.0
+    - docker.changqingyun.cn/kubevirt/pr-helper:v1.9.0
+    - docker.changqingyun.cn/kubevirt/sidecar-shim:v1.9.0
+    - docker.changqingyun.cn/kubevirt/cdi-operator:v1.66.1
+    - docker.changqingyun.cn/kubevirt/cdi-controller:v1.66.1
+    - docker.changqingyun.cn/kubevirt/cdi-importer:v1.66.1
+    - docker.changqingyun.cn/kubevirt/cdi-cloner:v1.66.1
+    - docker.changqingyun.cn/kubevirt/cdi-apiserver:v1.66.1
+    - docker.changqingyun.cn/kubevirt/cdi-uploadserver:v1.66.1
+    - docker.changqingyun.cn/kubevirt/cdi-uploadproxy:v1.66.1
+    - docker.changqingyun.cn/k8snetworkplumbingwg/multus-cni:v4.3.1-thick
+    - docker.changqingyun.cn/ani/kata-monitor:4.3.1

@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ani-observability-service
+spec:
+  selector:
+    app: ani-observability-service
+  ports:
+    - name: grpc
+      port: 19090
+      targetPort: grpc
+    - name: admin
+      port: 19091
+      targetPort: admin

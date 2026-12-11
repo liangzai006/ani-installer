@@ -1,0 +1,55 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-verify" .Values.name | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded,hook-failed
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 60
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: verify
+          image: {{ printf "%s:%s" (include "ani-valkey.registryImage" (dict "root" . "image" .Values.image.repository)) .Values.image.tag | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy | quote }}
+          env:
+            - name: REDISCLI_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.auth.existingAuthSecret | quote }}
+                  key: valkey-password
+            - name: VALKEY_HOST
+              value: {{ .Values.name | quote }}
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              key="ani-install-check-${POD_NAME}"
+              cleanup() {
+                result=$(valkey-cli -h "$VALKEY_HOST" --raw DEL "$key" "${key}-ttl") || exit 1
+                case "$result" in
+                  0|1|2) ;;
+                  *) echo 'Valkey verification key cleanup failed' >&2; exit 1 ;;
+                esac
+              }
+              trap cleanup EXIT
+              test "$(valkey-cli -h "$VALKEY_HOST" --raw PING)" = PONG
+              test "$(valkey-cli -h "$VALKEY_HOST" --raw SET "$key" ok EX 30)" = OK
+              test "$(valkey-cli -h "$VALKEY_HOST" --raw GET "$key")" = ok
+              test "$(valkey-cli -h "$VALKEY_HOST" --raw SET "${key}-ttl" ok EX 2)" = OK
+              sleep 3
+              test -z "$(valkey-cli -h "$VALKEY_HOST" --raw GET "${key}-ttl")"
+              error=$(unset REDISCLI_AUTH; valkey-cli -h "$VALKEY_HOST" --raw PING 2>&1 || true)
+              case "$error" in
+                NOAUTH*) ;;
+                *) echo 'Valkey anonymous authentication check failed' >&2; exit 1 ;;
+              esac

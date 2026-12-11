@@ -1,0 +1,5 @@
+global:
+  imageRegistry: ""
+  namespaceRewrite: {}
+controllerImage: quay.io/argoproj/workflow-controller:v3.7.3
+executorImage: docker.changqingyun.cn/kubeflow/argoexec:v3.7.3

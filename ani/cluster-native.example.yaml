@@ -1,0 +1,128 @@
+# 3.1 原生 Cluster 迁移示例；所有地址及拓扑均为占位示例。
+# 不是现场配置。禁止直接对已有集群执行 create cluster。
+# ANI 由 3.1 Module/Task 执行；此示例必须按现场调整。
+apiVersion: kubekey.kubesphere.io/v1alpha2
+kind: Cluster
+metadata:
+  name: ani
+spec:
+  hosts:
+    - name: node1
+      address: 192.0.2.11
+      internalAddress: 192.0.2.11
+      # 需要 NVIDIA GPU 时填写；未填写表示此节点不安装 NVIDIA 设备插件。
+      # gpu: nvidia
+      user: root
+      port: 22
+      privateKeyPath: ~/.ssh/id_rsa
+  roleGroups:
+    etcd:
+      - node1
+    control-plane:
+      - node1
+    worker:
+      - node1
+    registry:
+      - node1
+  controlPlaneEndpoint:
+    domain: lb.ani.local
+    address: ""
+    port: 6443
+  kubernetes:
+    version: v1.35.11
+    clusterName: cluster.local
+    containerManager: containerd
+    autoRenewCerts: true
+    kubeletConfiguration:
+      # 通过 3.1 原有 kubeadm 配置入口申请服务端证书，供 metrics-server 校验。
+      serverTLSBootstrap: true
+    # 现有 VPC 不会由此自动修改。
+    nodelocaldns: true
+  system:
+    timezone: Asia/Shanghai
+    debs:
+      - nvidia-container-toolkit
+      - jq
+      - python3
+      - python3-yaml
+  etcd:
+    type: kubekey
+  network:
+    plugin: kcn
+    kubePodsCIDR: 10.233.64.0/18
+    kubeServiceCIDR: 10.233.0.0/18
+    kcn:
+      # 按现场管理网卡及节点地址修改，以下均为示例。
+      managementInterface: eth0
+      # 按底层网络 MTU 配置；未填写时沿用 KCN 默认值。
+      # mtu: 1320
+      encapNetworks:
+        - 192.0.2.0/24
+      intranetNetworks:
+        - 192.0.2.0/24
+        - 10.233.64.0/18
+        - 10.233.0.0/18
+      managedDevices: []
+      gateway:
+        # KCN 默认启用 Gateway；如使用现场已有网关，应显式关闭并单独处理接入。
+        enabled: true
+    multusCNI:
+      # 供 KubeVirt 多网卡等场景使用，按需开启。
+      enabled: true
+  storage:
+    # 仅在 --with-local-storage ceph 时使用；务必换成现场明确提供的空数据盘。
+    ceph:
+      replicaSize: 1
+      makeDefaultStorageClass: true
+      nodes:
+        - name: node1
+          devices:
+            - /dev/disk/by-id/REPLACE_WITH_DATA_DISK
+  dns:
+    # 与 Registry 节点地址和域名一起修改；已有 DNS 解析时可移除。
+    dnsEtcHosts: |
+      192.0.2.11 docker.ani.local
+  registry:
+    # 由原生 registry 角色提供此域名的节点映射；安装时自动应用到组件镜像。
+    privateRegistry: docker.ani.local
+    namespaceOverride: ""
+    registryMirrors: []
+    insecureRegistries: []
+  ani:
+    # 可选：按现场真实上传时限配置；未填写时沿用 Chart 缺省值。
+    # kb:
+    #   uploadClose:
+    #     legacyMaxTTLSeconds: 0
+    #     maxRequestDurationSeconds: 0
+    #     maxRequestDurationVerified: false
+    resource:
+      # 按现场规划可创建 VPC 的网段。
+      vpcCIDRs: []
+      # 为已有租户补充资源和镜像访问权限时填写命名空间。
+      tenantNamespaces: []
+      mediaNamespaces: []
+      instance:
+        enabled: true
+      vm:
+        enabled: true
+        # 沿用旧安装器缺省值；可按现场 DNS 配置覆盖。
+        defaultDNSServers:
+          - 114.114.114.114
+        # 留空使用集群默认 StorageClass。
+        mediaStorageClass: ""
+        imageUpload:
+          # 有独立上传入口时配置；留空沿用 Chart 默认值。
+          externalUploadOrigin: ""
+    public:
+      consoleURL: http://console.example.invalid:30081
+      bossURL: http://boss.example.invalid:30082
+      sessionWebSocketURL: ws://session.example.invalid:30083/api/v1/realtime
+      # Harbor 地址需能被相关集群组件和客户端访问。
+      harborURL: https://harbor.example.invalid:30003
+    inference:
+      # 按现场配置挂载及租户授权；空列表不增加宿主机目录。
+      hostPathMounts: []
+      hostPathGrants: []
+      gateway:
+        # 用户访问推理模型的网关地址；使用现场可解析的域名或 IP。
+        publicBaseURL: http://gateway.example.invalid:30080

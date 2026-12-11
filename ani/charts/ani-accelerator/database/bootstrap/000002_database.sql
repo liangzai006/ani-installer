@@ -1,0 +1,1 @@
+CREATE DATABASE ani_accelerator OWNER ani_accelerator_owner;

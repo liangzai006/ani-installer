@@ -1,0 +1,19 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ani-rgw-server
+  namespace: {{ .Release.Namespace }}
+spec:
+  secretName: ani-rgw-server-tls
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Never
+  usages:
+    - server auth
+  dnsNames:
+    - rook-ceph-rgw-ani-store.{{ .Release.Namespace }}.svc
+    - rook-ceph-rgw-ani-store.{{ .Release.Namespace }}.svc.cluster.local
+  issuerRef:
+    name: ani-ca
+    kind: ClusterIssuer

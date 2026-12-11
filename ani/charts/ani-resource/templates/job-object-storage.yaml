@@ -1,0 +1,169 @@
+{{- if and .Values.governance.enabled .Values.objectStorage.enabled -}}
+{{- $name := printf "%s-object-storage" (include "ani-resource.fullname" . | trunc 48 | trimSuffix "-") -}}
+{{- $sourceName := printf "%s-%s" $name .Release.Namespace | trunc 63 | trimSuffix "-" -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-60"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $sourceName }}
+  namespace: {{ .Values.objectStorage.namespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-60"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [{{ .Values.objectStorage.credentialsSecret | quote }}]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [{{ .Values.objectStorage.caConfigMap | quote }}]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $sourceName }}
+  namespace: {{ .Values.objectStorage.namespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-59"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $sourceName }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-60"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [{{ .Values.governance.runtimeSecret | quote }}]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-59"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-60"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+data:
+  configure.sh: |
+    {{- .Files.Get "files/configure-object-storage.sh" | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-50"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 180
+  template:
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: true
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: configure
+          image: {{ include "ani-resource.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-resource.image" .Values.objectStorage.hookImage))) | quote }}
+          imagePullPolicy: {{ .Values.objectStorage.hookImage.pullPolicy }}
+          command: ["/bin/sh", "/scripts/configure.sh"]
+          env:
+            - name: RESOURCE_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: RUNTIME_SECRET
+              value: {{ .Values.governance.runtimeSecret | quote }}
+            - name: S3_NAMESPACE
+              value: {{ .Values.objectStorage.namespace | quote }}
+            - name: S3_SERVICE
+              value: {{ .Values.objectStorage.service | quote }}
+            - name: S3_SECRET
+              value: {{ .Values.objectStorage.credentialsSecret | quote }}
+            - name: S3_CA
+              value: {{ .Values.objectStorage.caConfigMap | quote }}
+            - name: BROWSER_ENDPOINT
+              value: {{ .Values.objectStorage.browserEndpoint | quote }}
+            - name: BUCKET_PREFIX
+              value: {{ .Values.objectStorage.tenantBucketPrefix | quote }}
+            - name: HOOK_UPDATE_ID
+              value: {{ printf "%s:%v" .Release.Name .Release.Revision | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+            - name: work
+              mountPath: /work
+      volumes:
+        - name: script
+          configMap:
+            name: {{ $name }}
+        - name: work
+          emptyDir:
+            medium: Memory
+{{- end }}

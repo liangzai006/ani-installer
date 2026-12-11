@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ani-accelerator
+description: ANI Accelerator API with explicit schema-9 database and optional GPU provider
+type: application
+version: 0.1.1
+appVersion: 1.7.4-20261204

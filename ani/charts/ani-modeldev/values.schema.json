@@ -1,0 +1,372 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "clusterID": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+    },
+    "images": {
+      "type": "object",
+      "required": [
+        "service",
+        "webhook",
+        "step"
+      ],
+      "properties": {
+        "service": {
+          "type": "string",
+          "pattern": "^[^\\s@]+(@sha256:[0-9a-f]{64}|:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})$"
+        },
+        "webhook": {
+          "type": "string",
+          "pattern": "^[^\\s@]+(@sha256:[0-9a-f]{64}|:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})$"
+        },
+        "step": {
+          "type": "string",
+          "pattern": "^[^\\s@]+(@sha256:[0-9a-f]{64}|:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})$"
+        },
+        "pullPolicy": {
+          "type": "string",
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never"
+          ]
+        }
+      }
+    },
+    "training": {
+      "type": "object",
+      "required": [
+        "cpu",
+        "gpu"
+      ],
+      "properties": {
+        "cpu": {
+          "type": "object",
+          "required": [
+            "image",
+            "imageID",
+            "imageVersion"
+          ],
+          "properties": {
+            "image": {
+              "type": "string",
+              "pattern": "^[^\\s@]+(@sha256:[0-9a-f]{64}|:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})$"
+            },
+            "imageID": {
+              "type": "string",
+              "pattern": "^img_[0-9a-f]{32}$"
+            },
+            "imageVersion": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        },
+        "gpu": {
+          "type": "object",
+          "required": [
+            "image",
+            "imageID",
+            "imageVersion"
+          ],
+          "properties": {
+            "image": {
+              "type": "string",
+              "pattern": "^[^\\s@]+(@sha256:[0-9a-f]{64}|:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})$"
+            },
+            "imageID": {
+              "type": "string",
+              "pattern": "^img_[0-9a-f]{32}$"
+            },
+            "imageVersion": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        }
+      }
+    },
+    "workspace": {
+      "type": "object",
+      "required": [
+        "size",
+        "storageClass",
+        "accessMode"
+      ],
+      "properties": {
+        "size": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*(Mi|Gi)$"
+        },
+        "storageClass": {
+          "type": "string",
+          "minLength": 1
+        },
+        "accessMode": {
+          "type": "string",
+          "enum": [
+            "ReadWriteOnce",
+            "ReadWriteMany"
+          ]
+        }
+      }
+    },
+    "timing": {
+      "type": "object",
+      "properties": {
+        "executionDefaultSeconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "executionMaxSeconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "stepSeconds": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "kfp": {
+      "type": "object",
+      "properties": {
+        "endpoint": {
+          "type": "string",
+          "pattern": "^https://"
+        },
+        "ca": {
+          "type": "object",
+          "required": [
+            "namespace",
+            "configMap",
+            "key"
+          ],
+          "properties": {
+            "namespace": {
+              "type": "string",
+              "minLength": 1
+            },
+            "configMap": {
+              "type": "string",
+              "minLength": 1
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "driverImage": {
+          "type": "string",
+          "pattern": "^[^\\s@]+(@sha256:[0-9a-f]{64}|:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})$"
+        },
+        "launcherImage": {
+          "type": "string",
+          "pattern": "^[^\\s@]+(@sha256:[0-9a-f]{64}|:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})$"
+        },
+        "argoexecImage": {
+          "type": "string",
+          "pattern": "^[^\\s@]+(@sha256:[0-9a-f]{64}|:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})$"
+        }
+      }
+    },
+    "storage": {
+      "type": "object",
+      "properties": {
+        "endpoint": {
+          "type": "string",
+          "pattern": "^https://"
+        },
+        "ca": {
+          "type": "object",
+          "required": [
+            "namespace",
+            "configMap",
+            "key"
+          ],
+          "properties": {
+            "namespace": {
+              "type": "string",
+              "minLength": 1
+            },
+            "configMap": {
+              "type": "string",
+              "minLength": 1
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "artifactIsolationEvidenceSHA256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "buckets": {
+          "type": "object",
+          "properties": {
+            "input": {
+              "type": "string",
+              "minLength": 1
+            },
+            "publication": {
+              "type": "string",
+              "minLength": 1
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1
+            },
+            "artifact": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "tls": {
+      "type": "object",
+      "properties": {
+        "ca": {
+          "type": "object",
+          "required": [
+            "namespace",
+            "configMap",
+            "key"
+          ],
+          "properties": {
+            "namespace": {
+              "type": "string",
+              "minLength": 1
+            },
+            "configMap": {
+              "type": "string",
+              "minLength": 1
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "serverName": {
+          "type": "string",
+          "enum": [
+            "ani-modeldev-service"
+          ]
+        },
+        "clientName": {
+          "type": "string",
+          "enum": [
+            "ani-modeldev-service"
+          ]
+        }
+      }
+    },
+    "service": {
+      "type": "object",
+      "properties": {
+        "replicas": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
+    },
+    "webhook": {
+      "type": "object",
+      "properties": {
+        "replicas": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "model": {
+      "type": "object",
+      "properties": {
+        "maxContentBytes": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        }
+      }
+    },
+    "registry": {
+      "type": "object",
+      "properties": {
+        "authority": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^/]+$"
+        },
+        "project": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$"
+        }
+      }
+    },
+    "datasetImport": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "image": {
+          "type": "string"
+        }
+      },
+      "if": {
+        "properties": {
+          "enabled": {
+            "const": true
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "then": {
+        "required": [
+          "image",
+          "huggingfaceEndpoint",
+          "modelscopeEndpoint",
+          "storageClass",
+          "size"
+        ],
+        "properties": {
+          "image": {
+            "type": "string",
+            "pattern": "^[^\\s@]+(@sha256:[0-9a-f]{64}|:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})$"
+          }
+        }
+      }
+    },
+    "replicas": {
+      "type": "integer"
+    },
+    "configMap": {
+      "type": "string"
+    },
+    "configSHA256": {
+      "type": "string"
+    },
+    "materials": {
+      "type": "object"
+    },
+    "platform": {
+      "type": "object"
+    },
+    "secrets": {
+      "type": "object"
+    },
+    "caConfigMaps": {
+      "type": "object"
+    }
+  }
+}
