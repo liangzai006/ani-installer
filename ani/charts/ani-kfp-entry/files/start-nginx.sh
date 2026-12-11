@@ -21,13 +21,12 @@ nginx -t -c "$config"
 nginx -c "$config" -g 'daemon off;' &
 nginx_pid=$!
 sleeper=''
-shutdown() {
+trap '
   [ -z "$sleeper" ] || kill "$sleeper" 2>/dev/null || true
   kill -QUIT "$nginx_pid" 2>/dev/null || true
   wait "$nginx_pid" 2>/dev/null || true
   exit 0
-}
-trap shutdown TERM INT
+' TERM INT
 
 while kill -0 "$nginx_pid" 2>/dev/null; do
   sleep "$interval" &
