@@ -13,12 +13,16 @@
 {{- $items = append $items (dict "name" (include "harbor.internalTLS.trivy.secretName" .) "cn" $trivyCN "ips" (list) "dns" (list $trivyCN)) }}
 {{- end }}
 {{- $existing := dict }}
+{{- $found := false }}
 {{- range $item := $items }}
 {{- $secret := lookup "v1" "Secret" $.Release.Namespace $item.name }}
-{{- if $secret }}{{- $_ := set $existing $item.name $secret }}{{- end }}
+{{- if $secret }}
+{{- $found = true }}
+{{- if and $secret.data (index $secret.data "tls.crt") (index $secret.data "tls.key") (index $secret.data "ca.crt") }}{{- $_ := set $existing $item.name $secret }}{{- end }}
 {{- end }}
-{{- if and (gt (len $existing) 0) (ne (len $existing) (len $items)) }}
-{{- fail "Harbor internal TLS Secrets are incomplete; restore the existing certificates" }}
+{{- end }}
+{{- if and $found (ne (len $existing) (len $items)) }}
+{{- fail "Harbor internal TLS Secrets are incomplete, possibly due to enabling another component such as Trivy or missing Secret data; remove the old internal TLS Secrets and reissue them together, or use external/cert-manager certificates" }}
 {{- end }}
 {{- $ca := dict }}
 {{- if eq (len $existing) 0 }}{{- $ca = genCA "harbor-internal-ca" 365 }}{{- end }}

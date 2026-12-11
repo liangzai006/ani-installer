@@ -19,6 +19,6 @@ jobs:
         with:
           version: v3.14.3
       - name: Install ShellCheck
-        run: sudo apt-get update && sudo apt-get install -y shellcheck
+        run: command -v shellcheck >/dev/null || (sudo apt-get update && sudo apt-get install -y shellcheck)
       - name: Verify ANI Charts
         run: ani/hack/verify-charts.sh

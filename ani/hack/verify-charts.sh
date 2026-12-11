@@ -35,7 +35,4 @@ done
 ani/hack/sync-common-templates.sh --check
 shellcheck ani/hack/*.sh \
   ani/charts/ani-*/database/*.sh \
-  ani/charts/ani-s3-bootstrap/files/configure.sh \
-  ani/charts/ani-s3-bootstrap/files/configure-milvus.sh \
-  ani/charts/ani-fluent-bit/files/configure-opensearch-ingestion.sh \
-  ani/charts/ani-observability/files/configure-logs.sh
+  ani/charts/ani-*/files/*.sh
