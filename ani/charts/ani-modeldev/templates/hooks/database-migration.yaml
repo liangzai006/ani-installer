@@ -4,7 +4,7 @@
 {{- $dsnKey := .Values.database.migrationDsnKey -}}
 {{- $serviceImage := required "images.service is required" .Values.images.service -}}
 {{- if not (and .Values.registry.authority (hasPrefix (printf "%s/" .Values.registry.authority) $serviceImage)) -}}
-{{- $serviceImage = include "ani-modeldev.registryImage" (dict "root" . "image" $serviceImage) -}}
+{{- $serviceImage = include "ani-common.registryImage" (dict "root" . "image" $serviceImage) -}}
 {{- end -}}
 apiVersion: v1
 kind: ConfigMap
@@ -62,7 +62,7 @@ spec:
               mountPath: /work
       containers:
         - name: migrate
-          image: {{ include "ani-modeldev.registryImage" (dict "root" . "image" $atlas) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" . "image" $atlas) | quote }}
           imagePullPolicy: {{ .Values.atlasImage.pullPolicy }}
           workingDir: /work
           command:

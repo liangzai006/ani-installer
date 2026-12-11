@@ -138,7 +138,7 @@ spec:
       {{- end }}
       initContainers:
         - name: atlas
-          image: {{ include "ani-governance.registryImage" (dict "root" . "image" (printf "%s:%s" .Values.atlasImage.repository .Values.atlasImage.tag)) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" . "image" (printf "%s:%s" .Values.atlasImage.repository .Values.atlasImage.tag)) | quote }}
           command: ["/bin/sh", "-ec", "cp /atlas /tools/atlas; chmod 0555 /tools/atlas"]
           securityContext:
             runAsNonRoot: false
@@ -148,7 +148,7 @@ spec:
             - name: tools
               mountPath: /tools
         - name: generate-credentials
-          image: {{ include "ani-governance.registryImage" (dict "root" . "image" (include "ani-governance.image" .Values.bootstrapImage)) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" . "image" (include "ani-governance.image" .Values.bootstrapImage)) | quote }}
           command:
             - /bin/sh
             - -ec
@@ -184,7 +184,7 @@ spec:
             - name: work
               mountPath: /work
         - name: credentials
-          image: {{ include "ani-governance.registryImage" (dict "root" . "image" (printf "%s:%s" .Values.database.hookImage.repository .Values.database.hookImage.tag)) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" . "image" (printf "%s:%s" .Values.database.hookImage.repository .Values.database.hookImage.tag)) | quote }}
           command: ["/bin/sh", "/database/prepare.sh"]
           env:
             - name: GOVERNANCE_NAMESPACE
@@ -229,7 +229,7 @@ spec:
               mountPath: /work
       containers:
         - name: bootstrap
-          image: {{ include "ani-governance.registryImage" (dict "root" . "image" (include "ani-governance.image" .Values.bootstrapImage)) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" . "image" (include "ani-governance.image" .Values.bootstrapImage)) | quote }}
           command: ["/bin/sh", "/database/bootstrap.sh"]
           env:
             - name: ATLAS_NO_UPDATE_NOTIFIER

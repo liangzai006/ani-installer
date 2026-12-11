@@ -41,7 +41,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: observability
-          image: {{ include "ani-observability.registryImage" (dict "root" $ "image" (printf "%v" (printf "%s:%s" (required "image.repository is required" .Values.image.repository) (required "image.tag is required" .Values.image.tag)))) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" $ "image" (printf "%v" (printf "%s:%s" (required "image.repository is required" .Values.image.repository) (required "image.tag is required" .Values.image.tag)))) | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
             - name: POD_UID

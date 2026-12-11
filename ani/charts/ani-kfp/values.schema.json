@@ -1,0 +1,60 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ani-kfp values",
+  "type": "object",
+  "properties": {
+    "global": {
+      "type": "object",
+      "properties": {
+        "imageRegistry": {
+          "type": "string"
+        }
+      }
+    },
+    "images": {
+      "type": "object",
+      "required": [
+        "driver",
+        "launcher"
+      ],
+      "properties": {
+        "driver": {},
+        "launcher": {}
+      }
+    },
+    "storage": {
+      "type": "object",
+      "properties": {
+        "port": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535
+            },
+            {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          ]
+        },
+        "bucket": {},
+        "host": {},
+        "secret": {},
+        "caConfigMap": {}
+      },
+      "required": [
+        "bucket",
+        "host",
+        "port",
+        "secret",
+        "caConfigMap"
+      ]
+    }
+  },
+  "required": [
+    "global",
+    "storage",
+    "images"
+  ]
+}

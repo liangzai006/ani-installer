@@ -1,0 +1,215 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ani-inference values",
+  "type": "object",
+  "properties": {
+    "global": {
+      "type": "object",
+      "properties": {
+        "imageRegistry": {
+          "type": "string"
+        }
+      }
+    },
+    "replicaCount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "fullnameOverride": {
+      "type": "string"
+    },
+    "migration": {
+      "type": "object",
+      "properties": {
+        "image": {
+          "type": "object",
+          "properties": {
+            "repository": {
+              "type": "string"
+            },
+            "tag": {
+              "type": "string"
+            }
+          }
+        },
+        "imagePullPolicy": {
+          "type": "string"
+        },
+        "imagePullSecrets": {
+          "type": "array"
+        }
+      }
+    },
+    "image": {
+      "type": "object",
+      "properties": {
+        "repository": {
+          "type": "string"
+        },
+        "tag": {
+          "type": "string"
+        },
+        "digest": {
+          "type": "string"
+        }
+      }
+    },
+    "imagePullSecrets": {
+      "type": "array"
+    },
+    "serviceAccount": {
+      "type": "object"
+    },
+    "runtimeServiceAccount": {
+      "type": "object"
+    },
+    "database": {
+      "type": "object",
+      "properties": {
+        "hookImage": {
+          "type": "object",
+          "properties": {
+            "repository": {
+              "type": "string"
+            },
+            "tag": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "accessKeyEncryption": {
+      "type": "object"
+    },
+    "imageRegistry": {
+      "type": "object",
+      "required": [
+        "grpcAddress",
+        "targetOS",
+        "targetArchitecture"
+      ],
+      "properties": {
+        "grpcAddress": {},
+        "targetOS": {},
+        "targetArchitecture": {}
+      }
+    },
+    "storageRuntime": {
+      "type": "object"
+    },
+    "inferenceRuntime": {
+      "type": "object",
+      "required": [
+        "clusterID",
+        "namespaceUID"
+      ],
+      "properties": {
+        "clusterID": {},
+        "namespaceUID": {}
+      }
+    },
+    "serviceClientTLS": {
+      "type": "object"
+    },
+    "governanceQuota": {
+      "type": "object"
+    },
+    "model": {
+      "type": "object",
+      "properties": {
+        "materializerImage": {
+          "type": "string"
+        }
+      }
+    },
+    "higress": {
+      "type": "object"
+    },
+    "gatewayAuthz": {
+      "type": "object",
+      "properties": {
+        "image": {
+          "type": "object",
+          "properties": {
+            "repository": {
+              "type": "string"
+            },
+            "tag": {
+              "type": "string"
+            },
+            "digest": {
+              "type": "string"
+            }
+          }
+        },
+        "servicePort": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        }
+      }
+    },
+    "accelerator": {
+      "type": "object"
+    },
+    "service": {
+      "type": "object",
+      "properties": {
+        "grpcPort": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "adminPort": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        }
+      }
+    },
+    "serverTLS": {
+      "type": "object"
+    },
+    "resources": {
+      "type": "object"
+    },
+    "nodeSelector": {
+      "type": "object"
+    },
+    "tolerations": {
+      "type": "array"
+    },
+    "affinity": {
+      "type": "object"
+    },
+    "podSecurityContext": {
+      "type": "object"
+    },
+    "securityContext": {
+      "type": "object"
+    },
+    "gpuLWS": {
+      "type": "object"
+    },
+    "atlasImage": {
+      "type": "object",
+      "properties": {
+        "repository": {
+          "type": "string"
+        },
+        "tag": {
+          "type": "string"
+        }
+      }
+    },
+    "hostPathMounts": {
+      "type": "array"
+    }
+  },
+  "required": [
+    "global",
+    "inferenceRuntime",
+    "imageRegistry"
+  ]
+}

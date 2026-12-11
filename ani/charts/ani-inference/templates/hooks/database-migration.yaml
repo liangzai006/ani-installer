@@ -45,7 +45,7 @@ spec:
       {{- end }}
       initContainers:
         - name: export-migrations
-          image: {{ include "ani-inference.registryImage" (dict "root" . "image" (include "ani-inference.image" .)) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" . "image" (include "ani-inference.image" .)) | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command:
             - /ani-inference-service
@@ -61,7 +61,7 @@ spec:
               mountPath: /work
       containers:
         - name: migrate
-          image: {{ include "ani-inference.registryImage" (dict "root" . "image" $atlas) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" . "image" $atlas) | quote }}
           imagePullPolicy: {{ .Values.atlasImage.pullPolicy }}
           {{- with .Values.migration.resources }}
           resources:

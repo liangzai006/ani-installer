@@ -97,7 +97,7 @@ spec:
       {{- end }}
       initContainers:
         - name: atlas
-          image: {{ include "ani-inference.registryImage" (dict "root" . "image" (printf "%s:%s" .Values.atlasImage.repository .Values.atlasImage.tag)) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" . "image" (printf "%s:%s" .Values.atlasImage.repository .Values.atlasImage.tag)) | quote }}
           imagePullPolicy: {{ .Values.atlasImage.pullPolicy }}
           command: ["/bin/sh", "-ec", "cp /atlas /tools/atlas; chmod 0555 /tools/atlas"]
           securityContext:
@@ -108,7 +108,7 @@ spec:
             - name: tools
               mountPath: /tools
         - name: credentials
-          image: {{ include "ani-inference.registryImage" (dict "root" . "image" (printf "%s:%s" .Values.database.hookImage.repository .Values.database.hookImage.tag)) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" . "image" (printf "%s:%s" .Values.database.hookImage.repository .Values.database.hookImage.tag)) | quote }}
           imagePullPolicy: {{ .Values.migration.imagePullPolicy }}
           command: ["/bin/sh", "/database/prepare.sh"]
           env:
@@ -140,7 +140,7 @@ spec:
               mountPath: /work
       containers:
         - name: bootstrap
-          image: {{ include "ani-inference.registryImage" (dict "root" . "image" (include "ani-inference.migrationImage" .)) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" . "image" (include "ani-inference.migrationImage" .)) | quote }}
           imagePullPolicy: {{ .Values.migration.imagePullPolicy }}
           {{- with .Values.migration.resources }}
           resources:

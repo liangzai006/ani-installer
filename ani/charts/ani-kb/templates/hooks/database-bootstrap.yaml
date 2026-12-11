@@ -93,7 +93,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: credentials
-          image: {{ include "ani-kb.registryImage" (dict "root" . "image" (include "ani-kb.image" .Values.hookImage)) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" . "image" (include "ani-kb.image" .Values.hookImage)) | quote }}
           command: ["/bin/sh", "/database/prepare.sh"]
           env:
             - name: KB_NAMESPACE
@@ -121,7 +121,7 @@ spec:
             - name: tmp
               mountPath: /tmp
         - name: check-bootstrap
-          image: {{ include "ani-kb.registryImage" (dict "root" . "image" (include "ani-kb.image" .Values.bootstrapImage)) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" . "image" (include "ani-kb.image" .Values.bootstrapImage)) | quote }}
           command: ["/bin/sh", "/database/bootstrap.sh"]
           securityContext:
             allowPrivilegeEscalation: false
@@ -138,7 +138,7 @@ spec:
               mountPath: /tmp
       containers:
         - name: bootstrap
-          image: {{ include "ani-kb.registryImage" (dict "root" . "image" (include "ani-kb.image" .Values.atlasImage)) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" . "image" (include "ani-kb.image" .Values.atlasImage)) | quote }}
           command: ["/bin/sh", "/database/migrate.sh"]
           env:
             - name: ATLAS_NO_UPDATE_NOTIFIER

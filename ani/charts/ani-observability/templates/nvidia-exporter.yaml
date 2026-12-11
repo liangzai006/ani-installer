@@ -51,7 +51,7 @@ spec:
           operator: Exists
       containers:
         - name: exporter
-          image: {{ include "ani-observability.registryImage" (dict "root" $ "image" (printf "%s:%s" .Values.nvidiaExporter.image.repository .Values.nvidiaExporter.image.tag)) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" $ "image" (printf "%s:%s" .Values.nvidiaExporter.image.repository .Values.nvidiaExporter.image.tag)) | quote }}
           imagePullPolicy: {{ .Values.nvidiaExporter.image.pullPolicy }}
           args:
             - --collect.backend=nvml

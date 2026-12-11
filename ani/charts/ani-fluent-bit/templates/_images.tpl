@@ -1,5 +1,5 @@
 {{/* Resolve the site's Registry while keeping image names and versions in this Chart. */}}
-{{- define "ani-fluent-bit.registryImage" -}}
+{{- define "ani-common.registryImage" -}}
 {{- $image := .image -}}
 {{- $global := .root.Values.global | default dict -}}
 {{- $registry := default $global.imageRegistry .registry | default "" -}}
@@ -24,11 +24,4 @@
 {{- $image = printf "%s/%s/%s" $registry $namespace $leaf -}}
 {{- end -}}
 {{- $image -}}
-{{- end -}}
-
-{{- define "fluent-bit.image" -}}
-{{- $tag := ternary "" (printf ":%s" (toString .tag)) (or (empty .tag) (eq "-" (toString .tag))) -}}
-{{- $digest := ternary "" (printf "@%s" .digest) (empty .digest) -}}
-{{- $global := dict "imageRegistry" (.registry | default "") "namespaceRewrite" .namespaceRewrite -}}
-{{- include "ani-fluent-bit.registryImage" (dict "root" (dict "Values" (dict "global" $global)) "image" (printf "%s%s%s" .repository $tag $digest)) -}}
 {{- end -}}

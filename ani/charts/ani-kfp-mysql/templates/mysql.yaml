@@ -1,4 +1,4 @@
-{{- $image := required "image is required" (include "ani-kfp-mysql.registryImage" (dict "root" . "image" .Values.image)) -}}
+{{- $image := required "image is required" (include "ani-common.registryImage" (dict "root" . "image" .Values.image)) -}}
 {{- $class := default "" .Values.storage.className -}}
 {{- $rootSecret := required "credentials.rootSecret is required" .Values.credentials.rootSecret -}}
 {{- $appSecret := required "credentials.applicationSecret is required" .Values.credentials.applicationSecret -}}

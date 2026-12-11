@@ -22,7 +22,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: export-migrations
-          image: {{ include "ani-kb.registryImage" (dict "root" . "image" (include "ani-kb.image" .Values.image)) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" . "image" (include "ani-kb.image" .Values.image)) | quote }}
           command: ["sh", "-ec", "cp -R /app/migrations/. /migrations/"]
           securityContext:
             allowPrivilegeEscalation: false
@@ -36,7 +36,7 @@ spec:
               mountPath: /tmp
       containers:
         - name: migrate
-          image: {{ include "ani-kb.registryImage" (dict "root" . "image" (include "ani-kb.image" .Values.atlasImage)) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" . "image" (include "ani-kb.image" .Values.atlasImage)) | quote }}
           command: ["/atlas"]
           args: ["migrate", "apply", "--dir", "file:///migrations", "--url", "$(DATABASE_DSN)", "--revisions-schema", "atlas_kb", "--exec-order", "linear", "--tx-mode", "file", "--lock-timeout", "120s", "--allow-dirty"]
           env:

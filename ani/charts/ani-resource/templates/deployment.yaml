@@ -55,7 +55,7 @@ spec:
       {{- end }}
       initContainers:
         - name: private-runtime-config
-          image: {{ include "ani-resource.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-resource.image" .Values.bootstrapImage))) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-resource.image" .Values.bootstrapImage))) | quote }}
           imagePullPolicy: {{ .Values.bootstrapImage.pullPolicy }}
           command: ["/bin/sh", "-ec"]
           args:
@@ -107,7 +107,7 @@ spec:
             {{- end }}
       containers:
         - name: resource
-          image: {{ include "ani-resource.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-resource.image" .Values.image))) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-resource.image" .Values.image))) | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args: ["-conf", {{ if .Values.governance.enabled }}"/run/ani-resource/config.yaml"{{ else }}"/etc/ani-resource"{{ end }}]
           env:

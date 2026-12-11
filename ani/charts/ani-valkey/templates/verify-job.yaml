@@ -15,7 +15,7 @@ spec:
       restartPolicy: Never
       containers:
         - name: verify
-          image: {{ printf "%s:%s" (include "ani-valkey.registryImage" (dict "root" . "image" .Values.image.repository)) .Values.image.tag | quote }}
+          image: {{ printf "%s:%s" (include "ani-common.registryImage" (dict "root" . "image" .Values.image.repository)) .Values.image.tag | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy | quote }}
           env:
             - name: REDISCLI_AUTH

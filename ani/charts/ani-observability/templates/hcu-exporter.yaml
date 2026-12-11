@@ -80,7 +80,7 @@ spec:
           effect: NoSchedule
       containers:
         - name: hcu-exporter
-          image: {{ include "ani-observability.registryImage" (dict "root" $ "image" (printf "%s:%s" $hcu.image.repository $hcu.image.tag)) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" $ "image" (printf "%s:%s" $hcu.image.repository $hcu.image.tag)) | quote }}
           imagePullPolicy: {{ $hcu.image.pullPolicy }}
           securityContext:
             privileged: true

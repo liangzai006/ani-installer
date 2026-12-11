@@ -2,7 +2,7 @@
 {{- $secret := required "auth.existingConfigSecret is required" .Values.auth.existingConfigSecret -}}
 {{- $class := default "" .Values.persistence.storageClass -}}
 {{- $size := required "persistence.size is required" .Values.persistence.size -}}
-{{- $image := printf "%s:%s" (required "image.repository is required" (include "ani-valkey.registryImage" (dict "root" . "image" .Values.image.repository))) (required "image.tag is required" .Values.image.tag) -}}
+{{- $image := printf "%s:%s" (required "image.repository is required" (include "ani-common.registryImage" (dict "root" . "image" .Values.image.repository))) (required "image.tag is required" .Values.image.tag) -}}
 {{- $sts := lookup "apps/v1" "StatefulSet" .Release.Namespace $name -}}
 {{- $pvc := lookup "v1" "PersistentVolumeClaim" .Release.Namespace (printf "data-%s-0" $name) -}}
 {{- if and $pvc (not $sts) -}}

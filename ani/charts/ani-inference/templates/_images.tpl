@@ -1,5 +1,5 @@
 {{/* Resolve the site's Registry while keeping image names and versions in this Chart. */}}
-{{- define "ani-inference.registryImage" -}}
+{{- define "ani-common.registryImage" -}}
 {{- $image := .image -}}
 {{- $global := .root.Values.global | default dict -}}
 {{- $registry := default $global.imageRegistry .registry | default "" -}}

@@ -23,7 +23,7 @@ spec:
       {{- end }}
       containers:
         - name: model
-          image: {{ include "ani-model.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-model.image" .))) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-model.image" .))) | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
             - name: ANI_SERVER_GRPC_ADDR

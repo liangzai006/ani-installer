@@ -42,7 +42,7 @@ spec:
       {{- end }}
       initContainers:
         - name: export-migrations
-          image: {{ include "ani-governance.registryImage" (dict "root" . "image" (printf "%v" (include "ani-governance.image" .Values.image))) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" . "image" (printf "%v" (include "ani-governance.image" .Values.image))) | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command:
             - /app/bin/server
@@ -58,7 +58,7 @@ spec:
               mountPath: /work
       containers:
         - name: migrate
-          image: {{ include "ani-governance.registryImage" (dict "root" . "image" $atlas) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" . "image" $atlas) | quote }}
           imagePullPolicy: {{ .Values.atlasImage.pullPolicy }}
           workingDir: /work
           command:

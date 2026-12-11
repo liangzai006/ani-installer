@@ -1,7 +1,8 @@
 {{/* Resolve the site's Registry while keeping image names and versions in this Chart. */}}
-{{- define "ani-kfp-mysql.registryImage" -}}
+{{- define "ani-common.registryImage" -}}
 {{- $image := .image -}}
-{{- $registry := default .root.Values.global.imageRegistry .registry | default "" -}}
+{{- $global := .root.Values.global | default dict -}}
+{{- $registry := default $global.imageRegistry .registry | default "" -}}
 {{- if $registry -}}
 {{- $parts := splitList "/" $image -}}
 {{- $first := first $parts -}}
@@ -13,7 +14,7 @@
 {{- end -}}
 {{- $namespace := join "/" (initial $parts) -}}
 {{- $leaf := last $parts -}}
-{{- with .root.Values.global.namespaceRewrite -}}
+{{- with $global.namespaceRewrite -}}
 {{- if eq .policy "changePrefix" -}}
 {{- $match := "" -}}
 {{- range .src -}}{{- if contains . $namespace -}}{{- $match = . -}}{{- end -}}{{- end -}}

@@ -1,5 +1,5 @@
-{{- $controller := required "controllerImage is required" (include "ani-kfp-argo.registryImage" (dict "root" . "image" .Values.controllerImage)) -}}
-{{- $executor := required "executorImage is required" (include "ani-kfp-argo.registryImage" (dict "root" . "image" .Values.executorImage)) -}}
+{{- $controller := required "controllerImage is required" (include "ani-common.registryImage" (dict "root" . "image" .Values.controllerImage)) -}}
+{{- $executor := required "executorImage is required" (include "ani-common.registryImage" (dict "root" . "image" .Values.executorImage)) -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:

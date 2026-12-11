@@ -1,0 +1,61 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ani-s3-bootstrap values",
+  "type": "object",
+  "properties": {
+    "global": {
+      "type": "object",
+      "properties": {
+        "imageRegistry": {
+          "type": "string"
+        }
+      }
+    },
+    "profile": {
+      "type": "string"
+    },
+    "installationID": {
+      "type": "string"
+    },
+    "endpoint": {
+      "type": "string"
+    },
+    "consoleURL": {
+      "type": "string"
+    },
+    "modelVersioning": {
+      "type": "boolean"
+    },
+    "milvus": {
+      "type": "object"
+    },
+    "source": {
+      "type": "object"
+    },
+    "hookImage": {
+      "type": "object",
+      "properties": {
+        "repository": {
+          "type": "string"
+        },
+        "tag": {
+          "type": "string"
+        }
+      }
+    },
+    "clientImage": {
+      "type": "object",
+      "properties": {
+        "repository": {
+          "type": "string"
+        },
+        "tag": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "required": [
+    "global"
+  ]
+}

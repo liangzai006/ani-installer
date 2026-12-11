@@ -107,6 +107,8 @@ ModelDev 来源为 CNB 提交 `ac7d034cb9100e75b2e7bf3cd2ea2ef131e8c34e`，编�
 
 Chart（含默认 values）和 ModelDev 材料通过原有 artifact 收集；离线镜像使用镜像名称，不单独维护工具镜像 tar。系统包继续通过 `system.debs`、依赖 ISO 和 `--with-packages` 安装。
 
+自研 Chart 由 KK 直接读取本地目录，因此公共镜像模板使用 `ani/hack/templates/_images.tpl` 单一来源，运行 `ani/hack/sync-common-templates.sh` 同步，`--check` 校验；不引入需要下载的 Helm 依赖。`ani/hack/verify-charts.sh` 校验所有自研 Chart 的打包规则、schema 和 Helm 渲染。
+
 仅在 KK 程序源码或编译依赖更新、需要更新二进制时，在仓库根目录使用原有目标编译 KK：
 
 ```bash

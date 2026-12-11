@@ -176,7 +176,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: install-rc
-          image: {{ printf "%s:%s" (required "clientImage.repository is required" (include "ani-s3-bootstrap.registryImage" (dict "root" . "image" .Values.clientImage.repository))) (required "clientImage.tag is required" .Values.clientImage.tag) | quote }}
+          image: {{ printf "%s:%s" (required "clientImage.repository is required" (include "ani-common.registryImage" (dict "root" . "image" .Values.clientImage.repository))) (required "clientImage.tag is required" .Values.clientImage.tag) | quote }}
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-ec", "cp /usr/bin/rc /tools/rc; chmod 0555 /tools/rc"]
           securityContext:
@@ -189,7 +189,7 @@ spec:
               mountPath: /tools
       containers:
         - name: configure
-          image: {{ printf "%s:%s" (required "hookImage.repository is required" (include "ani-s3-bootstrap.registryImage" (dict "root" . "image" .Values.hookImage.repository))) (required "hookImage.tag is required" .Values.hookImage.tag) | quote }}
+          image: {{ printf "%s:%s" (required "hookImage.repository is required" (include "ani-common.registryImage" (dict "root" . "image" .Values.hookImage.repository))) (required "hookImage.tag is required" .Values.hookImage.tag) | quote }}
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "/scripts/configure.sh"]
           env:

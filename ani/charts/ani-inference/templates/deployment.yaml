@@ -40,7 +40,7 @@ spec:
       {{- if and .Values.governanceQuota.enabled .Values.governanceQuota.waitForService }}
       initContainers:
         - name: wait-for-governance
-          image: {{ include "ani-inference.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-inference.migrationImage" .))) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-inference.migrationImage" .))) | quote }}
           imagePullPolicy: {{ .Values.migration.image.pullPolicy }}
           securityContext:
             {{- toYaml .Values.securityContext | nindent 12 }}
@@ -62,7 +62,7 @@ spec:
       {{- end }}
       containers:
         - name: inference
-          image: {{ include "ani-inference.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-inference.image" .))) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-inference.image" .))) | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
             - name: ANI_SERVER_GRPC_ADDR
@@ -93,7 +93,7 @@ spec:
             - name: ANI_INFERENCE_RUNTIME_CLUSTER_ID
               value: {{ required "inferenceRuntime.clusterID is required" (trim .Values.inferenceRuntime.clusterID) | quote }}
             - name: ANI_HOSTPATH_INIT_IMAGE
-              value: {{ include "ani-inference.registryImage" (dict "root" $ "image" (include "ani-inference.image" .)) | quote }}
+              value: {{ include "ani-common.registryImage" (dict "root" $ "image" (include "ani-inference.image" .)) | quote }}
             - name: ANI_INFERENCE_HOSTPATH_MOUNTS
               value: {{ .Values.hostPathMounts | toJson | quote }}
             - name: ANI_INFERENCE_NAMESPACE_UID
@@ -159,7 +159,7 @@ spec:
             - name: ANI_MODEL_SERVER_NAME
               value: {{ required "model.tls.serverName is required" (trim .Values.model.tls.serverName) | quote }}
             - name: ANI_MODEL_MATERIALIZER_IMAGE
-              value: {{ include "ani-inference.registryImage" (dict "root" . "image" (required "model.materializerImage is required" .Values.model.materializerImage)) | quote }}
+              value: {{ include "ani-common.registryImage" (dict "root" . "image" (required "model.materializerImage is required" .Values.model.materializerImage)) | quote }}
             - name: ANI_KUBERNETES_SERVICE_ACCOUNT
               value: {{ include "ani-inference.runtimeServiceAccountName" . | quote }}
             - name: ANI_INFERENCE_CONTROL_SERVICE_ACCOUNT
@@ -263,7 +263,7 @@ spec:
             {{- end }}
         {{- if .Values.gatewayAuthz.enabled }}
         - name: gateway-authz
-          image: {{ include "ani-inference.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-inference.gatewayAuthzImage" .))) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-inference.gatewayAuthzImage" .))) | quote }}
           imagePullPolicy: {{ .Values.gatewayAuthz.image.pullPolicy }}
           env:
             - name: ANI_GATEWAY_AUTHZ_ADDR

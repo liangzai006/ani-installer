@@ -1,0 +1,22 @@
+name: ANI Charts
+on:
+  push:
+    paths:
+      - 'ani/charts/**'
+      - 'ani/hack/**'
+      - '.github/workflows/ani-charts.yaml'
+  pull_request:
+    paths:
+      - 'ani/charts/**'
+      - 'ani/hack/**'
+      - '.github/workflows/ani-charts.yaml'
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.14.3
+      - name: Verify ANI Charts
+        run: ani/hack/verify-charts.sh
