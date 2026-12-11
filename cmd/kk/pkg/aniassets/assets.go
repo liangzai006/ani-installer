@@ -31,7 +31,7 @@ var materialPaths = []string{
 	"scripts/enable-image-space.sh", "scripts/repair-instance-access.sh", "scripts/allow-modelscope-egress.sh", "scripts/vm-iso",
 	"charts/gateway-helm", "charts/kata-deploy", "charts/volcano-vgpu-device-plugin",
 	"charts/ani-kfp", "charts/ani-kfp-argo", "charts/ani-kfp-mysql", "charts/ani-kfp-entry", "charts/ani-modeldev", "charts/ani-accelerator", "charts/ani-boss-console", "charts/ani-console", "charts/ani-governance", "charts/ani-inference", "charts/ani-model", "charts/ani-observability", "charts/ani-postgresql", "charts/ani-resource", "charts/ani-session-gateway", "charts/ani-valkey",
-	"charts/cdi", "charts/cdi-operator", "charts/cert-manager", "charts/fluent-bit", "charts/harbor", "charts/higress", "charts/kserve", "charts/kserve-crd", "charts/kube-prometheus-stack", "charts/kubeflow-trainer", "charts/kubevirt", "charts/kubevirt-operator", "charts/llmisvc-crd", "charts/llmisvc-resources", "charts/lws", "charts/metrics-server", "charts/milvus", "charts/nats", "charts/opensearch", "charts/rustfs", "charts/volcano",
+	"charts/cdi", "charts/cdi-operator", "charts/cert-manager", "charts/harbor", "charts/higress", "charts/kserve", "charts/kserve-crd", "charts/kube-prometheus-stack", "charts/kubeflow-trainer", "charts/kubevirt", "charts/kubevirt-operator", "charts/llmisvc-crd", "charts/llmisvc-resources", "charts/lws", "charts/metrics-server", "charts/milvus", "charts/nats", "charts/opensearch", "charts/rustfs", "charts/volcano",
 	"charts/notebook-controller",
 }
 

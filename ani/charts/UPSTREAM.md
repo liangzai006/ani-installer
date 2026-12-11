@@ -7,7 +7,6 @@
 | [cdi](cdi/Chart.yaml) | 0.1.0 / 未注明 | 未注明 | 项目内 Chart，安装 CDI 资源；上游来源和版本需另行核实 |
 | [cdi-operator](cdi-operator/Chart.yaml) | 0.1.0 / 未注明 | 未注明 | 项目内 Chart，包含 CDI Operator CRD；上游来源和版本需另行核实 |
 | [cert-manager](cert-manager/Chart.yaml) | v1.21.2 / v1.21.2 | https://cert-manager.io | 本地 Chart，与 ANI CA 安装流程配套 |
-| [fluent-bit](fluent-bit/Chart.yaml) | 0.58.2 / 5.1.2 | https://fluentbit.io/ | 保留本地展开的 Chart；正式安装入口使用 ani-fluent-bit 包装 Chart |
 | [gateway-helm](gateway-helm/Chart.yaml) | v1.8.3 / v1.8.3 | https://gateway.envoyproxy.io/ | templates/kcn-gatewayclass.yaml；KCN 网络入口另行应用 Gateway API 与 Envoy CRD |
 | [harbor](harbor/Chart.yaml) | 1.19.2 / 2.15.2 | https://goharbor.io | templates/ani-certificates.yaml，Secret 复用与内部 TLS 模板调整 |
 | [higress](higress/Chart.yaml) | 2.2.4 / 2.2.4 | http://higress.io/ | templates/ani-* 资源；子 Chart 增加 WASM 插件加载 |
@@ -32,7 +31,7 @@
 
 ## Fluent Bit 本地依赖
 
-`ani-fluent-bit/Chart.yaml` 声明 `fluent-bit` 0.58.2，依赖包 `ani-fluent-bit/charts/fluent-bit-0.58.2.tgz` 随包装 Chart 一起收集，是离线 Helm 安装所需材料。SHA-256：`2404614ace4c7dc049b76fd39d13b695f7b66332c38095327ebaa8fc91f0b046`。不要因已有展开目录而删除该包。
+`ani-fluent-bit/Chart.yaml` 声明上游 [Fluent Bit Chart](https://github.com/fluent/helm-charts/tree/main/charts/fluent-bit) 0.58.2，依赖包 `ani-fluent-bit/charts/fluent-bit-0.58.2.tgz` 随包装 Chart 一起收集，是离线 Helm 安装所需材料。SHA-256：`2404614ace4c7dc049b76fd39d13b695f7b66332c38095327ebaa8fc91f0b046`。升级时保留包装 Chart 的入库初始化和现场镜像配置，并同步更新依赖包与校验和。
 
 ## 升级方式
 
