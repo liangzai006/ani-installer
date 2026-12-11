@@ -4,9 +4,9 @@
   "repoType": "github",
   "repoHost": "https://github.com",
   "files": [
-    "README.md",
-    "CONTRIBUTORS.md",
-    "README_zh-CN.md"
+    "docs/upstream-kubekey/README.md",
+    "docs/upstream-kubekey/CONTRIBUTORS.md",
+    "docs/upstream-kubekey/README_zh-CN.md"
   ],
   "imageSize": 100,
   "commit": true,

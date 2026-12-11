@@ -2,96 +2,99 @@
 
 [![CI](https://github.com/kubesphere/kubekey/workflows/CI/badge.svg?branch=master&event=push)](https://github.com/kubesphere/kubekey/actions?query=event%3Apush+branch%3Amaster+workflow%3ACI+)
 
-> [English](README.md) | 中文 | [日本語](README_ja-JP.md)
+> [English](README.md) | [中文](README_zh-CN.md) | 日本語
 
-KubeKey 是一个部署和管理 Kubernetes 集群的轻量级工具。本分支通过 KubeKey 3.1 原生流程安装 ANI。
+KubeKeyはKubernetesクラスターをデプロイ・管理する軽量ツールです。このブランチはKubeKey 3.1の標準フローでANIをインストールします。
 
-此外，KubeKey还支持定制离线包（artifact），方便用户在离线环境下快速部署集群。
+さらに、KubeKeyはカスタマイズされたエアギャップパッケージもサポートしており、オフライン環境でクラスターを迅速にデプロイすることができます。
 
-> KubeKey 通过了 [CNCF kubernetes 一致性认证](https://www.cncf.io/certification/software-conformance/)。
+> KubeKeyは[CNCF kubernetes 一致性認証](https://www.cncf.io/certification/software-conformance/)に合格しています。
 
-安装说明见 [ANI 安装文档](ani/README.md)。
+インストール手順は [ANIガイド](../../ani/README.md) を参照してください。
 
-## 优势
+## サポートされている環境
 
-* 基于 Ansible 的安装程序具有大量软件依赖性，例如 Python。KubeKey 是使用 Go 语言开发的，可以消除在各种环境中出现的问题，从而提高安装成功率。
-* KubeKey 使用 Kubeadm 在节点上尽可能多地并行安装 K8s 集群，以降低安装复杂性并提高效率。与较早的安装程序相比，它将大大节省安装时间。
-* KubeKey 支持将集群从 all-in-one 扩展到多节点集群甚至 HA 集群。
-* KubeKey 旨在将集群当作一个对象操作，即 CaaO。
-
-## 支持的环境
-
-### Linux 发行版
+### Linuxディストリビューション
 
 * **Ubuntu**  *16.04, 18.04, 20.04, 22.04*
-* **Debian**  *Bookworm, Bullseye, Buster, Stretch*
+* **Debian**  *Bullseye, Buster, Stretch*
 * **CentOS/RHEL**  *7*
 * **AlmaLinux**  *9.0*
 * **SUSE Linux Enterprise Server** *15*
 
-> 建议使用 Linux Kernel 版本: `4.15 or later` 
-> 可以通过命令 `uname -srm` 查看 Linux Kernel 版本。
+> 推奨Linuxカーネルバージョン: `4.15以降` 
+> Linuxカーネルバージョンを確認するには、`uname -srm`コマンドを実行します。
 
-### <span id = "KubernetesVersions">Kubernetes 版本</span>
+### <span id = "KubernetesVersions">Kubernetesバージョン</span>
 
 * **v1.19**: &ensp; *v1.19.15*
 * **v1.20**: &ensp; *v1.20.10*
 * **v1.21**: &ensp; *v1.21.14*
 * **v1.22**: &ensp; *v1.22.15*
-* **v1.23**: &ensp; *v1.23.10*   (default)
+* **v1.23**: &ensp; *v1.23.10*   (デフォルト)
 * **v1.24**: &ensp; *v1.24.7*
 * **v1.25**: &ensp; *v1.25.3*
 
-> 查看更多支持的版本： \
-> [Kubernetes 版本](./docs/kubernetes-versions.md) \
-> [K3s 版本](./docs/k3s-versions.md)
+> サポートされているバージョンの詳細については、以下を参照してください: \
+> [Kubernetesバージョン](../../docs/kubernetes-versions.md) \
+> [K3sバージョン](../../docs/k3s-versions.md)
 
-## 要求和建议
+### コンテナマネージャー
 
-> /var/lib/docker 主要用于存储容器数据，在使用和操作过程中会逐渐增大。对于生产环境，建议 /var/lib/docker 单独挂盘。
+* **Docker** / **containerd** / **CRI-O** / **iSula**
 
-* 操作系统要求：
-  * `SSH` 可以访问所有节点。
-  * 所有节点的时间同步。
-  * `sudo`/`curl`/`openssl` 应在所有节点使用。
-  * `docker` 可以自己安装，也可以通过 KubeKey 安装。
-  * `Red Hat` 在其 `Linux` 发行版本中包括了 `SELinux`，建议[关闭SELinux](./docs/turn-off-SELinux_zh-CN.md)或者将[SELinux的模式切换](./docs/turn-off-SELinux_zh-CN.md)为Permissive[宽容]工作模式
+> `Kata Containers`は、コンテナマネージャーがcontainerdまたはCRI-Oの場合に、ランタイムクラスを自動的にインストールおよび構成するように設定できます。
 
-> * 建议您的操作系统环境足够干净 (不安装任何其他软件)，否则可能会发生冲突。
-> * 如果在从 dockerhub.io 下载镜像时遇到问题，建议准备一个容器镜像仓库 (加速器)。[为 Docker 守护程序配置镜像加速](https://docs.docker.com/registry/recipes/mirror/#configure-the-docker-daemon)。
-> * 默认情况下，KubeKey 将安装 [OpenEBS](https://openebs.io/) 来为开发和测试环境配置 LocalPV，这对新用户来说非常方便。对于生产，请使用 NFS/Ceph/GlusterFS 或商业化存储作为持久化存储，并在所有节点中安装[相关的客户端](./docs/storage-client.md) 。
-> * 如果遇到拷贝时报权限问题Permission denied,建议优先考虑查看[SELinux的原因](./docs/turn-off-SELinux_zh-CN.md)。
+### ネットワークプラグイン
 
-* 依赖要求:
+* **Calico** / **Flannel** / **Cilium** / **Kube-OVN** / **Multus-CNI**
 
-在版本1.18之后，安装kubernetes前需要安装一些依赖。你可以参考下面的列表，提前在你的节点上检查并安装相关依赖。
+> カスタムネットワークプラグインの要件がある場合、Kubekeyはネットワークプラグインを`none`に設定することもサポートしています。
 
-|               | Kubernetes 版本 ≥ 1.18 |
-| ------------- | ----------------------- |
-| `socat`     | 必须安装                |  
-| `conntrack` | 必须安装                |  
-| `ebtables`  | 可选，但推荐安装        |
-| `ipset`     | 可选，但推荐安装        |
-| `ipvsadm`   | 可选，但推荐安装        |
+## 要件と推奨事項
 
-* 网络和 DNS 要求：
-  * 确保 `/etc/resolv.conf` 中的 DNS 地址可用。否则，可能会导致集群中出现某些 DNS 问题。
-  * 如果您的网络配置使用防火墙或安全组，则必须确保基础结构组件可以通过特定端口相互通信。建议您关闭防火墙或遵循链接配置：[网络访问](docs/network-access.md)。
+> /var/lib/dockerは主にコンテナデータを保存するために使用され、使用および操作中に徐々にサイズが大きくなります。プロダクション環境の場合、/var/lib/dockerが別のドライブにマウントされることをお勧めします。
 
-## 用法
+* OS要件:
+  * `SSH`がすべてのノードにアクセスできること。
+  * すべてのノードの時間が同期されていること。
+  * すべてのノードで`sudo`/`curl`/`openssl`が使用できること。
+  * `docker`は自分でインストールするか、KubeKeyを使用してインストールできます。
+  * `Red Hat`の`Linuxリリース`には`SELinux`が含まれています。SELinuxを無効にするか、[SELinuxのモードを切り替える](../../docs/turn-off-SELinux.md)ことをお勧めします。
 
-### 获取安装程序可执行文件
+> * OSがクリーンであることをお勧めします（他のソフトウェアがインストールされていない）。そうしないと、競合が発生する可能性があります。
+> * dockerhub.ioからのイメージのダウンロードに問題がある場合は、コンテナイメージミラー（アクセラレータ）を準備することをお勧めします。[Dockerデーモンのレジストリミラーを構成する](https://docs.docker.com/registry/recipes/mirror/#configure-the-docker-daemon)。
+> * KubeKeyはデフォルトで[OpenEBS](https://openebs.io/)をインストールして、開発およびテスト環境のLocalPVをプロビジョニングします。これは新しいユーザーにとって非常に便利です。プロダクション環境では、NFS / Ceph / GlusterFSまたは商用製品を永続ストレージとして使用し、すべてのノードに[関連クライアント](../../docs/storage-client.md)をインストールしてください。
+> * コピー時に`Permission denied`が発生した場合は、まず[SELinuxを無効にする](../../docs/turn-off-SELinux.md)ことをお勧めします。
 
-* 使用脚本获取 KubeKey
+* 依存関係の要件:
+
+バージョン1.18以降、kubernetesのインストール前にいくつかの依存関係をインストールする必要があります。以下のリストを参照して、事前にノードに関連する依存関係をチェックしてインストールしてください。
+
+|               | Kubernetesバージョン ≥ 1.18 |
+| ------------- | -------------------------- |
+| `socat`     | 必須                   |
+| `conntrack` | 必須                   |
+| `ebtables`  | オプションですが推奨   |
+| `ipset`     | オプションですが推奨   |
+| `ipvsadm`   | オプションですが推奨   |
+
+* ネットワーキングとDNSの要件:
+  * `/etc/resolv.conf`のDNSアドレスが利用可能であることを確認してください。そうしないと、クラスター内のDNSに関する問題が発生する可能性があります。
+  * ネットワーク構成でファイアウォールまたはセキュリティグループを使用している場合、インフラストラクチャコンポーネントが特定のポートを介して相互に通信できることを確認する必要があります。ファイアウォールをオフにするか、リンク構成に従うことをお勧めします: [ネットワークアクセス](../../docs/network-access.md)。
+
+## 使用方法
+
+### KubeKey実行ファイルの取得
+
+* 最速の方法はスクリプトを使用することです:
+
   ```
   curl -sfL https://get-kk.kubesphere.io | sh -
   ```
-
-* 下载KubeKey可执行文件 [Releases page](https://github.com/kubesphere/kubekey/releases)
-
-  下载解压后可直接使用。
-
-* 从源代码生成二进制文件
+* KubeKeyのバイナリダウンロードは[リリースページ](https://github.com/kubesphere/kubekey/releases)にもあります。
+  バイナリを解凍して、すぐに使用できます！
+* ソースコードからバイナリをビルドする
 
   ```shell
   git clone https://github.com/kubesphere/kubekey.git
@@ -99,172 +102,151 @@ KubeKey 是一个部署和管理 Kubernetes 集群的轻量级工具。本分支
   make kk
   ```
 
-### 创建集群
+### クラスターの作成
 
-#### 快速开始
+#### クイックスタート
 
-快速入门使用 `all-in-one` 安装，这是熟悉 Kubernetes 的良好开始。
+クイックスタートは`all-in-one`インストール用で、Kubernetesに慣れるための良いスタートです。
 
-> 注意： 由于 Kubernetes 暂不支持大写 NodeName， hostname 中包含大写字母将导致后续安装过程无法正常结束
+> 注意: Kubernetesは一時的に大文字のNodeNameをサポートしていないため、ホスト名に大文字が含まれていると、後続のインストールエラーが発生します
 
-##### 命令
+##### コマンド
 
 
 ```shell
 ./kk create cluster [--with-kubernetes version]
 ```
 
-##### 例子
+##### 例
 
-* 使用默认版本创建一个纯 Kubernetes 集群
+* デフォルトバージョン（Kubernetes v1.23.10）で純粋なKubernetesクラスターを作成する。
 
   ```shell
   ./kk create cluster
   ```
-* 创建指定一个（[支持的版本](#KubernetesVersions)）的 Kubernetes 集群
+* 指定されたバージョンのKubernetesクラスターを作成する。
 
   ```shell
-  ./kk create cluster --with-kubernetes v1.19.8
-  ```
-* 创建一个指定的 container runtime 的 Kubernetes 集群（docker, crio, containerd and isula）
-
-  ```shell
-  ./kk create  cluster --container-manager containerd
+  ./kk create cluster --with-kubernetes v1.24.1 --container-manager containerd
   ```
 
-#### 高级用法
+#### 高度なインストール
 
-您可以使用高级安装来控制自定义参数或创建多节点集群。具体来说，通过指定配置文件来创建集群。
+高度なインストールを使用すると、カスタムパラメーターを制御したり、マルチノードクラスターを作成したりすることができます。具体的には、構成ファイルを指定してクラスターを作成します。
 
 
-1. 首先，创建一个示例配置文件
+1. まず、サンプル構成ファイルを作成します
 
    ```shell
    ./kk create config [--with-kubernetes version] [(-f | --filename) path]
    ```
 
-   **例子：**
+   **例:**
 
-   * 使用默认配置创建一个示例配置文件。您也可以指定文件名称或文件所在的文件夹。
-
-     ```shell
-     ./kk create config [-f ~/myfolder/config-sample.yaml]
-     ```
-2. 根据您的环境修改配置文件 config-sample.yaml
-
-> 注意： 由于 Kubernetes 暂不支持大写 NodeName， worker 节点名中包含大写字母将导致后续安装过程无法正常结束
->
-
-3. 使用配置文件创建集群。
+   * デフォルトの構成でサンプル構成ファイルを作成します。ファイル名やフォルダーを指定することもできます。
 
    ```shell
-   ./kk create cluster -f ~/myfolder/config-sample.yaml
+   ./kk create config [-f ~/myfolder/abc.yaml]
    ```
 
-### 添加节点
+2. 環境に応じてconfig-sample.yamlファイルを変更します
 
-将新节点的信息添加到集群配置文件，然后应用更改。
+> 注意: Kubernetesは一時的に大文字のNodeNameをサポートしていないため、workerNodeの名前に大文字が含まれていると、後続のインストールエラーが発生します
+>
+
+3. 構成ファイルを使用してクラスターを作成します
+
+   ```shell
+   ./kk create cluster -f config-sample.yaml
+   ```
+
+### ノードの追加
+
+新しいノードの情報をクラスター構成ファイルに追加し、変更を適用します。
 
 ```shell
 ./kk add nodes -f config-sample.yaml
 ```
 
-### 删除节点
+### ノードの削除
 
-通过以下命令删除节点，nodename指需要删除的节点名。
+次のコマンドでノードを削除できます。削除するノード名を指定します。
 
 ```shell
 ./kk delete node <nodeName> -f config-sample.yaml
 ```
 
-### 删除集群
+### クラスターの削除
 
-您可以通过以下命令删除集群：
+次のコマンドでクラスターを削除できます:
 
-* 如果您以快速入门（all-in-one）开始：
+* クイックスタート（all-in-one）を開始した場合:
 
 ```shell
 ./kk delete cluster
 ```
 
-* 如果从高级安装开始（使用配置文件创建的集群）：
+* 高度なインストール（構成ファイルを使用して作成されたクラスター）を開始した場合:
 
 ```shell
 ./kk delete cluster [-f config-sample.yaml]
 ```
 
-### 集群升级
+### クラスターのアップグレード
 
-#### 单节点集群
+#### Allinone
 
-升级集群到指定版本。
+指定されたバージョンでクラスターをアップグレードします。
 
 ```shell
 ./kk upgrade [--with-kubernetes version]
 ```
 
-* `--with-kubernetes` 指定kubernetes目标版本。
+* Kubernetesのみのアップグレードをサポートします。
 
-#### 多节点集群
+#### マルチノード
 
-通过指定配置文件对集群进行升级。
+指定された構成ファイルでクラスターをアップグレードします。
 
 ```shell
 ./kk upgrade [--with-kubernetes version] [(-f | --filename) path]
 ```
 
-* `--with-kubernetes` 指定kubernetes目标版本。
-* `-f` 指定集群安装时创建的配置文件。
+* `--with-kubernetes`が指定されている場合、構成ファイルも更新されます。
+* クラスター作成に使用された構成ファイルを指定するには、`-f`を使用します。
 
-> 注意: 升级多节点集群需要指定配置文件. 如果集群非kubekey创建，或者创建集群时生成的配置文件丢失，需要重新生成配置文件，或使用以下方法生成。
+> 注意: マルチノードクラスターのアップグレードには、指定された構成ファイルが必要です。クラスターがkubekeyなしでインストールされた場合、またはインストールに使用された構成ファイルが見つからない場合は、構成ファイルを自分で作成するか、次のコマンドを使用して作成する必要があります。
 
-Getting cluster info and generating kubekey's configuration file (optional).
+クラスター情報を取得し、kubekeyの構成ファイルを生成します（オプション）。
 
 ```shell
 ./kk create config [--from-cluster] [(-f | --filename) path] [--kubeconfig path]
 ```
 
-* `--from-cluster` 根据已存在集群信息生成配置文件.
-* `-f` 指定生成配置文件路径.
-* `--kubeconfig` 指定集群kubeconfig文件.
-* 由于无法全面获取集群配置，生成配置文件后，请根据集群实际信息补全配置文件。
+* `--from-cluster`は、既存のクラスターからクラスター情報を取得することを意味します。
+* `-f`は、構成ファイルが生成されるパスを指します。
+* `--kubeconfig`は、kubeconfigのパスを指します。
+* 構成ファイルを生成した後、ノードのssh情報などのいくつかのパラメーターを入力する必要があります。
 
-### 启用 kubectl 自动补全
+## ドキュメント
 
-KubeKey 不会启用 kubectl 自动补全功能。请参阅下面的指南并将其打开：
+* [機能リスト](../../docs/features.md)
+* [コマンド](../../docs/commands/kk.md)
+* [構成例](../../docs/config-example.md)
+* [エアギャップインストール](../../docs/manifest_and_artifact.md)
+* [高可用性クラスター](../../docs/ha-mode.md)
+* [アドオン](../../docs/addons.md)
+* [ネットワークアクセス](../../docs/network-access.md)
+* [ストレージクライアント](../../docs/storage-client.md)
+* [kubectl自動補完](../../docs/kubectl-autocompletion.md)
+* [kubekey自動補完](../../docs/kubekey-autocompletion.md)
+* [ロードマップ](../../docs/roadmap.md)
+* [証明書の確認と更新](../../docs/check-renew-certificate.md)
+* [開発者ガイド](../../docs/developer-guide.md)
 
-**先决条件**：确保已安装 `bash-autocompletion` 并可以正常工作。
+## 貢献者 ✨
 
-```shell
-# 安装 bash-completion
-apt-get install bash-completion
-
-# 将 completion 脚本添加到你的 ~/.bashrc 文件
-echo 'source <(kubectl completion bash)' >>~/.bashrc
-
-# 将 completion 脚本添加到 /etc/bash_completion.d 目录
-kubectl completion bash >/etc/bash_completion.d/kubectl
-```
-
-更详细的参考可以在[这里](https://kubernetes.io/docs/tasks/tools/install-kubectl/#enabling-shell-autocompletion)找到。
-
-## 相关文档
-
-* [特性列表](docs/features.md)
-* [命令手册](docs/commands/kk.md)
-* [配置示例](docs/config-example.md)
-* [离线安装](docs/zh/manifest_and_artifact.md)
-* [高可用集群](docs/ha-mode.md)
-* [自定义插件安装](docs/addons.md)
-* [网络访问](docs/network-access.md)
-* [存储客户端](docs/storage-client.md)
-* [路线图](docs/roadmap.md)
-* [查看或更新证书](docs/check-renew-certificate.md)
-* [开发指南](docs/developer-guide.md)
-
-## 贡献者 ✨
-
-欢迎任何形式的贡献! 感谢这些优秀的贡献者，是他们让我们的项目快速成长。
+これらの素晴らしい人々に感謝します（[絵文字キー](https://allcontributors.org/docs/en/emoji-key)）：
 
 <!-- ALL-CONTRIBUTORS-LIST:START - Do not remove or modify this section -->
 <!-- prettier-ignore-start -->
@@ -383,15 +365,6 @@ kubectl completion bash >/etc/bash_completion.d/kubectl
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/xrwang8"><img src="https://avatars.githubusercontent.com/u/68765051?v=4?s=100" width="100px;" alt="Ronald Fletcher"/><br /><sub><b>Ronald Fletcher</b></sub></a><br /><a href="https://github.com/kubesphere/kubekey/commits?author=xrwang8" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/baikjy0215"><img src="https://avatars.githubusercontent.com/u/110450904?v=4?s=100" width="100px;" alt="baikjy0215"/><br /><sub><b>baikjy0215</b></sub></a><br /><a href="https://github.com/kubesphere/kubekey/commits?author=baikjy0215" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/knowmost"><img src="https://avatars.githubusercontent.com/u/167442703?v=4?s=100" width="100px;" alt="knowmost"/><br /><sub><b>knowmost</b></sub></a><br /><a href="https://github.com/kubesphere/kubekey/commits?author=knowmost" title="Documentation">📖</a></td>
-      <td align="center" valign="top" width="14.28%"><a href="https://github.com/Hiiirad"><img src="https://avatars.githubusercontent.com/u/26739670?v=4?s=100" width="100px;" alt="Hirad Rasoolinejad"/><br /><sub><b>Hirad Rasoolinejad</b></sub></a><br /><a href="https://github.com/kubesphere/kubekey/commits?author=Hiiirad" title="Code">💻</a></td>
-      <td align="center" valign="top" width="14.28%"><a href="https://github.com/xLexih"><img src="https://avatars.githubusercontent.com/u/67009568?v=4?s=100" width="100px;" alt="Lexih"/><br /><sub><b>Lexih</b></sub></a><br /><a href="https://github.com/kubesphere/kubekey/commits?author=xLexih" title="Documentation">📖</a></td>
-      <td align="center" valign="top" width="14.28%"><a href="https://github.com/LazyBusyYang"><img src="https://avatars.githubusercontent.com/u/26729379?v=4?s=100" width="100px;" alt="LazyBusyYang"/><br /><sub><b>LazyBusyYang</b></sub></a><br /><a href="https://github.com/kubesphere/kubekey/commits?author=LazyBusyYang" title="Code">💻</a></td>
-      <td align="center" valign="top" width="14.28%"><a href="https://github.com/endlesstravel"><img src="https://avatars.githubusercontent.com/u/10757838?v=4?s=100" width="100px;" alt="Yx"/><br /><sub><b>Yx</b></sub></a><br /><a href="https://github.com/kubesphere/kubekey/commits?author=endlesstravel" title="Code">💻</a></td>
-    </tr>
-    <tr>
-      <td align="center" valign="top" width="14.28%"><a href="https://github.com/Kevinz857"><img src="https://avatars.githubusercontent.com/u/20255934?v=4?s=100" width="100px;" alt="Kevin"/><br /><sub><b>Kevin</b></sub></a><br /><a href="https://github.com/kubesphere/kubekey/commits?author=Kevinz857" title="Code">💻</a></td>
-      <td align="center" valign="top" width="14.28%"><a href="https://github.com/zmoon460"><img src="https://avatars.githubusercontent.com/u/42328751?v=4?s=100" width="100px;" alt="zmoon460"/><br /><sub><b>zmoon460</b></sub></a><br /><a href="https://github.com/kubesphere/kubekey/commits?author=zmoon460" title="Code">💻</a></td>
-      <td align="center" valign="top" width="14.28%"><a href="https://blog.yhan219.com"><img src="https://avatars.githubusercontent.com/u/12593660?v=4?s=100" width="100px;" alt="yhan219"/><br /><sub><b>yhan219</b></sub></a><br /><a href="https://github.com/kubesphere/kubekey/commits?author=yhan219" title="Code">💻</a></td>
     </tr>
   </tbody>
 </table>
@@ -400,3 +373,5 @@ kubectl completion bash >/etc/bash_completion.d/kubectl
 <!-- prettier-ignore-end -->
 
 <!-- ALL-CONTRIBUTORS-LIST:END -->
+
+このプロジェクトは [all-contributors](https://github.com/all-contributors/all-contributors) の仕様に従っています。どのような種類の貢献でも歓迎します！

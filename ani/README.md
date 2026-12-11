@@ -27,8 +27,8 @@ ANI 使用 KK3.1 原有的 Cluster、Manifest、Registry、artifact 和 Module/T
 - [Cluster 配置](cluster-native.example.yaml)：节点、角色、网络、存储及 ANI 对外地址。
 - [原生 Manifest](manifest.example.yaml)：Kubernetes、系统依赖 ISO、组件镜像及业务镜像。
 - [组件与安装归属](COMPONENTS.md)：各组件安装阶段与职责。
-- [存储接入](存储接入方案.md)：LocalPV、Ceph、可选 RGW 及快照说明。
-- [ModelDev 接入](ModelDev接入说明.md)：镜像登记、存储、离线编译和安装后的四流程发布。
+- [存储接入](storage-integration.md)：LocalPV、Ceph、可选 RGW 及快照说明。
+- [ModelDev 接入](modeldev-integration.md)：镜像登记、存储、离线编译和安装后的四流程发布。
 
 `spec.registry.privateRegistry` 是安装镜像仓库入口。`spec.ani.public` 配置 Console、Boss、Session Gateway 和 Harbor 的用户访问地址；`spec.ani.inference.gateway.publicBaseURL` 配置模型调用入口，`spec.ani.resource.vpcCIDRs` 配置 VPC 网段。内部通信使用 Chart 中的 Service 域名和固定端口，安装程序传入实际 Registry 与运行身份。
 

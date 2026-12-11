@@ -1,6 +1,6 @@
 # ANI ModelDev Chart
 
-由 KubeKey 3.1 的 ModelDev Module/Task 安装，源码对齐 CNB `ani-stack/ani-modeldev-service` 的 `ac7d034cb9100e75b2e7bf3cd2ea2ef131e8c34e`，服务、Webhook、step 和 importer 镜像由该提交构建；训练镜像按上游固定的官方基础镜像重新构建，并嵌入新 step，能力报告按新摘要重新采集。完整顺序与材料说明见 [ModelDev 接入说明](../../ModelDev接入说明.md)。
+由 KubeKey 3.1 的 ModelDev Module/Task 安装，源码对齐 CNB `ani-stack/ani-modeldev-service` 的 `ac7d034cb9100e75b2e7bf3cd2ea2ef131e8c34e`，服务、Webhook、step 和 importer 镜像由该提交构建；训练镜像按上游固定的官方基础镜像重新构建，并嵌入新 step，能力报告按新摘要重新采集。完整顺序与材料说明见 [ModelDev 接入说明](../../modeldev-integration.md)。
 
 本 Chart 管理服务、服务端和客户端 Certificate。专用库、账号、凭据和表结构迁移已收进本 Chart，由前置 Hook 复用公共 Atlas 镜像；原独立 `ani-modeldev-schema` Release 不再执行。原任务使用离线材料编译四模板、生成平台与服务配置，最后传入生成的 ConfigMap 引用安装服务。安装不发布 KFP 流程，部署配置的 Pipeline/Version ID 留空。Webhook 和它的证书由相邻的 `ani-modeldev-webhook` Chart 管理。
 
