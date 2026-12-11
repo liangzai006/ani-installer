@@ -151,7 +151,11 @@ func moduleExpressions(t *testing.T, filename, funcName string) ([]string, strin
 func TestPlanStagesAndOverrides(t *testing.T) {
 	runtime := func() *common.KubeRuntime { return &common.KubeRuntime{Cluster: &api.ClusterSpec{}} }
 	r := Runtimes{runtime(), runtime(), runtime(), runtime()}
-	e, err := NewExecutor(r, ExecutorOptions{Artifact: "bundle.tar.gz", WorkDir: "/work"})
+	store, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := NewExecutor(r, ExecutorOptions{Artifact: "bundle.tar.gz", WorkDir: "/work", Store: store})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,11 +176,11 @@ func TestPlanStagesAndOverrides(t *testing.T) {
 		t.Fatal("registry skip must not skip image push")
 	}
 	r.Cluster.Arg.OnlyEtcd = true
-	e, err = NewExecutor(r, ExecutorOptions{Artifact: "bundle.tar.gz", WorkDir: "/work", StorageMode: "ceph"})
-	if err != nil {
-		t.Fatal(err)
+	e, err = NewExecutor(r, ExecutorOptions{Artifact: "bundle.tar.gz", WorkDir: "/work", StorageMode: "ceph", Store: store})
+	if err == nil {
+		t.Fatal("only-etcd must not start a full web installation")
 	}
-	if e.stages[5][0].end != 21 || e.stages[6][0].start != e.stages[6][0].end || r.Cluster.Arg.StorageMode != "ceph" {
-		t.Fatal("OnlyEtcd or storage mode was not preserved")
+	if len(createModules(r.Cluster)) != 21 {
+		t.Fatal("native OnlyEtcd module branch was not preserved")
 	}
 }

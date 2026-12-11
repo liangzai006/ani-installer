@@ -1,6 +1,7 @@
 package webinstaller
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	api "github.com/kubesphere/kubekey/v3/cmd/kk/apis/kubekey/v1alpha2"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/common"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/cache"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/logger"
@@ -20,13 +22,15 @@ import (
 
 type Runtimes struct{ Dependencies, Registry, Images, Cluster *common.KubeRuntime }
 type StepResult struct {
-	ID       string            `json:"id"`
-	Status   string            `json:"status"`
-	Skipped  bool              `json:"skipped,omitempty"`
-	Nodes    map[string]string `json:"nodes,omitempty"`
-	Error    string            `json:"error,omitempty"`
-	Started  time.Time         `json:"started,omitempty"`
-	Finished time.Time         `json:"finished,omitempty"`
+	ID              string            `json:"id"`
+	Status          string            `json:"status"`
+	Skipped         bool              `json:"skipped,omitempty"`
+	SkipReason      string            `json:"skipReason,omitempty"`
+	NodeObservation string            `json:"nodeObservation"`
+	Nodes           map[string]string `json:"nodes,omitempty"`
+	Error           string            `json:"error,omitempty"`
+	Started         time.Time         `json:"started,omitempty"`
+	Finished        time.Time         `json:"finished,omitempty"`
 }
 type Event struct {
 	Stage  int    `json:"stage"`
@@ -40,6 +44,8 @@ type ExecutorOptions struct {
 	InitializeRegistry        bool
 	OnEvent                   func(Event)
 	Readiness                 func(*common.KubeRuntime) error
+	Store                     *Store
+	ObserveCluster            func(context.Context, *common.KubeRuntime) (ClusterObservation, error)
 }
 type managedPipeline struct {
 	pipeline *pipeline.Pipeline
@@ -53,6 +59,7 @@ type Executor struct {
 	next      int
 	completed map[string]bool
 	mu        sync.Mutex
+	redactor  *redactor
 }
 type stageSection struct {
 	source     *managedPipeline
@@ -99,14 +106,23 @@ func captureModuleLogs(write func(string)) func() {
 
 // NewExecutor must be called after the configuration and read-only preflight succeed.
 func NewExecutor(r Runtimes, o ExecutorOptions) (*Executor, error) {
+	if o.Store == nil {
+		return nil, fmt.Errorf("state store is required")
+	}
 	if r.Dependencies == nil || r.Registry == nil || r.Images == nil || r.Cluster == nil {
 		return nil, fmt.Errorf("four pipeline runtimes are required")
+	}
+	if r.Cluster.Arg.OnlyEtcd {
+		return nil, fmt.Errorf("only-etcd is not supported by the web installer")
 	}
 	if r.Dependencies == r.Registry || r.Dependencies == r.Images || r.Dependencies == r.Cluster || r.Registry == r.Images || r.Registry == r.Cluster || r.Images == r.Cluster {
 		return nil, fmt.Errorf("each pipeline requires its own runtime")
 	}
 	if o.Readiness == nil {
 		o.Readiness = ClusterReadiness
+	}
+	if o.ObserveCluster == nil {
+		o.ObserveCluster = ObserveRuntimeCluster
 	}
 	if o.StorageMode != "" {
 		for _, rt := range []*common.KubeRuntime{r.Dependencies, r.Registry, r.Images, r.Cluster} {
@@ -135,7 +151,7 @@ func NewExecutor(r Runtimes, o ExecutorOptions) (*Executor, error) {
 	section := func(start, stop int) stageSection {
 		return stageSection{source: cluster, start: end(start), end: end(stop)}
 	}
-	return &Executor{options: o, runtimes: r, next: 3, completed: make(map[string]bool), stages: map[int][]stageSection{
+	return &Executor{options: o, runtimes: r, next: 3, completed: make(map[string]bool), redactor: newRedactor(&Config{Cluster: api.Cluster{Spec: *r.Cluster.Cluster}}), stages: map[int][]stageSection{
 		3: {{source: dep, start: 0, end: len(dep.modules)}},
 		4: {{source: reg, start: 0, end: len(reg.modules), skip: !o.InitializeRegistry}, {source: push, start: 0, end: len(push.modules)}},
 		5: {section(0, 29)}, 6: {section(29, 35)}, 7: {section(35, 69)}, 8: {section(69, 80)},
@@ -146,16 +162,42 @@ func NewExecutor(r Runtimes, o ExecutorOptions) (*Executor, error) {
 func (e *Executor) RunStage(stage int) ([]StepResult, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if stage != e.next {
+	if stage < 3 || stage > 8 || stage != e.next {
 		return nil, fmt.Errorf("expected stage %d, got %d", e.next, stage)
+	}
+	if e.options.Store != nil {
+		snapshot, err := e.options.Store.Snapshot()
+		if err != nil {
+			return nil, err
+		}
+		if snapshot != nil && snapshot.Resume.RequiresReconcile {
+			return nil, ErrResumeBlocked
+		}
+		if snapshot != nil && snapshot.Stages[stage-1].Status == Failed {
+			for _, step := range snapshot.Stages[stage-1].Steps {
+				if step.Status == Failed {
+					if err := CanRetryStep(snapshot, stage, step.ID); err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
 	}
 	executionLock.Lock()
 	defer executionLock.Unlock()
+	if e.options.Store != nil {
+		if err := e.options.Store.Update(func(s *RunState) error { return s.BeginStage(stage) }); err != nil {
+			return nil, err
+		}
+	}
 	var results []StepResult
 	for _, section := range e.stages[stage] {
 		p := section.source.pipeline
 		if !section.skip && p.PipelineCache == nil {
 			if err := p.Init(); err != nil {
+				if e.options.Store != nil {
+					_ = e.options.Store.Update(func(s *RunState) error { return s.EndStage(stage, true) })
+				}
 				return results, err
 			}
 		}
@@ -166,15 +208,31 @@ func (e *Executor) RunStage(stage int) ([]StepResult, error) {
 			}
 			m := section.source.modules[i]
 			skip := section.skip || (id == "C04") || m.IsSkip()
-			r := StepResult{ID: id, Started: time.Now()}
+			r := StepResult{ID: id, Started: time.Now(), NodeObservation: "unavailable"}
+			if e.options.Store != nil {
+				if err := e.options.Store.Update(func(s *RunState) error { return s.BeginStep(stage, id) }); err != nil {
+					return results, err
+				}
+			}
 			if skip {
-				r.Status = "Skipped"
+				r.Status = "Succeeded"
 				r.Skipped = true
+				switch {
+				case section.skip:
+					r.SkipReason = "registry_not_initialized"
+				case id == "C04":
+					r.SkipReason = "preinstall_completed_in_stage_3"
+				default:
+					r.SkipReason = "native_skip_condition"
+				}
 			} else {
 				e.emit(Event{Stage: stage, Step: id, Status: "Running"})
 				f, err := e.openLog(stage, id)
 				if err != nil {
-					return results, err
+					if e.options.Store != nil {
+						_ = e.options.Store.Update(func(s *RunState) error { return s.EndStep(stage, id, false, "", nil, true) })
+					}
+					return results, fmt.Errorf("module log unavailable")
 				}
 				var mu sync.Mutex
 				closed := false
@@ -183,6 +241,9 @@ func (e *Executor) RunStage(stage int) ([]StepResult, error) {
 					defer mu.Unlock()
 					if closed {
 						return
+					}
+					if e.redactor != nil {
+						line = e.redactor.line(line)
 					}
 					fmt.Fprintln(f, line)
 					e.emit(Event{Stage: stage, Step: id, Line: line})
@@ -206,23 +267,49 @@ func (e *Executor) RunStage(stage int) ([]StepResult, error) {
 				for name, host := range result.HostResults {
 					r.Nodes[name] = host.GetStatus().String()
 				}
+				if len(r.Nodes) > 0 {
+					r.NodeObservation = "available"
+				}
 				if result.IsFailed() {
 					r.Status = "Failed"
-					if result.CombineResult != nil {
-						r.Error = result.CombineResult.Error()
-					}
+					r.Error = "module_failed"
 				} else if hookErr != nil {
 					r.Status = "Failed"
-					r.Error = hookErr.Error()
+					r.Error = "module_failed"
 				} else {
 					r.Status = "Succeeded"
 				}
 			}
 			r.Finished = time.Now()
+			if e.options.Store != nil {
+				if err := e.options.Store.Update(func(s *RunState) error {
+					return s.EndStep(stage, id, r.Skipped, r.SkipReason, r.Nodes, r.Status == "Failed")
+				}); err != nil {
+					return results, err
+				}
+			}
 			results = append(results, r)
 			e.emit(Event{Stage: stage, Step: id, Status: r.Status})
 			if r.Status == "Failed" {
 				return results, fmt.Errorf("%s: %s", id, r.Error)
+			}
+			if e.options.Store != nil && id == "C24" && !r.Skipped {
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				observation, err := e.options.ObserveCluster(ctx, e.runtimes.Cluster)
+				cancel()
+				if err != nil || !observation.Known || !observation.Exists || observation.UID == "" {
+					_ = e.options.Store.Update(func(s *RunState) error { return s.EndStage(stage, true) })
+					return results, fmt.Errorf("cluster UID unavailable")
+				}
+				if err := e.options.Store.Update(func(s *RunState) error {
+					if s.Config.ClusterUID != "" && s.Config.ClusterUID != observation.UID {
+						return ErrTopologyChanged
+					}
+					s.Config.ClusterUID = observation.UID
+					return nil
+				}); err != nil {
+					return results, err
+				}
 			}
 			e.completed[id] = true
 		}
@@ -232,15 +319,29 @@ func (e *Executor) RunStage(stage int) ([]StepResult, error) {
 				p.Runtime.GetConnector().Close(host)
 			}
 			if p.SpecHosts != len(p.Runtime.GetAllHosts()) {
+				if e.options.Store != nil {
+					_ = e.options.Store.Update(func(s *RunState) error { return s.EndStage(stage, true) })
+				}
 				return results, fmt.Errorf("%s: host set changed during execution", p.Name)
 			}
 		}
 	}
 	if stage == 6 && !e.runtimes.Cluster.Arg.OnlyEtcd {
 		if e.options.Readiness == nil {
+			if e.options.Store != nil {
+				_ = e.options.Store.Update(func(s *RunState) error { return s.EndStage(stage, true) })
+			}
 			return results, fmt.Errorf("stage 6 readiness gate is required")
 		}
 		if err := e.options.Readiness(e.runtimes.Cluster); err != nil {
+			if e.options.Store != nil {
+				_ = e.options.Store.Update(func(s *RunState) error { return s.EndStage(stage, true) })
+			}
+			return results, fmt.Errorf("readiness gate failed")
+		}
+	}
+	if e.options.Store != nil {
+		if err := e.options.Store.Update(func(s *RunState) error { return s.EndStage(stage, false) }); err != nil {
 			return results, err
 		}
 	}
