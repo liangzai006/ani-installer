@@ -1,5 +1,8 @@
 # Milvus Helm Chart
 
+This local chart uses external S3-compatible storage. The bundled MinIO subchart
+has been removed; upstream examples below that enable it do not apply here.
+
 For more information about installing and using Helm, see the [Helm Docs](https://helm.sh/docs/). For a quick introduction to Charts, see the [Chart Guide](https://helm.sh/docs/topics/charts/).
 
 To install Milvus, refer to [Milvus installation](https://milvus.io/docs/install_cluster-helm.md).

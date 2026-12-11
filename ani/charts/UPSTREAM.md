@@ -21,7 +21,7 @@
 | [llmisvc-resources](llmisvc-resources/Chart.yaml) | v0.16.0 / v0.16.0 | https://kserve.github.io/website/ | 本地控制器资源和证书配置 |
 | [lws](lws/Chart.yaml) | v0.6.2 / v0.6.2 | 未注明 | templates/crds 下由 Helm 管理的 CRD 与证书配置 |
 | [metrics-server](metrics-server/Chart.yaml) | 3.14.0 / 0.9.0 | https://github.com/kubernetes-sigs/metrics-server | 本地证书及采集配置 |
-| [milvus](milvus/Chart.yaml) | 5.0.25 / 2.6.21 | https://milvus.io/ | templates/ani-rgw-bucket.yaml、ani-vector-verify.yaml；MinIO Secret 复用 |
+| [milvus](milvus/Chart.yaml) | 5.0.25 / 2.6.21 | https://milvus.io/ | templates/ani-rgw-bucket.yaml、ani-vector-verify.yaml；使用外部对象存储，已移除内置 MinIO 子 Chart |
 | [nats](nats/Chart.yaml) | 2.14.6 / 2.14.6 | http://github.com/nats-io/k8s | 本地 values 与认证配置 |
 | [notebook-controller](notebook-controller/Chart.yaml) | 0.1.0 / 1.10.0 | 未注明 | 项目内 Chart；版本 0.1.0，应用版本 1.10.0 |
 | [opensearch](opensearch/Chart.yaml) | 3.8.0 / 3.8.0 | https://opensearch.org | templates/ani-initialization.yaml、ani-secrets.yaml 和 files 初始化材料 |

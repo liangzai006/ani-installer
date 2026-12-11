@@ -445,57 +445,6 @@ attu:
     tls:
       termination: edge
       insecureEdgeTerminationPolicy: Redirect
-minio:
-  enabled: false
-  name: minio
-  mode: distributed
-  image:
-    tag: RELEASE.2024-12-18T13-15-44Z
-    pullPolicy: IfNotPresent
-  accessKey: minioadmin
-  secretKey: ''
-  existingSecret: ''
-  bucketName: milvus-bucket
-  rootPath: file
-  useIAM: false
-  iamEndpoint: ''
-  region: ''
-  useVirtualHost: false
-  podDisruptionBudget:
-    enabled: false
-  resources:
-    requests:
-      memory: 2Gi
-  service:
-    type: ClusterIP
-    port: 9000
-  persistence:
-    enabled: true
-    existingClaim: ''
-    storageClass: null
-    accessMode: ReadWriteOnce
-    size: 500Gi
-  livenessProbe:
-    enabled: true
-    initialDelaySeconds: 5
-    periodSeconds: 5
-    timeoutSeconds: 5
-    successThreshold: 1
-    failureThreshold: 5
-  readinessProbe:
-    enabled: true
-    initialDelaySeconds: 5
-    periodSeconds: 5
-    timeoutSeconds: 1
-    successThreshold: 1
-    failureThreshold: 5
-  startupProbe:
-    enabled: true
-    initialDelaySeconds: 0
-    periodSeconds: 10
-    timeoutSeconds: 5
-    successThreshold: 1
-    failureThreshold: 60
 etcd:
   enabled: true
   name: etcd

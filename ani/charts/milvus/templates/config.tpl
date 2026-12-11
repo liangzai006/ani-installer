@@ -44,7 +44,6 @@ common:
 {{- end }}
 
 minio:
-{{- if .Values.externalS3.enabled }}
   address: {{ .Values.externalS3.host }}
   port: {{ .Values.externalS3.port }}
   accessKeyID: {{ .Values.externalS3.accessKey }}
@@ -57,27 +56,6 @@ minio:
   iamEndpoint: {{ .Values.externalS3.iamEndpoint }}
   region: {{ .Values.externalS3.region }}
   useVirtualHost: {{ .Values.externalS3.useVirtualHost }}
-{{- else }}
-{{- if contains .Values.minio.name .Release.Name }}
-  address: {{ .Release.Name }}
-{{- else }}
-  address: {{ .Release.Name }}-{{ .Values.minio.name }}
-{{- end }}
-  port: {{ .Values.minio.service.port }}
-  accessKeyID: {{ .Values.minio.accessKey }}
-  secretAccessKey: {{ required "minio.secretKey is required when using internal MinIO" .Values.minio.secretKey }}
-  useSSL: {{ .Values.minio.tls.enabled }}
-  bucketName: {{ .Values.minio.bucketName }}
-  rootPath: {{ .Values.minio.rootPath }}
-  useIAM: {{ .Values.minio.useIAM }}
-  {{- if .Values.minio.useIAM }}
-  iamEndpoint: {{ .Values.minio.iamEndpoint }}
-  {{- end }}
-  {{- if ne .Values.minio.region "" }}
-  region: {{ .Values.minio.region }}
-  {{- end }}
-  useVirtualHost: {{ .Values.minio.useVirtualHost }}
-{{- end }}
 
 {{- if .Values.externalPulsar.enabled }}
 

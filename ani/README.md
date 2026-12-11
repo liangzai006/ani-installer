@@ -83,7 +83,6 @@ Resource 对象存储配置、Session Gateway 凭据、Observability 日志读�
 
 Milvus 默认仍使用 RustFS；可选 RGW 分支由原存储准备 Task 安装 `ani-ceph-rgw` Chart，管理共享 Certificate、CephObjectStore 和 `ani-rgw-retain` StorageClass。Milvus 的 ObjectBucketClaim 随 Milvus Chart 创建，保留原桶名、Retain 策略及 Rook 生成的凭据引用；副本数从现场 Ceph 配置传入，其他固定参数放在 Chart 中。不再在 Go 中生成临时 RGW YAML 或单独 apply，没有新增 Module、Task 或初始化 Job。
 
-如改用 Milvus 内置 MinIO，须设置 `minio.secretKey`；Chart 不再提供弱密码默认值。默认 RustFS 安装不使用该配置。
 
 Governance 依次执行数据库迁移、原生 `/app/bin/admin init`、Deployment。接口登记、VM 镜像权限、平台管理员网络权限及管理员账号由 Gov 自身首次初始化提供；已移除安装器的补充授权 Job、四份 SQL、对应参数和按 Release revision 强制滚动的注解。已有初始化完成标记时，Gov 原生初始化保留原数据。 本批直接使用包含这些原生 seed 的新版 Gov/Admin 镜像；未恢复安装器补充授权。Gov/Resource 的 Kubernetes RPC 发现和多副本 Pod 身份、Inference 的原生挂载配置、Ceph 容量采集随所属 Chart 同步。
 
