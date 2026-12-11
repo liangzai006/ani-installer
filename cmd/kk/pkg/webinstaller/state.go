@@ -53,16 +53,21 @@ type ConfigLock struct {
 type ResumeState struct {
 	RequiresReconcile bool `json:"requiresReconcile"`
 }
+// StateSchemaVersion is the version written into state.json. Files from before
+// the field existed are read as version 1, which is the same layout.
+const StateSchemaVersion = 1
+
 type RunState struct {
-	Status Status       `json:"status"`
-	Config ConfigLock   `json:"config"`
-	Stages []StageState `json:"stages"`
-	Error  *StateError  `json:"error,omitempty"`
-	Resume ResumeState  `json:"resume"`
+	SchemaVersion int          `json:"schemaVersion"`
+	Status        Status       `json:"status"`
+	Config        ConfigLock   `json:"config"`
+	Stages        []StageState `json:"stages"`
+	Error         *StateError  `json:"error,omitempty"`
+	Resume        ResumeState  `json:"resume"`
 }
 
 func NewRunState(lock ConfigLock) *RunState {
-	s := &RunState{Status: Pending, Config: lock, Stages: make([]StageState, 8)}
+	s := &RunState{SchemaVersion: StateSchemaVersion, Status: Pending, Config: lock, Stages: make([]StageState, 8)}
 	for i := range s.Stages {
 		s.Stages[i] = StageState{Number: i + 1, Status: Pending, Steps: []StepState{}}
 	}

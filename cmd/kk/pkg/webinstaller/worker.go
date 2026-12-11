@@ -5,25 +5,35 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"sync"
+	"syscall"
+	"time"
 )
 
 // WorkerRequest is sent over the worker's private stdin; it can contain credentials.
 type WorkerRequest struct {
-	ClusterYAML        string           `json:"clusterYAML"`
-	Artifact           string           `json:"artifact"`
-	WorkDir            string           `json:"workDir"`
-	LogDir             string           `json:"logDir"`
-	StorageMode        string           `json:"storageMode"`
-	Ports              map[string][]int `json:"ports"`
-	InitializeRegistry bool             `json:"initializeRegistry"`
-	Resume             bool             `json:"resume,omitempty"`
+	ClusterYAML         string           `json:"clusterYAML"`
+	RunID               string           `json:"runID,omitempty"`
+	Artifact            string           `json:"artifact"`
+	WorkDir             string           `json:"workDir"`
+	LogDir              string           `json:"logDir"`
+	StorageMode         string           `json:"storageMode"`
+	Ports               map[string][]int `json:"ports"`
+	InitializeRegistry  bool             `json:"initializeRegistry"`
+	Resume              bool             `json:"resume,omitempty"`
+	RetryStep           string           `json:"retryStep,omitempty"`
+	ApprovedConfigSHA   string           `json:"approvedConfigSHA,omitempty"`
+	ApprovedTopologySHA string           `json:"approvedTopologySHA,omitempty"`
+	InheritedWorkLock   bool             `json:"inheritedWorkLock,omitempty"`
 }
 type WorkerMessage struct {
-	Event   *Event      `json:"event,omitempty"`
-	Finding *Finding    `json:"finding,omitempty"`
-	Result  *StepResult `json:"result,omitempty"`
-	Error   string      `json:"error,omitempty"`
+	Event     *Event      `json:"event,omitempty"`
+	Finding   *Finding    `json:"finding,omitempty"`
+	Result    *StepResult `json:"result,omitempty"`
+	Error     string      `json:"error,omitempty"`
+	Accepted  bool        `json:"accepted,omitempty"`
+	Heartbeat bool        `json:"heartbeat,omitempty"`
 }
 type RuntimeFactory func(context.Context, *Config, WorkerRequest) (Runtimes, error)
 
@@ -33,7 +43,16 @@ func ServeWorker(ctx context.Context, in io.Reader, out io.Writer, factory Runti
 	if err := json.NewDecoder(in).Decode(&req); err != nil {
 		return fmt.Errorf("invalid worker request")
 	}
-	lock, err := AcquireWorkLock(req.WorkDir)
+	var lock *WorkLock
+	var err error
+	if req.InheritedWorkLock {
+		if err = awaitWorkLockHandoff(); err != nil {
+			return fmt.Errorf("work lock handoff failed")
+		}
+		lock, err = adoptWorkLock(req.WorkDir, 4)
+	} else {
+		lock, err = AcquireWorkLock(req.WorkDir)
+	}
 	if err != nil {
 		return err
 	}
@@ -73,7 +92,14 @@ func ServeWorker(ctx context.Context, in io.Reader, out io.Writer, factory Runti
 	}
 	if previous == nil {
 		event(Event{Stage: 2, Status: "Running"})
-		findings := Preflight(ctx, &cfg.Cluster, PreflightOptions{Artifact: req.Artifact, StorageMode: req.StorageMode, Ports: req.Ports, InitializeRegistry: req.InitializeRegistry}, nil)
+		approved := false
+		if lock, err := MakeConfigLock(cfg, req.Artifact, req.StorageMode); err == nil {
+			approved = req.ApprovedConfigSHA != "" && req.ApprovedConfigSHA == lock.SHA256 && req.ApprovedTopologySHA == lock.TopologySHA256
+		}
+		var findings []Finding
+		if !approved {
+			findings = Preflight(ctx, &cfg.Cluster, PreflightOptions{Artifact: req.Artifact, StorageMode: req.StorageMode, Ports: req.Ports, InitializeRegistry: req.InitializeRegistry}, nil)
+		}
 		blocked := false
 		redact := newRedactor(cfg)
 		for _, f := range findings {
@@ -154,12 +180,34 @@ func ServeWorker(ctx context.Context, in io.Reader, out io.Writer, factory Runti
 		if err != nil {
 			return err
 		}
+		if req.RetryStep != "" && plan.StepID != req.RetryStep {
+			return fmt.Errorf("%w: retry boundary changed", ErrResumeBlocked)
+		}
 		if err = RestoreExecutor(ctx, executor, previous, plan, obs); err != nil {
 			return err
 		}
 		start = plan.Stage
 	}
+	send(WorkerMessage{Accepted: true})
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		ticker := time.NewTicker(10 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-ticker.C:
+				send(WorkerMessage{Heartbeat: true})
+			}
+		}
+	}()
 	for stage := start; stage <= 8; stage++ {
+		if ctx.Err() != nil {
+			_ = store.Update(func(s *RunState) error { s.Interrupt(); return nil })
+			return fmt.Errorf("interrupted")
+		}
 		event(Event{Stage: stage, Status: "Running"})
 		results, err := executor.RunStage(stage)
 		for _, result := range results {
@@ -172,4 +220,13 @@ func ServeWorker(ctx context.Context, in io.Reader, out io.Writer, factory Runti
 		event(Event{Stage: stage, Status: "Succeeded"})
 	}
 	return nil
+}
+
+func awaitWorkLockHandoff() error {
+	syscall.CloseOnExec(5)
+	gate := os.NewFile(5, "worker-lock-handoff")
+	defer gate.Close()
+	var token [1]byte
+	_, err := io.ReadFull(gate, token[:])
+	return err
 }

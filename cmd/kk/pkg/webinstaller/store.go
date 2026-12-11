@@ -27,7 +27,19 @@ func ReadState(workDir string) (*RunState, error) {
 	if err := json.Unmarshal(b, &state); err != nil {
 		return nil, err
 	}
+	normalizeState(&state)
 	return &state, nil
+}
+
+// normalizeState fills defaults that older state files omit. A missing
+// schemaVersion means the file predates the field and is the version 1 layout.
+// It reports whether the in-memory state now differs from what was read.
+func normalizeState(state *RunState) bool {
+	if state.SchemaVersion == 0 {
+		state.SchemaVersion = StateSchemaVersion
+		return true
+	}
+	return false
 }
 
 // OpenStore must be called while the caller holds the work-directory lock.
@@ -51,8 +63,9 @@ func OpenStore(workDir string) (*Store, error) {
 	if err = json.Unmarshal(b, &state); err != nil {
 		return nil, err
 	}
+	upgraded := normalizeState(&state)
 	s.state = &state
-	changed := state.Interrupt()
+	changed := state.Interrupt() || upgraded
 	if state.Status == Failed && !state.Resume.RequiresReconcile {
 		state.Resume.RequiresReconcile = true
 		changed = true

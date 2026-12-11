@@ -1,6 +1,7 @@
 package webinstaller
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -73,6 +74,72 @@ func TestStateTransitionsAndRecovery(t *testing.T) {
 	}
 	if snap.Stages[2].Steps[0].NodeObservation != "unavailable" {
 		t.Fatal("missing node observations were not marked unavailable")
+	}
+}
+func TestStateSchemaVersion(t *testing.T) {
+	dir := t.TempDir()
+	store, err := OpenStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = store.Create(NewRunState(ConfigLock{SHA256: "config"})); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, ".kk-web", "state.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var written map[string]any
+	if err = json.Unmarshal(raw, &written); err != nil {
+		t.Fatal(err)
+	}
+	if written["schemaVersion"] != float64(StateSchemaVersion) {
+		t.Fatalf("written schemaVersion: %v", written["schemaVersion"])
+	}
+
+	// A state file from before the field existed uses the same layout, so it
+	// must load as version 1 with its progress and resume information intact.
+	legacy := map[string]any{}
+	if err = json.Unmarshal(raw, &legacy); err != nil {
+		t.Fatal(err)
+	}
+	delete(legacy, "schemaVersion")
+	legacy["status"] = string(Failed)
+	legacy["resume"] = map[string]any{"requiresReconcile": true}
+	stages := legacy["stages"].([]any)
+	stages[0].(map[string]any)["status"] = string(Succeeded)
+	downgraded, err := json.Marshal(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(path, downgraded, 0600); err != nil {
+		t.Fatal(err)
+	}
+	view, err := ReadState(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.SchemaVersion != StateSchemaVersion {
+		t.Fatalf("legacy read version: %d", view.SchemaVersion)
+	}
+	reopened, err := OpenStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := reopened.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.SchemaVersion != StateSchemaVersion || snap.Stages[0].Status != Succeeded || !snap.Resume.RequiresReconcile {
+		t.Fatalf("legacy state not preserved: %+v", snap)
+	}
+	upgraded, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(upgraded), `"schemaVersion": 1`) {
+		t.Fatal("version was not persisted on open")
 	}
 }
 func TestStateDoesNotContainCredentials(t *testing.T) {

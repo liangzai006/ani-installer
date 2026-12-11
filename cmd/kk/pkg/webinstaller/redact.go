@@ -11,7 +11,8 @@ var (
 	bootstrapTokenPattern = regexp.MustCompile(`\b[a-z0-9]{6}\.[a-z0-9]{16}\b`)
 	certificateKeyPattern = regexp.MustCompile(`\b[0-9a-fA-F]{64}\b`)
 	databaseURLPattern    = regexp.MustCompile(`(?i)\b(?:postgres(?:ql)?|mysql)://[^\s\"']+`)
-	passwordPattern       = regexp.MustCompile(`(?i)\b(password|private[_-]?key|bootstrap[_-]?token|certificate[_-]?key|dsn)\s*[=:]\s*[^\s,;]+`)
+	passwordPattern       = regexp.MustCompile(`(?i)(["']?(?:password|private[_-]?key|bootstrap[_-]?token|certificate[_-]?key|client[_-]?secret|api[_-]?key|secret[_-]?key|token|dsn)["']?\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}]+)`)
+	authorizationPattern  = regexp.MustCompile(`(?i)(authorization["']?\s*[=:]\s*["']?)(?:bearer|basic)\s+[^\s"']+`)
 	pemBeginPattern       = regexp.MustCompile(`-----BEGIN [^-\n]*PRIVATE KEY-----`)
 	pemEndPattern         = regexp.MustCompile(`-----END [^-\n]*PRIVATE KEY-----`)
 )
@@ -49,6 +50,9 @@ func (r *redactor) add(secret string) {
 		return
 	}
 	r.secrets = append(r.secrets, secret)
+	if encoded, err := json.Marshal(secret); err == nil {
+		r.secrets = append(r.secrets, strings.Trim(string(encoded), `"`))
+	}
 	for _, line := range strings.Split(secret, "\n") {
 		if line != "" && line != secret {
 			r.secrets = append(r.secrets, line)
@@ -71,7 +75,8 @@ func (r *redactor) line(line string) string {
 		line = strings.ReplaceAll(line, secret, "[REDACTED]")
 	}
 	line = databaseURLPattern.ReplaceAllString(line, "[REDACTED-DSN]")
-	line = passwordPattern.ReplaceAllString(line, "$1=[REDACTED]")
+	line = authorizationPattern.ReplaceAllString(line, "${1}[REDACTED]")
+	line = passwordPattern.ReplaceAllString(line, "${1}[REDACTED]")
 	line = bootstrapTokenPattern.ReplaceAllString(line, "[REDACTED-TOKEN]")
 	line = certificateKeyPattern.ReplaceAllString(line, "[REDACTED-KEY]")
 	return line
