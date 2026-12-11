@@ -53,20 +53,6 @@ spec:
       message: Resource namespace updates may only add the tenant identity marker
 ---
 apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicyBinding
-metadata:
-  name: ani-sandbox-namespace-identity
-  labels:
-    {{- include "ani-resource.labels" . | nindent 4 }}
-    app.kubernetes.io/component: sandbox
-  annotations:
-    meta.helm.sh/release-name: {{ .Release.Name | quote }}
-    meta.helm.sh/release-namespace: {{ .Release.Namespace | quote }}
-spec:
-  policyName: ani-sandbox-namespace-identity
-  validationActions: [Deny]
----
-apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
   name: ani-sandbox-tenant-role
@@ -193,36 +179,6 @@ spec:
       object.roleRef.name in ['ani-sandbox-tenant', 'ani-sandbox-pull-secret']
 ---
 apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicyBinding
-metadata:
-  name: ani-sandbox-tenant-role
-  labels:
-    {{- include "ani-resource.labels" . | nindent 4 }}
-    app.kubernetes.io/component: sandbox
-  annotations:
-    meta.helm.sh/release-name: {{ .Release.Name | quote }}
-    meta.helm.sh/release-namespace: {{ .Release.Namespace | quote }}
-spec:
-  policyName: ani-sandbox-tenant-role
-  validationActions:
-  - Deny
----
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicyBinding
-metadata:
-  name: ani-sandbox-tenant-binding
-  labels:
-    {{- include "ani-resource.labels" . | nindent 4 }}
-    app.kubernetes.io/component: sandbox
-  annotations:
-    meta.helm.sh/release-name: {{ .Release.Name | quote }}
-    meta.helm.sh/release-namespace: {{ .Release.Namespace | quote }}
-spec:
-  policyName: ani-sandbox-tenant-binding
-  validationActions:
-  - Deny
----
-apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
   name: ani-sandbox-pod-safety
@@ -309,20 +265,6 @@ spec:
       && namespaceObject.metadata.labels['network.ani.io/managed-by'] == 'ani-network-service'
 ---
 apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicyBinding
-metadata:
-  name: ani-sandbox-pod-safety
-  labels:
-    {{- include "ani-resource.labels" . | nindent 4 }}
-    app.kubernetes.io/component: sandbox
-  annotations:
-    meta.helm.sh/release-name: {{ .Release.Name | quote }}
-    meta.helm.sh/release-namespace: {{ .Release.Namespace | quote }}
-spec:
-  policyName: ani-sandbox-pod-safety
-  validationActions: [Deny]
----
-apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
   name: ani-sandbox-secret-safety
@@ -358,20 +300,6 @@ spec:
     expression: >-
       namespaceObject != null && has(namespaceObject.metadata.labels) && 'network.ani.io/managed-by' in namespaceObject.metadata.labels
       && namespaceObject.metadata.labels['network.ani.io/managed-by'] == 'ani-network-service'
----
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicyBinding
-metadata:
-  name: ani-sandbox-secret-safety
-  labels:
-    {{- include "ani-resource.labels" . | nindent 4 }}
-    app.kubernetes.io/component: sandbox
-  annotations:
-    meta.helm.sh/release-name: {{ .Release.Name | quote }}
-    meta.helm.sh/release-namespace: {{ .Release.Namespace | quote }}
-spec:
-  policyName: ani-sandbox-secret-safety
-  validationActions: [Deny]
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
@@ -410,18 +338,4 @@ spec:
     expression: >-
       namespaceObject != null && has(namespaceObject.metadata.labels) && 'network.ani.io/managed-by' in namespaceObject.metadata.labels
       && namespaceObject.metadata.labels['network.ani.io/managed-by'] == 'ani-network-service'
----
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicyBinding
-metadata:
-  name: ani-sandbox-exec-safety
-  labels:
-    {{- include "ani-resource.labels" . | nindent 4 }}
-    app.kubernetes.io/component: sandbox
-  annotations:
-    meta.helm.sh/release-name: {{ .Release.Name | quote }}
-    meta.helm.sh/release-namespace: {{ .Release.Namespace | quote }}
-spec:
-  policyName: ani-sandbox-exec-safety
-  validationActions: [Deny]
 {{- end }}

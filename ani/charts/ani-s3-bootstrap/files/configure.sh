@@ -1,6 +1,8 @@
 #!/bin/sh
 # Component-owned RustFS initialization. All private working files are in RAM.
-set -eu
+# BusyBox ash in the existing Hook image supports pipefail.
+# shellcheck disable=SC3040
+set -euo pipefail
 set +x
 umask 077
 private=$(mktemp -d /work/s3-bootstrap.XXXXXX)
@@ -48,6 +50,8 @@ rc_human() { rc_run human "$@"; }
 random_hex() { head -c "$1" /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 
 if [ "$PROFILE" = milvus ]; then
+  # The source file is mounted by the Hook at runtime.
+  # shellcheck disable=SC1091
   . /scripts/configure-milvus.sh
   exit 0
 fi
@@ -209,9 +213,9 @@ if [ "$PROFILE" = model ]; then
   if [ -n "$recorded" ]; then
     [ "$recorded" = "$fingerprint" ] || { echo 'Model S3 initialization identity differs from recorded state.' >&2; exit 1; }
   else
-    [ "$user_status" = 5 ] && [ "$policy_exists" = false ] && [ "$bucket_exists" = false ] || {
+    if [ "$user_status" != 5 ] || [ "$policy_exists" != false ] || [ "$bucket_exists" != false ]; then
       echo 'Existing Model S3 resources have no matching initialization state.' >&2; exit 1;
-    }
+    fi
     jq --arg state "$fingerprint" '[
       {op:"test",path:"/metadata/resourceVersion",value:.metadata.resourceVersion},
       {op:"add",path:"/metadata/annotations",value:((.metadata.annotations // {})+{"ani.io/model-s3-bootstrap":$state})}

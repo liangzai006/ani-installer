@@ -1,10 +1,11 @@
-#!/bin/sh
+#!/bin/bash
 # Apply the complete ACC migration directory supplied by the business image.
-set -eu
+set -euo pipefail
 umask 077
 cd /work
 admin=$(cat access.dsn)
-export ATLAS_DATABASE_URL="$(cat migration.dsn)"
+ATLAS_DATABASE_URL=$(cat migration.dsn)
+export ATLAS_DATABASE_URL
 export ATLAS_RUNTIME_ROLE=ani_accelerator_runtime
 export ATLAS_ACC_GPU_CONTRACT_INPUT_FILE=/database/inputs/gpu.json
 export ATLAS_ACC_CLUSTER_IDENTITY_INPUT_FILE=/database/inputs/cluster.json

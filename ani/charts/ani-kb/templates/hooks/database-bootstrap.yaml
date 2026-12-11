@@ -122,7 +122,7 @@ spec:
               mountPath: /tmp
         - name: check-bootstrap
           image: {{ include "ani-common.registryImage" (dict "root" . "image" (include "ani-kb.image" .Values.bootstrapImage)) | quote }}
-          command: ["/bin/sh", "/database/bootstrap.sh"]
+          command: ["/bin/bash", "/database/bootstrap.sh"]
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

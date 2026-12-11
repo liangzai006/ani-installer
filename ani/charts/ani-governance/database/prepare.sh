@@ -1,6 +1,8 @@
 #!/bin/sh
 # Existing credentials are reused; only a missing runtime config permits creation.
-set -eu
+# BusyBox ash in the existing Hook image supports pipefail.
+# shellcheck disable=SC3040
+set -euo pipefail
 umask 077
 cd /work
 identity=/var/run/secrets/kubernetes.io/serviceaccount
@@ -140,16 +142,16 @@ read_dsn() {
 }
 update_application() {
   name=$1 key=$2 application=$3
-  original=$(read_dsn "$name" "$key")
-  dsn=$(printf '%s' "$original" | sed 's/&application_name=[^&]*//g')
+  original=$(read_dsn "$name" "$key") || return $?
+  dsn=$(printf '%s' "$original" | sed 's/&application_name=[^&]*//g') || return $?
   dsn="$dsn&application_name=$application"
   if [ "$dsn" != "$original" ]; then
-    jq -n --arg key "$key" --arg dsn "$dsn" '{data: {($key): ($dsn | @base64)}}' > credential.json
+    jq -n --arg key "$key" --arg dsn "$dsn" '{data: {($key): ($dsn | @base64)}}' > credential.json || return $?
     curl --noproxy '*' --silent --show-error --fail \
       --cacert "$identity/ca.crt" --header @authorization \
       --connect-timeout 10 --max-time 30 --request PATCH \
       --header 'Content-Type: application/merge-patch+json' --data-binary @credential.json \
-      "$api/api/v1/namespaces/$GOVERNANCE_NAMESPACE/secrets/$name" > /dev/null
+      "$api/api/v1/namespaces/$GOVERNANCE_NAMESPACE/secrets/$name" > /dev/null || return $?
     rm -f credential.json
   fi
   printf '%s' "$dsn"

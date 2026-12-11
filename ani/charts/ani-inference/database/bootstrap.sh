@@ -1,5 +1,5 @@
-#!/bin/sh
-set -eu
+#!/bin/bash
+set -euo pipefail
 umask 077
 ATLAS_BIN=${ATLAS_BIN:-/tools/atlas}
 DATABASE_FILES=${DATABASE_FILES:-/database}

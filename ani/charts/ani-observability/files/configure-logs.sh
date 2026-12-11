@@ -1,6 +1,8 @@
 #!/bin/sh
 # Prepare the existing OpenSearch log reader before starting Observability.
-set -eu
+# BusyBox ash in the existing Hook image supports pipefail.
+# shellcheck disable=SC3040
+set -euo pipefail
 umask 077
 cd /work
 identity=/var/run/secrets/kubernetes.io/serviceaccount

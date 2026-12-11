@@ -1,0 +1,87 @@
+{{- if and .Values.governance.enabled .Values.governance.rbac.create }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: ani-sandbox-namespace-identity
+  labels:
+    {{- include "ani-resource.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sandbox
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name | quote }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace | quote }}
+spec:
+  policyName: ani-sandbox-namespace-identity
+  validationActions: [Deny]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: ani-sandbox-tenant-role
+  labels:
+    {{- include "ani-resource.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sandbox
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name | quote }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace | quote }}
+spec:
+  policyName: ani-sandbox-tenant-role
+  validationActions:
+  - Deny
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: ani-sandbox-tenant-binding
+  labels:
+    {{- include "ani-resource.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sandbox
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name | quote }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace | quote }}
+spec:
+  policyName: ani-sandbox-tenant-binding
+  validationActions:
+  - Deny
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: ani-sandbox-pod-safety
+  labels:
+    {{- include "ani-resource.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sandbox
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name | quote }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace | quote }}
+spec:
+  policyName: ani-sandbox-pod-safety
+  validationActions: [Deny]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: ani-sandbox-secret-safety
+  labels:
+    {{- include "ani-resource.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sandbox
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name | quote }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace | quote }}
+spec:
+  policyName: ani-sandbox-secret-safety
+  validationActions: [Deny]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: ani-sandbox-exec-safety
+  labels:
+    {{- include "ani-resource.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sandbox
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name | quote }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace | quote }}
+spec:
+  policyName: ani-sandbox-exec-safety
+  validationActions: [Deny]
+{{- end }}

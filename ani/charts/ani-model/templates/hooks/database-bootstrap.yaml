@@ -146,7 +146,7 @@ spec:
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          command: ["/bin/sh", "/database/bootstrap.sh"]
+          command: ["/bin/bash", "/database/bootstrap.sh"]
           env:
             - name: ATLAS_NO_UPDATE_NOTIFIER
               value: "1"

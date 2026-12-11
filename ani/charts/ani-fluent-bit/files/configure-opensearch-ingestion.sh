@@ -1,6 +1,8 @@
 #!/bin/sh
 # Apply the container-log ingestion configuration before starting Fluent Bit.
-set -eu
+# BusyBox ash in the existing Hook image supports pipefail.
+# shellcheck disable=SC3040
+set -euo pipefail
 set +x
 umask 077
 

@@ -153,7 +153,7 @@ spec:
       containers:
         - name: bootstrap
           image: {{ include "ani-common.registryImage" (dict "root" . "image" (include "ani-resource.image" .Values.bootstrapImage)) | quote }}
-          command: ["/bin/sh", "/database/bootstrap.sh"]
+          command: ["/bin/bash", "/database/bootstrap.sh"]
           env:
             - name: ATLAS_NO_UPDATE_NOTIFIER
               value: "1"
