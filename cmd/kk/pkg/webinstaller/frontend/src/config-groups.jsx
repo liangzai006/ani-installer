@@ -1,5 +1,6 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
+  AutoComplete,
   Button,
   Card,
   Form,
@@ -8,8 +9,10 @@ import {
   Select,
   Space,
   Switch,
+  Table,
+  Typography,
 } from "antd";
-import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
+import { DeleteOutlined, PlusOutlined, ReloadOutlined } from "@ant-design/icons";
 import {
   AdvancedConfiguration,
   Field,
@@ -19,6 +22,18 @@ import {
   Section,
   StringArrayInput,
 } from "./config-fields.jsx";
+
+import { api, errorMessage } from "./api.js";
+
+export const registryAuthDefaults = { username: "admin", password: "Harbor12345" };
+
+export const aniAccessEndpoints = [
+  { path: "spec.ani.public.consoleURL", label: "Console", scheme: "http", port: 30081 },
+  { path: "spec.ani.public.bossURL", label: "Boss Console", scheme: "http", port: 30082 },
+  { path: "spec.ani.public.sessionWebSocketURL", label: "Session WebSocket", scheme: "ws", port: 30083, suffix: "/api/v1/realtime" },
+  { path: "spec.ani.public.harborURL", label: "业务 Harbor", scheme: "https", port: 30003 },
+  { path: "spec.ani.inference.gateway.publicBaseURL", label: "推理 Gateway", scheme: "http", port: 30080 },
+];
 
 export const configGroups = [
   { key: "metadata", label: "集群信息", english: "metadata" },
@@ -37,6 +52,7 @@ export const configGroups = [
   { key: "registry", label: "镜像仓库", english: "registry" },
   { key: "ani", label: "ANI", english: "ani" },
   { key: "installation", label: "安装选项", english: "Install Options" },
+  { key: "review", label: "确认配置", english: "Review Configuration" },
 ];
 
 function fields({ val, set, remove, defaults = {} }) {
@@ -174,7 +190,7 @@ function fields({ val, set, remove, defaults = {} }) {
 export function ClusterInformation(props) {
   const f = fields(props);
   return (
-    <Section title="集群信息（metadata）">
+    <Section title="集群信息（metadata）" extra={props.extra}>
       {f.text("metadata.name", "集群名称")}
     </Section>
   );
@@ -185,51 +201,55 @@ export function ControlPlaneConfiguration(props) {
   const f = fields(props);
   const lb = val("spec.controlPlaneEndpoint.internalLoadbalancer", "");
   return (
-    <Section title="控制面入口（controlPlaneEndpoint）">
-      <div className="two-cols">
-        <Field label="负载均衡方式" configKey="internalLoadbalancer">
-          <Select
-            aria-label="负载均衡方式"
-            className="full-width"
-            value={lb}
-            options={[
-              { value: "haproxy", label: "HAProxy" },
-              { value: "kube-vip", label: "kube-vip" },
-              { value: "", label: "不使用内部负载均衡" },
-            ]}
-            onChange={(v) =>
-              props.patch([
-                ["spec.controlPlaneEndpoint.internalLoadbalancer", v],
-                ...(v === "haproxy"
-                  ? [["spec.controlPlaneEndpoint.address", ""]]
-                  : []),
-              ])
-            }
-          />
-        </Field>
-        {lb !== "haproxy" &&
-          f.text(
-            "spec.controlPlaneEndpoint.address",
-            lb === "kube-vip" ? "控制面 VIP" : "控制面地址",
-          )}
-      </div>
-      <AdvancedConfiguration>
+    <>
+      <Section title="控制面入口（controlPlaneEndpoint）">
         <div className="two-cols">
-          {f.text("spec.controlPlaneEndpoint.domain", "入口域名")}
-          {f.number("spec.controlPlaneEndpoint.port", "入口端口")}
-          {lb === "kube-vip" &&
-            f.choice(
-              "spec.controlPlaneEndpoint.kubevip.mode",
-              "kube-vip 模式",
-              ["ARP", "BGP"],
+          <Field label="负载均衡方式" configKey="internalLoadbalancer">
+            <Select
+              aria-label="负载均衡方式"
+              className="full-width"
+              value={lb}
+              options={[
+                { value: "haproxy", label: "HAProxy" },
+                { value: "kube-vip", label: "kube-vip" },
+                { value: "", label: "不使用内部负载均衡" },
+              ]}
+              onChange={(v) =>
+                props.patch([
+                  ["spec.controlPlaneEndpoint.internalLoadbalancer", v],
+                  ...(v === "haproxy"
+                    ? [["spec.controlPlaneEndpoint.address", ""]]
+                    : []),
+                ])
+              }
+            />
+          </Field>
+          {lb !== "haproxy" &&
+            f.text(
+              "spec.controlPlaneEndpoint.address",
+              lb === "kube-vip" ? "控制面 VIP" : "控制面地址",
             )}
-          {f.boolean(
-            "spec.controlPlaneEndpoint.externalDNS",
-            "使用外部 DNS 解析控制面域名",
-          )}
         </div>
+      </Section>
+      <AdvancedConfiguration>
+        <Section title="入口参数（Endpoint Parameters）">
+          <div className="two-cols">
+            {f.text("spec.controlPlaneEndpoint.domain", "入口域名")}
+            {f.number("spec.controlPlaneEndpoint.port", "入口端口")}
+            {lb === "kube-vip" &&
+              f.choice(
+                "spec.controlPlaneEndpoint.kubevip.mode",
+                "kube-vip 模式",
+                ["ARP", "BGP"],
+              )}
+            {f.boolean(
+              "spec.controlPlaneEndpoint.externalDNS",
+              "使用外部 DNS 解析控制面域名",
+            )}
+          </div>
+        </Section>
       </AdvancedConfiguration>
-    </Section>
+    </>
   );
 }
 
@@ -608,8 +628,7 @@ export function RegistryAuthentication({ value, registry, onChange }) {
                 onClick={() =>
                   add({
                     host: value[registry] ? "" : registry,
-                    username: "admin",
-                    password: "Harbor12345",
+                    ...registryAuthDefaults,
                   })
                 }
               >
@@ -623,12 +642,36 @@ export function RegistryAuthentication({ value, registry, onChange }) {
   );
 }
 
+function RegistryAddressInput({ value, onCommit }) {
+  const [text, setText] = useState(value);
+  const lastAddress = useRef(value);
+  useEffect(() => {
+    setText(value);
+    if (value) lastAddress.current = value;
+  }, [value]);
+  return <Input aria-label="spec.registry.privateRegistry" value={text}
+    onChange={(e) => setText(e.target.value)} onBlur={() => onCommit(text.trim(), lastAddress.current)} />;
+}
+
 export function RegistryConfiguration(props) {
   const f = fields(props);
   const { val, set } = props;
   const mirrors = val("spec.registry.remoteMirrors", {});
   return (
     <>
+      <Section title="私有仓库（registry）">
+        <div className="two-cols">
+          <Field label="仓库地址" configKey="privateRegistry">
+            <RegistryAddressInput value={val("spec.registry.privateRegistry")} onCommit={props.setRegistryAddress} />
+          </Field>
+          {f.text("spec.registry.registryDataDir", "仓库数据目录")}
+          <Field label="仓库类型" configKey="type">
+            <Select className="full-width" aria-label="仓库类型" value={val("spec.registry.type", "")}
+              options={[{ value: "", label: "Registry" }, { value: "harbor", label: "Harbor" }]}
+              onChange={(type) => set("spec.registry.type", type)} />
+          </Field>
+        </div>
+      </Section>
       <RegistryAuthentication
         value={val("spec.registry.auths", {})}
         registry={val("spec.registry.privateRegistry")}
@@ -681,37 +724,169 @@ export function RegistryConfiguration(props) {
   );
 }
 
+// Refresh inventory when the configured SSH targets change, or the user requests it.
+function useNodeInventory(hosts, request) {
+  const targets = JSON.stringify(hosts);
+  const [revision, setRevision] = useState(0);
+  const [result, setResult] = useState({});
+  useEffect(() => {
+    const entries = JSON.parse(targets);
+    if (!entries.some((host) => host.address || host.internalAddress)) {
+      setResult({});
+      return;
+    }
+    const controller = new AbortController();
+    setResult({ loading: true });
+    request(entries, controller.signal)
+      .then((data) => { if (!controller.signal.aborted) setResult(data); })
+      .catch((err) => { if (!controller.signal.aborted) setResult({ error: errorMessage(err) }); });
+    return () => controller.abort();
+  }, [targets, request, revision]);
+  return [result, () => setRevision((v) => v + 1)];
+}
+
 export function StorageConfiguration(props) {
+  const { hosts, val, set, remove } = props;
   const f = fields(props);
+  const [{ nodes: disks = [], loading, error }, readDisks] = useNodeInventory(hosts, api.storageDisks);
+  const nodes = val("spec.storage.ceph.nodes", []);
+
+  function setDevices(name, devices) {
+    let next;
+    if (!devices.length) next = nodes.filter((node) => node.name !== name);
+    else if (nodes.some((node) => node.name === name)) {
+      next = nodes.map((node) => node.name === name ? { ...node, devices } : node);
+    } else next = [...nodes, { name, devices }];
+    set("spec.storage.ceph.nodes", next);
+  }
+
   return (
-    <AdvancedConfiguration>
-      <Section title="存储选项（Storage Options）">
+    <>
+      <Section title="Ceph 存储（storage.ceph）" extra={
+        <Button icon={<ReloadOutlined />} loading={loading} disabled={!hosts.length} onClick={readDisks}>
+          读取节点磁盘
+        </Button>
+      }>
         <div className="two-cols">
-          {props.ceph &&
-            f.boolean(
-              "spec.storage.ceph.makeDefaultStorageClass",
-              "Ceph 块存储设为默认存储类",
-            )}
-          {!props.ceph &&
-            f.text("spec.storage.openebs.basePath", "Local 存储目录")}
+          <Field label="副本数" configKey="replicaSize" help="留空时按存储节点数确定，最多 3 副本。">
+            <InputNumber
+              aria-label="Ceph 副本数" min={1} precision={0} className="full-width"
+              value={val("spec.storage.ceph.replicaSize", null)}
+              onChange={(value) => value === null
+                ? remove("spec.storage.ceph.replicaSize")
+                : set("spec.storage.ceph.replicaSize", value)}
+            />
+          </Field>
         </div>
+        {error && <Typography.Paragraph type="danger">{error}</Typography.Paragraph>}
+        <Table
+          size="small" rowKey="name" dataSource={hosts} pagination={false}
+          locale={{ emptyText: "请先添加集群节点" }}
+          columns={[
+            {
+              title: "节点（name）", dataIndex: "name", width: "28%",
+              render: (name, host) => (
+                <Space direction="vertical" size={0}>
+                  {name}<Typography.Text type="secondary">{host.address || host.internalAddress}</Typography.Text>
+                </Space>
+              ),
+            },
+            {
+              title: "Ceph 数据盘（devices）",
+              render: (_, host) => {
+                const result = disks.find((node) => node.node === host.name && node.address === (host.address || host.internalAddress));
+                return (
+                  <>
+                    <Select
+                      aria-label={host.name + " 数据盘"} className="full-width" mode="tags"
+                      placeholder="选择数据盘，或输入设备路径后按回车" loading={loading}
+                      optionLabelProp="value" optionFilterProp="label"
+                      options={(result?.disks || []).map((disk) => ({
+                        value: disk.name,
+                        label: [disk.name, (disk.size / 2 ** 30).toFixed(1) + " GiB", disk.model, disk.unavailable].filter(Boolean).join(" · "),
+                        disabled: !!disk.unavailable,
+                      }))}
+                      value={nodes.find((node) => node.name === host.name)?.devices || []}
+                      onChange={(devices) => setDevices(host.name, devices)}
+                    />
+                    {result?.error && <Typography.Text type="danger">{result.error}</Typography.Text>}
+                  </>
+                );
+              },
+            },
+          ]}
+        />
       </Section>
-    </AdvancedConfiguration>
+      <AdvancedConfiguration>
+        <Section title="存储选项（Storage Options）">
+          <div className="two-cols">
+            {f.boolean("spec.storage.ceph.makeDefaultStorageClass", "Ceph 块存储设为默认存储类")}
+          </div>
+        </Section>
+      </AdvancedConfiguration>
+    </>
   );
 }
 
 export function NetworkConfiguration(props) {
   const f = fields(props);
+  const { hosts, val, patch, set, remove } = props;
+  const [{ interfaces = [], loading, error }, refresh] = useNodeInventory(hosts.slice(0, 1), api.networkInterfaces);
+  const suggestedMTU = useRef(null);
+  function selectInterface(name) {
+    const changes = [["spec.network.kcn.managementInterface", name || ""]];
+    const nic = interfaces.find((item) => item.name === name);
+    if (nic) {
+      const current = val("spec.network.kcn.mtu", null);
+      if (nic.mtu > 0) {
+        const next = Math.max(576, nic.mtu - 100);
+        if (current === null || current === suggestedMTU.current) changes.push(["spec.network.kcn.mtu", next]);
+        suggestedMTU.current = next;
+      }
+      const encap = [...new Set([...val("spec.network.kcn.encapNetworks", []), ...nic.cidrs])];
+      const intranet = [...new Set([...val("spec.network.kcn.intranetNetworks", []), ...encap,
+        val("spec.network.kubePodsCIDR"), val("spec.network.kubeServiceCIDR")].filter(Boolean))];
+      changes.push(["spec.network.kcn.encapNetworks", encap], ["spec.network.kcn.intranetNetworks", intranet]);
+    }
+    patch(changes);
+  }
   return (
-    <AdvancedConfiguration>
-      <Section title="网络选项（Network Options）">
+    <>
+      <Section title="集群网络（network）" extra={
+        <Button icon={<ReloadOutlined />} loading={loading} disabled={!hosts.length} onClick={refresh}>读取网卡</Button>
+      }>
         <div className="two-cols">
-          {f.text("spec.network.plugin", "网络插件")}
-          {f.boolean("spec.network.multusCNI.enabled", "Multus 多网卡")}
+          <Field label="管理网卡" configKey="managementInterface" help={error || "读取第一台节点的网卡，也可手动输入。"}>
+            <AutoComplete className="full-width" aria-label="spec.network.kcn.managementInterface" allowClear
+              value={val("spec.network.kcn.managementInterface")} onChange={selectInterface}
+              options={interfaces.map((nic) => ({
+                value: nic.name,
+                label: [nic.name, nic.matchesNodeIP ? "节点 IP" : "", ...(nic.cidrs || []), nic.mtu ? "MTU " + nic.mtu : ""].filter(Boolean).join(" · "),
+              }))} />
+          </Field>
+          <Field label="MTU" configKey="mtu" help="选网卡后预留 100 字节封装开销，可手动修改。">
+            <InputNumber className="full-width" aria-label="KCN MTU" value={val("spec.network.kcn.mtu", null)}
+              onChange={(v) => v === null ? remove("spec.network.kcn.mtu") : set("spec.network.kcn.mtu", v)} />
+          </Field>
+          {f.text("spec.network.kubePodsCIDR", "Pod CIDR")}
+          {f.text("spec.network.kubeServiceCIDR", "Service CIDR")}
+          {f.array("spec.network.kcn.encapNetworks", "封装网段")}
+          {f.array("spec.network.kcn.intranetNetworks", "内网网段")}
+          <Field label="KCN Gateway" configKey="gateway.enabled">
+            <Switch checked={val("spec.network.kcn.gateway.enabled", true)} onChange={(v) => set("spec.network.kcn.gateway.enabled", v)} />
+          </Field>
         </div>
-        {f.array("spec.network.kcn.managedDevices", "KCN 管理设备")}
       </Section>
-    </AdvancedConfiguration>
+      <AdvancedConfiguration>
+        <Section title="网络选项（Network Options）">
+          <div className="two-cols">
+            {f.text("spec.network.plugin", "网络插件")}
+            {f.boolean("spec.network.multusCNI.enabled", "Multus 多网卡")}
+          </div>
+          {f.array("spec.network.kcn.managedDevices", "KCN 管理设备")}
+        </Section>
+      </AdvancedConfiguration>
+    </>
   );
 }
 
@@ -719,101 +894,108 @@ export function ANIConfiguration(props) {
   const f = fields(props);
   const { val, set, hosts } = props;
   return (
-    <AdvancedConfiguration>
-      <Section title="Resource">
-        {f.array("spec.ani.resource.vpcCIDRs", "VPC 网段")}
+    <>
+      <Section title="访问入口（Access Endpoints）" description="默认使用控制面 VIP 或第一台节点地址，可填写现场域名。">
         <div className="two-cols">
-          {f.array("spec.ani.resource.tenantNamespaces", "租户命名空间")}
-          {f.array("spec.ani.resource.mediaNamespaces", "媒体命名空间")}
+          {aniAccessEndpoints.map(({ path, label }) => f.text(path, label))}
         </div>
-        {f.boolean("spec.ani.resource.instance.enabled", "Instance")}
       </Section>
-      <Section title="虚拟机（vm）">
-        <div className="two-cols">
-          {f.boolean("spec.ani.resource.vm.enabled", "启用虚拟机")}
-          {f.text("spec.ani.resource.vm.mediaStorageClass", "媒体存储类")}
-        </div>
-        {f.array("spec.ani.resource.vm.defaultDNSServers", "虚拟机默认 DNS")}
-        {f.text(
-          "spec.ani.resource.vm.imageUpload.externalUploadOrigin",
-          "镜像上传外部入口",
-        )}
-      </Section>
-      <Section title="推理配置（inference）">
-        {f.boolean("spec.ani.inference.aiProxy.enabled", "AI Proxy")}
-        <Field label="宿主机目录挂载" configKey="hostPathMounts">
-          <ObjectArrayInput
-            label="目录挂载"
-            value={val("spec.ani.inference.hostPathMounts", [])}
-            onChange={(v) => set("spec.ani.inference.hostPathMounts", v)}
-            renderItem={(name) => (
-              <>
-                <div className="two-cols">
+      <AdvancedConfiguration>
+        <Section title="Resource">
+          {f.array("spec.ani.resource.vpcCIDRs", "VPC 网段")}
+          <div className="two-cols">
+            {f.array("spec.ani.resource.tenantNamespaces", "租户命名空间")}
+            {f.array("spec.ani.resource.mediaNamespaces", "媒体命名空间")}
+          </div>
+          {f.boolean("spec.ani.resource.instance.enabled", "Instance")}
+        </Section>
+        <Section title="虚拟机（vm）">
+          <div className="two-cols">
+            {f.boolean("spec.ani.resource.vm.enabled", "启用虚拟机")}
+            {f.text("spec.ani.resource.vm.mediaStorageClass", "媒体存储类")}
+          </div>
+          {f.array("spec.ani.resource.vm.defaultDNSServers", "虚拟机默认 DNS")}
+          {f.text(
+            "spec.ani.resource.vm.imageUpload.externalUploadOrigin",
+            "镜像上传外部入口",
+          )}
+        </Section>
+        <Section title="推理配置（inference）">
+          {f.boolean("spec.ani.inference.aiProxy.enabled", "AI Proxy")}
+          <Field label="宿主机目录挂载" configKey="hostPathMounts">
+            <ObjectArrayInput
+              label="目录挂载"
+              value={val("spec.ani.inference.hostPathMounts", [])}
+              onChange={(v) => set("spec.ani.inference.hostPathMounts", v)}
+              renderItem={(name) => (
+                <>
+                  <div className="two-cols">
+                    <Form.Item
+                      name={[name, "host_path"]}
+                      label="宿主机路径（host_path）"
+                    >
+                      <Input />
+                    </Form.Item>
+                    <Form.Item
+                      name={[name, "mount_path"]}
+                      label="容器内路径（mount_path）"
+                    >
+                      <Input />
+                    </Form.Item>
+                  </div>
                   <Form.Item
-                    name={[name, "host_path"]}
-                    label="宿主机路径（host_path）"
+                    name={[name, "read_only"]}
+                    label="只读挂载（read_only）"
+                    valuePropName="checked"
                   >
-                    <Input />
+                    <Switch />
+                  </Form.Item>
+                </>
+              )}
+            />
+          </Field>
+          <Field label="宿主机目录授权" configKey="hostPathGrants">
+            <ObjectArrayInput
+              label="目录授权"
+              value={val("spec.ani.inference.hostPathGrants", [])}
+              onChange={(v) => set("spec.ani.inference.hostPathGrants", v)}
+              renderItem={(name) => (
+                <>
+                  <div className="two-cols">
+                    <Form.Item
+                      name={[name, "tenant_id"]}
+                      label="租户 ID（tenant_id）"
+                    >
+                      <InputNumber className="full-width" />
+                    </Form.Item>
+                    <Form.Item name={[name, "actor"]} label="操作身份（actor）">
+                      <Input />
+                    </Form.Item>
+                  </div>
+                  <Form.Item
+                    name={[name, "node_names"]}
+                    label="节点（node_names）"
+                  >
+                    <Select
+                      mode="tags"
+                      options={hosts.map((host) => ({
+                        value: host.name,
+                        label: host.name,
+                      }))}
+                    />
                   </Form.Item>
                   <Form.Item
-                    name={[name, "mount_path"]}
-                    label="容器内路径（mount_path）"
+                    name={[name, "directories"]}
+                    label="授权目录（directories）"
                   >
-                    <Input />
+                    <StringArrayInput label="授权目录（directories）" />
                   </Form.Item>
-                </div>
-                <Form.Item
-                  name={[name, "read_only"]}
-                  label="只读挂载（read_only）"
-                  valuePropName="checked"
-                >
-                  <Switch />
-                </Form.Item>
-              </>
-            )}
-          />
-        </Field>
-        <Field label="宿主机目录授权" configKey="hostPathGrants">
-          <ObjectArrayInput
-            label="目录授权"
-            value={val("spec.ani.inference.hostPathGrants", [])}
-            onChange={(v) => set("spec.ani.inference.hostPathGrants", v)}
-            renderItem={(name) => (
-              <>
-                <div className="two-cols">
-                  <Form.Item
-                    name={[name, "tenant_id"]}
-                    label="租户 ID（tenant_id）"
-                  >
-                    <InputNumber className="full-width" />
-                  </Form.Item>
-                  <Form.Item name={[name, "actor"]} label="操作身份（actor）">
-                    <Input />
-                  </Form.Item>
-                </div>
-                <Form.Item
-                  name={[name, "node_names"]}
-                  label="节点（node_names）"
-                >
-                  <Select
-                    mode="tags"
-                    options={hosts.map((host) => ({
-                      value: host.name,
-                      label: host.name,
-                    }))}
-                  />
-                </Form.Item>
-                <Form.Item
-                  name={[name, "directories"]}
-                  label="授权目录（directories）"
-                >
-                  <StringArrayInput label="授权目录（directories）" />
-                </Form.Item>
-              </>
-            )}
-          />
-        </Field>
-      </Section>
-    </AdvancedConfiguration>
+                </>
+              )}
+            />
+          </Field>
+        </Section>
+      </AdvancedConfiguration>
+    </>
   );
 }

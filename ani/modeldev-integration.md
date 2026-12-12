@@ -9,7 +9,7 @@
 1. 通过 KK 原生镜像材料同步服务、Webhook、step、importer、CPU/GPU 训练镜像和 KFP 支持镜像到 Harbor 平台项目，向 Resource 登记训练镜像。
 2. 安装共用存储 Chart 的 ModelDev profile，读取结果 ConfigMap；安装 ModelDev Chart，由它的前置 Hook 完成建库、账号和 Atlas 表结构迁移，再创建服务端、客户端 Certificate。原独立 `ani-modeldev-schema` Release 已移除。证书由此前安装的 cert-manager 使用 `ani-ca` 签发。
 3. 安装原有 KFP RBAC 和 ModelDev 原生策略，将预先准备的 CPU/GPU 能力报告绑定到 Resource 实际登记的镜像引用。
-4. 使用离线编译依赖编译四套 KFP 模板并生成材料。安装阶段不向 KFP 发布流程，平台配置中的 Pipeline/Version ID 留空；材料内沿用上游参考登记信息，不能当作现场注册结果。
+4. 通过集群内编译 Job 生成四套 KFP 模板及材料。KK 将产物写入原有的 `modeldev-materials-<摘要>` ConfigMap。安装阶段不向 KFP 发布流程，平台配置中的 Pipeline/Version ID 留空；材料内沿用上游参考登记信息，不能当作现场注册结果。
 5. 通过独立 Webhook Chart 安装 Webhook、它的 Certificate 和注册资源；收集实际授权对象后生成平台和服务配置，最后安装 ModelDev 服务。
 
 Governance 服务仍在业务流程最后。集群身份在业务安装前读取 Kubernetes `kube-system` Namespace UID，已有注册记录时沿用注册记录。GPU 插件策略使用固定 ServiceAccount 用户名，不读取该 ServiceAccount 或 UID。安装过程不启动训练镜像探测 Job，不创建训练 Run。数据库迁移同步上游 0001–0014，Atlas 使用业务库内的迁移记录；运行账号授权由独立的 Atlas 记录管理。
@@ -38,6 +38,12 @@ python3 ani/modeldev/tools/register-pipelines.py \
 
 六个 ModelDev 业务镜像由 [原生清单](manifest.example.yaml) 收集；ModelDev 业务契约所需的 digest 与本批镜像对应。已移除旧的 `modeldev-helm-setup` 镜像和 Chart 准备 Job。
 
-`ani/modeldev/` 保存编译、手动发布工具、策略模板和运行能力报告，`source.json` 记录编译材料的源码版本。本批同步上游编译器及 KFP 读取权限。`compiler/kfp-python-2.16.0-amd64.tar.gz` 包含 Python rootfs、依赖 wheel、材料生成器和训练入口源码；与本次源提交逐项核对，归档内实际使用的训练入口与生成器未变化，因此复用原归档。它是编译工具材料，不是镜像归档，留在本机材料目录，不提交 Git。训练能力报告按本批镜像实际采集。
+`ani/modeldev/` 保存编译、手动发布工具、策略模板和运行能力报告，`source.json` 记录编译材料的源码版本。编译镜像包含 Fedora 42、Python 3.13、KFP 2.16.0、材料生成器和训练入口源码。原来的 `compiler/kfp-python-2.16.0-amd64.tar.gz` 仅用于构建镜像。
 
-Chart 与上述材料通过现有 ANI 材料收集进入 `kk artifact export`，不增加 Manifest 字段或另一套交付入口。编译和发布使用的 `jq`、`python3`、`python3-yaml` 已在 Ubuntu 22.04/24.04 依赖 ISO 中，创建流程通过原生 `system.debs` 和 `--with-packages` 安装。
+```bash
+bash ani/modeldev/compiler/build-image.sh docker.changqingyun.cn/ani/modeldev-compiler:main-ac7d034-kfp2.16.0
+```
+
+发布该镜像后，原生 Manifest 会在导出时收集它。安装时 Job 从现场仓库拉取，只接收编译所需的公开配置和镜像登记结果。编译容器使用非 root 用户，安装机不执行 `chroot`。
+
+Chart、发布工具和运行材料仍通过 `kk artifact export` 收集。用于安装配置和手动发布的 `jq`、`python3`、`python3-yaml` 已在 Ubuntu 22.04/24.04 依赖 ISO 中。

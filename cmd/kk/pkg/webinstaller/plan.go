@@ -64,7 +64,6 @@ func createModules(runtime *common.KubeRuntime) []module.Module {
 	noArtifact := runtime.Arg.Artifact == ""
 	skipPushImages := runtime.Arg.SkipPushImages || noArtifact || (!noArtifact && runtime.Cluster.Registry.PrivateRegistry == "")
 	useCeph := runtime.Arg.StorageMode == "ceph"
-	explicitLocal := runtime.Arg.DeployLocalStorage != nil && *runtime.Arg.DeployLocalStorage
 	m := []module.Module{
 		&precheck.GreetingsModule{},
 		&storage.CephPreflightModule{Skip: !useCeph},
@@ -110,7 +109,6 @@ func createModules(runtime *common.KubeRuntime) []module.Module {
 			&nodefeaturediscovery.NodeFeatureDiscoveryModule{},
 			&anikata.Module{},
 			&customscripts.CustomScriptsModule{Phase: "PostClusterInstall", Scripts: runtime.Cluster.System.PostClusterInstall},
-			&storage.DeployLocalVolumeModule{Skip: !explicitLocal},
 			&storage.CephInstallModule{Skip: !useCeph},
 			&storage.SnapshotModule{},
 			&anicertmanager.Module{},

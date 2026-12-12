@@ -18,6 +18,7 @@ package customscripts
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,6 +46,10 @@ func (t *CustomScriptTask) Execute(runtime connector.Runtime) error {
 	}
 
 	remoteTaskHome := common.TmpDir + t.taskDir
+	var progress io.Writer = os.Stdout
+	if rt, ok := runtime.(*common.KubeRuntime); ok && rt.InstallOutput != nil {
+		progress = rt.InstallOutput
+	}
 
 	if _, err := runtime.GetRunner().SudoCmd(fmt.Sprintf("mkdir -p %s", remoteTaskHome), false); err != nil {
 		return errors.Wrapf(err, "create remoteTaskHome: %s  err:%s", remoteTaskHome, err)
@@ -71,7 +76,7 @@ func (t *CustomScriptTask) Execute(runtime connector.Runtime) error {
 			return errors.Wrapf(err, "Can not Scp -fr %s root@%s:%s", localPath, runtime.RemoteHost().GetAddress(), targetPath)
 		}
 
-		fmt.Printf("Copy %d/%d materials: Scp -fr %s root@%s:%s done, take %s\n",
+		fmt.Fprintf(progress, "Copy %d/%d materials: Scp -fr %s root@%s:%s done, take %s\n",
 			idx, len(t.script.Materials), localPath, runtime.RemoteHost().GetAddress(), targetPath, time.Since(start))
 	}
 
@@ -104,7 +109,11 @@ func (t *CustomScriptTask) Execute(runtime connector.Runtime) error {
 	}
 
 	if !runtime.GetRunner().Debug {
-		fmt.Printf("Exec Bash:%s done, take %s", RunBash, time.Since(start))
+		if progress == os.Stdout {
+			fmt.Printf("Exec Bash:%s done, take %s", RunBash, time.Since(start))
+		} else {
+			fmt.Fprintf(progress, "Custom script %s completed on %s, took %s\n", t.script.Name, runtime.RemoteHost().GetName(), time.Since(start))
+		}
 		cleanCmd := fmt.Sprintf("rm -fr %s", remoteTaskHome)
 		if _, err := runtime.GetRunner().SudoCmd(cleanCmd, false); err != nil {
 			return errors.Wrapf(err, "Exec cmd:%s err:%s", cleanCmd, err)

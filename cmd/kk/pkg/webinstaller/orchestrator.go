@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -16,7 +17,7 @@ import (
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/logger"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/module"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/pipeline"
-	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/localexec"
+	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/task"
 	"github.com/sirupsen/logrus"
 )
 
@@ -43,7 +44,7 @@ type ExecutorOptions struct {
 	StorageMode               string
 	InitializeRegistry        bool
 	OnEvent                   func(Event)
-	Readiness                 func(*common.KubeRuntime) error
+	Readiness                 func(context.Context, *common.KubeRuntime) error
 	Store                     *Store
 	ObserveCluster            func(context.Context, *common.KubeRuntime) (ClusterObservation, error)
 }
@@ -73,15 +74,38 @@ type moduleLogHook struct{ write func(string) }
 
 func (h moduleLogHook) Levels() []logrus.Level { return logrus.AllLevels }
 func (h moduleLogHook) Fire(entry *logrus.Entry) error {
-	// Local command output has already been streamed by localexec.
-	if strings.HasPrefix(entry.Message, "stdout: [LocalHost]\n") {
+	// Native localexec reports the completed command's output in one entry.
+	if output, ok := strings.CutPrefix(entry.Message, "stdout: [LocalHost]\n"); ok {
+		for _, line := range strings.Split(strings.TrimSuffix(output, "\n"), "\n") {
+			h.write(strings.TrimSuffix(line, "\r"))
+		}
 		return nil
 	}
 	line, err := entry.String()
 	if err == nil {
-		h.write(strings.TrimSuffix(line, "\n"))
+		for _, part := range strings.Split(strings.TrimSuffix(line, "\n"), "\n") {
+			h.write(strings.TrimSuffix(part, "\r"))
+		}
 	}
 	return err
+}
+
+func fillTaskDescriptions(m module.Module) {
+	tasks, ok := m.(interface{ GetTasks() []task.Interface })
+	if !ok {
+		return
+	}
+	for _, entry := range tasks.GetTasks() {
+		if entry.GetDesc() != "" {
+			continue
+		}
+		switch t := entry.(type) {
+		case *task.LocalTask:
+			t.Desc = t.Name
+		case *task.RemoteTask:
+			t.Desc = t.Name
+		}
+	}
 }
 
 func captureModuleLogs(write func(string)) func() {
@@ -104,7 +128,7 @@ func captureModuleLogs(write func(string)) func() {
 	return func() { l.ReplaceHooks(old) }
 }
 
-// NewExecutor must be called after the configuration and read-only preflight succeed.
+// NewExecutor builds the native stages after the initial Web checks.
 func NewExecutor(r Runtimes, o ExecutorOptions) (*Executor, error) {
 	if o.Store == nil {
 		return nil, fmt.Errorf("state store is required")
@@ -141,7 +165,8 @@ func NewExecutor(r Runtimes, o ExecutorOptions) (*Executor, error) {
 	dep := create("InitDependenciesPipeline", "D", r.Dependencies, dependenciesModules(r.Dependencies))
 	reg := create("InitRegistryPipeline", "R", r.Registry, registryModules(r.Registry))
 	push := create("ArtifactImagesPushPipeline", "P", r.Images, pushModules(r.Images))
-	cluster := create("CreateClusterPipeline", "C", r.Cluster, createModules(r.Cluster))
+	// Reserve the former C39 slot so all later step IDs retain their meaning.
+	cluster := create("CreateClusterPipeline", "C", r.Cluster, slices.Insert(createModules(r.Cluster), 38, nil))
 	end := func(n int) int {
 		if n > len(cluster.modules) {
 			return len(cluster.modules)
@@ -151,18 +176,43 @@ func NewExecutor(r Runtimes, o ExecutorOptions) (*Executor, error) {
 	section := func(start, stop int) stageSection {
 		return stageSection{source: cluster, start: end(start), end: end(stop)}
 	}
-	return &Executor{options: o, runtimes: r, next: 3, completed: make(map[string]bool), redactor: newRedactor(&Config{Cluster: api.Cluster{Spec: *r.Cluster.Cluster}}), stages: map[int][]stageSection{
+	stages := map[int][]stageSection{
 		3: {{source: dep, start: 0, end: len(dep.modules)}},
 		4: {{source: reg, start: 0, end: len(reg.modules), skip: !o.InitializeRegistry}, {source: push, start: 0, end: len(push.modules)}},
-		5: {section(0, 29)}, 6: {section(29, 35)}, 7: {section(35, 69)}, 8: {section(69, 80)},
-	}}, nil
+		5: {section(0, 29)}, 6: {section(29, 35)}, 7: {section(35, 38), section(39, 69)}, 8: {section(69, 80)},
+	}
+	next := 3
+	state, err := o.Store.Snapshot()
+	if err != nil {
+		return nil, err
+	}
+	if r.Cluster.Arg.StorageMode == "local" {
+		if state == nil {
+			return nil, fmt.Errorf("%w: Web no longer installs OpenEBS LocalPV", ErrResumeBlocked)
+		}
+		_, step, err := state.findStep(7, "C39")
+		if err != nil || step.Status != Succeeded || step.Skipped {
+			return nil, fmt.Errorf("%w: the prior Web version is required to finish OpenEBS LocalPV installation", ErrResumeBlocked)
+		}
+	}
+	if state != nil && state.stepStage("C39") == 7 {
+		stages[7] = []stageSection{section(35, 69)}
+	}
+	if state != nil && state.stepStage("C02") == 2 {
+		stages[2] = []stageSection{section(1, 3)}
+		stages[5] = []stageSection{section(0, 1), section(3, 29)}
+		if state.Stages[1].Status == Running {
+			next = 2
+		}
+	}
+	return &Executor{options: o, runtimes: r, next: next, completed: make(map[string]bool), redactor: newRedactor(&Config{Cluster: api.Cluster{Spec: *r.Cluster.Cluster}}), stages: stages}, nil
 }
 
 // RunStage executes one stage at a time; a failure leaves it available to retry.
-func (e *Executor) RunStage(stage int) ([]StepResult, error) {
+func (e *Executor) RunStage(ctx context.Context, stage int) ([]StepResult, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if stage < 3 || stage > 8 || stage != e.next {
+	if stage < 2 || stage > 8 || stage != e.next {
 		return nil, fmt.Errorf("expected stage %d, got %d", e.next, stage)
 	}
 	if e.options.Store != nil {
@@ -185,7 +235,8 @@ func (e *Executor) RunStage(stage int) ([]StepResult, error) {
 	}
 	executionLock.Lock()
 	defer executionLock.Unlock()
-	if e.options.Store != nil {
+	// The initial Web check S02 has already opened stage 2.
+	if e.options.Store != nil && stage != 2 {
 		if err := e.options.Store.Update(func(s *RunState) error { return s.BeginStage(stage) }); err != nil {
 			return nil, err
 		}
@@ -202,12 +253,15 @@ func (e *Executor) RunStage(stage int) ([]StepResult, error) {
 			}
 		}
 		for i := section.start; i < section.end; i++ {
+			if err := ctx.Err(); err != nil {
+				return results, err
+			}
 			id := fmt.Sprintf("%s%02d", section.source.prefix, i+1)
 			if e.completed[id] {
 				continue
 			}
 			m := section.source.modules[i]
-			skip := section.skip || (id == "C04") || m.IsSkip()
+			skip := section.skip || id == "C04" || m == nil || m.IsSkip()
 			r := StepResult{ID: id, Started: time.Now(), NodeObservation: "unavailable"}
 			if e.options.Store != nil {
 				if err := e.options.Store.Update(func(s *RunState) error { return s.BeginStep(stage, id) }); err != nil {
@@ -227,7 +281,7 @@ func (e *Executor) RunStage(stage int) ([]StepResult, error) {
 				}
 			} else {
 				e.emit(Event{Stage: stage, Step: id, Status: "Running"})
-				f, err := e.openLog(stage, id)
+				f, err := openStepLog(e.options.LogDir, stage, id)
 				if err != nil {
 					if e.options.Store != nil {
 						_ = e.options.Store.Update(func(s *RunState) error { return s.EndStep(stage, id, false, "", nil, true) })
@@ -249,15 +303,26 @@ func (e *Executor) RunStage(stage int) ([]StepResult, error) {
 					e.emit(Event{Stage: stage, Step: id, Line: line})
 				}
 				restoreLogs := captureModuleLogs(write)
-				localexec.SetOutputHook(write)
+				output := &stepLogWriter{publish: write}
+				rt, _ := p.Runtime.(*common.KubeRuntime)
+				if rt != nil {
+					rt.InstallOutput = output
+				}
 				moduleCache := cache.NewCache()
 				m.Default(p.Runtime, p.PipelineCache, moduleCache)
 				m.AutoAssert()
 				m.Init()
+				fillTaskDescriptions(m)
 				result := p.RunModule(m)
 				hookErr := m.CallPostHook(result)
+				if hookErr != nil {
+					logger.Log.Errorf("Module post-hook failed: %v", hookErr)
+				}
 				moduleCache.Clean()
-				localexec.SetOutputHook(nil)
+				if rt != nil {
+					rt.InstallOutput = nil
+				}
+				output.finish()
 				restoreLogs()
 				mu.Lock()
 				closed = true
@@ -326,6 +391,9 @@ func (e *Executor) RunStage(stage int) ([]StepResult, error) {
 			}
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		return results, err
+	}
 	if stage == 6 && !e.runtimes.Cluster.Arg.OnlyEtcd {
 		if e.options.Readiness == nil {
 			if e.options.Store != nil {
@@ -333,7 +401,10 @@ func (e *Executor) RunStage(stage int) ([]StepResult, error) {
 			}
 			return results, fmt.Errorf("stage 6 readiness gate is required")
 		}
-		if err := e.options.Readiness(e.runtimes.Cluster); err != nil {
+		if err := e.options.Readiness(ctx, e.runtimes.Cluster); err != nil {
+			if ctx.Err() != nil {
+				return results, ctx.Err()
+			}
 			if e.options.Store != nil {
 				_ = e.options.Store.Update(func(s *RunState) error { return s.EndStage(stage, true) })
 			}
@@ -353,8 +424,8 @@ func (e *Executor) emit(event Event) {
 		e.options.OnEvent(event)
 	}
 }
-func (e *Executor) openLog(stage int, id string) (io.WriteCloser, error) {
-	dir := filepath.Join(e.options.LogDir, fmt.Sprintf("stage-%d", stage))
+func openStepLog(logDir string, stage int, id string) (io.WriteCloser, error) {
+	dir := filepath.Join(logDir, fmt.Sprintf("stage-%d", stage))
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}

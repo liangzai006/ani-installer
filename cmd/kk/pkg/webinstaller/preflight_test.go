@@ -15,9 +15,11 @@ import (
 	"time"
 
 	api "github.com/kubesphere/kubekey/v3/cmd/kk/apis/kubekey/v1alpha2"
+	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/aniassets"
+	kkfiles "github.com/kubesphere/kubekey/v3/cmd/kk/pkg/files"
 )
 
-func testArtifact(t *testing.T, corrupt bool) string {
+func testArtifact(t *testing.T, corrupt bool, omit ...string) string {
 	t.Helper()
 	blob := []byte(`{"schemaVersion":2}`)
 	sum := sha256.Sum256(blob)
@@ -29,7 +31,21 @@ func testArtifact(t *testing.T, corrupt bool) string {
 	}
 	gz := gzip.NewWriter(f)
 	tw := tar.NewWriter(gz)
-	files := map[string][]byte{"images/index.json": []byte(fmt.Sprintf(`{"schemaVersion":2,"manifests":[{"digest":"sha256:%s"}]}`, digest)), "images/blobs/sha256/" + digest: blob}
+	files := map[string][]byte{"images/index.json": []byte(fmt.Sprintf(`{"schemaVersion":2,"manifests":[{"digest":"sha256:%s","annotations":{"org.opencontainers.image.ref.name":%q}}]}`, digest, aniassets.ModelDevCompilerImage+"-amd64")), "images/blobs/sha256/" + digest: blob}
+	for _, name := range requiredANIFiles() {
+		files[name] = blob
+	}
+	files["ani/materials/trivy/manifest.json"] = []byte(fmt.Sprintf(`{"db":{"file":"db.tar.gz","sha256":"%[1]s"},"javaDB":{"file":"java-db.tar.gz","sha256":"%[1]s"}}`, digest))
+	spec := api.ClusterSpec{}
+	api.SetDefaultClusterCfg(&spec)
+	for _, binary := range clusterBinaryVersions(&spec, false) {
+		path := kkfiles.NewKubeBinary(binary.name, "amd64", binary.version, "", nil).Path()
+		files[path] = blob
+	}
+	files["repository/amd64/ubuntu/22.04/ubuntu-22.04-amd64.iso"] = blob
+	for _, name := range omit {
+		delete(files, name)
+	}
 	if corrupt {
 		files["images/blobs/sha256/"+digest] = []byte("wrong")
 	}
@@ -53,41 +69,52 @@ func testArtifact(t *testing.T, corrupt bool) string {
 	return filename
 }
 func TestArtifactStreamingChecks(t *testing.T) {
-	if err := CheckArtifact(testArtifact(t, false)); err != nil {
+	if err := CheckArtifact(context.Background(), testArtifact(t, false)); err != nil {
 		t.Fatal(err)
 	}
-	if err := CheckArtifact(testArtifact(t, true)); err == nil {
+	if err := CheckArtifact(context.Background(), testArtifact(t, true)); err == nil {
 		t.Fatal("corrupt blob was accepted")
 	}
+	for _, name := range []string{"ani/charts/ani-resource/Chart.yaml", "ani/modeldev/environment/install-materials-configmap.sh", "ani/materials/trivy/java-db.tar.gz"} {
+		if err := CheckArtifact(context.Background(), testArtifact(t, false, name)); err == nil || !strings.Contains(err.Error(), name) {
+			t.Fatalf("missing %s: %v", name, err)
+		}
+	}
 }
-func TestPreflightCephIsReadOnly(t *testing.T) {
+func TestWebChecksLeaveCephToNativePreflight(t *testing.T) {
 	var cmds []string
 	cluster := &api.Cluster{}
 	cluster.Spec.Hosts = []api.HostCfg{{Name: "node1"}}
 	cluster.Spec.Storage.Ceph.Nodes = []api.CephStorageNode{{Name: "node1", Devices: []string{"/dev/vdb"}}}
-	probe := func(_ context.Context, _ api.HostCfg, cmd string) (string, error) {
+	probe := func(_ context.Context, _ api.HostCfg, _ bool, cmd string) (string, error) {
 		cmds = append(cmds, cmd)
 		switch {
 		case cmd == "date +%s":
 			return fmt.Sprint(time.Now().Unix()), nil
 		case strings.HasPrefix(cmd, "uname"):
-			return "Linux\nx86_64\n6.8\nID=ubuntu", nil
-		case strings.HasPrefix(cmd, "lsblk"):
-			return `{"blockdevices":[{"type":"disk","fstype":null,"mountpoints":[null]}]}`, nil
-		case strings.Contains(cmd, "wipefs"):
-			return `{"signatures":[]}`, nil
+			return "Linux\nx86_64\n6.8\nID=ubuntu\nVERSION_ID=\"22.04\"", nil
 		}
 		return "", nil
 	}
-	findings := Preflight(context.Background(), cluster, PreflightOptions{Artifact: testArtifact(t, false), StorageMode: "ceph", Ports: map[string][]int{"node1": {6443}}}, probe)
-	for _, f := range findings {
-		if f.Severity == "Error" {
-			t.Fatal(f)
-		}
+	store, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !strings.Contains(strings.Join(cmds, "\n"), "wipefs --no-act") {
-		t.Fatal("missing no-act disk check")
+	if err := store.Create(NewRunState(ConfigLock{})); err != nil {
+		t.Fatal(err)
 	}
+	req := installRequest{StorageMode: "ceph", LogDir: t.TempDir()}
+	if err := runInitialChecks(context.Background(), store, &Config{Cluster: *cluster}, req, probe, func(Event) {}); err != nil {
+		t.Fatal(err)
+	}
+	if len(cmds) < 2 || cmds[0] != "true" || cmds[1] != "true" || strings.Contains(strings.Join(cmds, "\n"), "wipefs") || strings.Contains(strings.Join(cmds, "\n"), "lsblk") {
+		t.Fatal(cmds)
+	}
+	state, err := store.Snapshot()
+	if err != nil || state.Stages[0].Status != Succeeded || state.Stages[1].Status != Running || state.Stages[1].Steps[0].Status != Succeeded {
+		t.Fatal("environment stage did not reach the native preflight steps", err)
+	}
+
 }
 func TestConfigNormalization(t *testing.T) {
 	raw := []byte("apiVersion: kubekey.kubesphere.io/v1alpha2\nkind: Cluster\nmetadata:\n  name: ani\nspec:\n  hosts: []\n")

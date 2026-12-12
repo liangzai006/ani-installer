@@ -3,7 +3,7 @@ package webinstaller
 import (
 	"errors"
 	"net/http"
-	"reflect"
+	"os"
 	"regexp"
 	"sort"
 	"strconv"
@@ -106,8 +106,12 @@ func validDraft(d Draft, needArtifact bool) (*Config, error) {
 }
 func (s *Server) getConfig(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
-	d, err := s.draft()
+	d, err := readDraft(s.opts.WorkDir)
 	s.mu.Unlock()
+	fresh := os.IsNotExist(err)
+	if fresh {
+		d, err = defaultDraft()
+	}
 	if err != nil {
 		writeError(w, 500, "config_unavailable")
 		return
@@ -123,17 +127,26 @@ func (s *Server) getConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d.Artifact = newRedactor(cfg).line(d.Artifact)
-	writeJSON(w, 200, d)
+	// Identify the factory entry so the browser can use its public default when
+	// the operator chooses a new registry. Saved credentials remain masked.
+	var templateRegistry string
+	if fresh {
+		templateRegistry = cfg.Cluster.Spec.Registry.PrivateRegistry
+	}
+	writeJSON(w, 200, struct {
+		configForm
+		TemplateRegistry string `json:"templateRegistry,omitempty"`
+	}{d.configForm, templateRegistry})
 }
 func (s *Server) putConfig(w http.ResponseWriter, r *http.Request) {
-	var d Draft
-	if decodeJSON(r, &d) != nil {
+	var form configForm
+	if decodeJSON(r, &form) != nil {
 		writeError(w, 400, "invalid_config")
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if active, _ := s.worker.active(); active || s.preflightRunning {
+	if s.cancelInstall != nil || s.ctx.Err() != nil {
 		writeError(w, 409, "workdir_locked")
 		return
 	}
@@ -148,6 +161,8 @@ func (s *Server) putConfig(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "config_unavailable")
 		return
 	}
+	d := old
+	d.configForm = form
 	d.YAML, err = mergeMasked(d.YAML, old.YAML)
 	if err != nil {
 		writeError(w, 400, "invalid_config")
@@ -163,7 +178,7 @@ func (s *Server) putConfig(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "state_unavailable")
 		return
 	}
-	if state != nil {
+	if state != nil && !state.checksFailed() {
 		if err = CheckConfigLock(state.Config, cfg, d.Artifact, d.StorageMode); err != nil {
 			writeError(w, 409, "topology_locked")
 			return
@@ -173,14 +188,11 @@ func (s *Server) putConfig(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "config_unavailable")
 		return
 	}
-	if !reflect.DeepEqual(old, d) {
-		s.reports = map[string]*preflightReport{}
-	}
 	writeJSON(w, 200, map[string]bool{"saved": true})
 }
 func (s *Server) validateConfig(w http.ResponseWriter, r *http.Request) {
-	var d Draft
-	if decodeJSON(r, &d) != nil {
+	var form configForm
+	if decodeJSON(r, &form) != nil {
 		writeError(w, 400, "invalid_config")
 		return
 	}
@@ -191,6 +203,8 @@ func (s *Server) validateConfig(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "config_unavailable")
 		return
 	}
+	d := old
+	d.configForm = form
 	d.YAML, err = mergeMasked(d.YAML, old.YAML)
 	if err != nil {
 		writeInvalidConfig(w, invalidField("yaml", "invalid_yaml"))
@@ -203,101 +217,22 @@ func (s *Server) validateConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]any{"valid": true, "sha256": cfg.SHA256})
 }
-func (s *Server) startPreflight(w http.ResponseWriter, r *http.Request) {
-	s.mu.Lock()
-	if active, _ := s.worker.active(); active || s.preflightRunning {
-		s.mu.Unlock()
-		writeError(w, 409, "workdir_locked")
-		return
-	}
-	d, err := s.draft()
-	if err != nil {
-		s.mu.Unlock()
-		writeError(w, 500, "config_unavailable")
-		return
-	}
-	cfg, err := validDraft(d, true)
-	if err != nil {
-		s.mu.Unlock()
-		writeError(w, 400, "invalid_config")
-		return
-	}
-	configLock, err := MakeConfigLock(cfg, d.Artifact, d.StorageMode)
-	if err != nil {
-		s.mu.Unlock()
-		writeError(w, 400, "artifact_unavailable")
-		return
-	}
-	lock, err := AcquireWorkLock(s.opts.WorkDir)
-	if err != nil {
-		s.mu.Unlock()
-		writeError(w, 409, "workdir_locked")
-		return
-	}
-	id, err := newID()
-	if err != nil {
-		lock.Close()
-		s.mu.Unlock()
-		writeError(w, 500, "preflight_unavailable")
-		return
-	}
-	report := &preflightReport{ID: id, Status: "Running", ConfigSHA: cfg.SHA256, TopologySHA: configLock.TopologySHA256, DraftSHA: draftHash(d)}
-	s.reports[id] = report
-	s.preflightRunning = true
-	s.mu.Unlock()
-	go func() {
-		findings := s.opts.Preflight(cfg, PreflightOptions{Artifact: d.Artifact, StorageMode: d.StorageMode, Ports: d.Ports, InitializeRegistry: d.InitializeRegistry})
-		redact := newRedactor(cfg)
-		passed := true
-		for i := range findings {
-			if findings[i].Severity == "Error" {
-				passed = false
-			}
-			findings[i].Evidence = redact.line(findings[i].Evidence)
-			findings[i].Node = redact.line(findings[i].Node)
-			findings[i].Check = redact.line(findings[i].Check)
-			findings[i].Remedy = redact.line(findings[i].Remedy)
-		}
-		// Release the work directory before reporting completion, so a user who
-		// starts the installation immediately cannot collide with this lock.
-		_ = lock.Close()
-		s.mu.Lock()
-		report.Findings = findings
-		report.Passed = passed
-		report.Status = "Succeeded"
-		if !passed {
-			report.Status = "Failed"
-		}
-		s.preflightRunning = false
-		s.mu.Unlock()
-	}()
-	writeJSON(w, 202, map[string]string{"id": id, "status": "Running"})
-}
-func (s *Server) getPreflight(w http.ResponseWriter, r *http.Request) {
-	s.mu.Lock()
-	report, ok := s.reports[r.PathValue("id")]
-	if !ok {
-		s.mu.Unlock()
-		writeError(w, 404, "preflight_not_found")
-		return
-	}
-	copy := *report
-	copy.Findings = append([]Finding(nil), report.Findings...)
-	s.mu.Unlock()
-	writeJSON(w, 200, copy)
-}
 func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if !s.hasRun(id) {
 		writeError(w, 404, "run_not_found")
 		return
 	}
+	active, stopping := s.installationStatus()
 	state, err := ReadState(s.opts.WorkDir)
 	if err != nil {
 		writeError(w, 500, "state_unavailable")
 		return
 	}
-	active, stopping := s.worker.active()
+	if state == nil && !active {
+		writeError(w, 404, "run_not_found")
+		return
+	}
 	state = s.safeState(state)
 	writeJSON(w, 200, map[string]any{"id": id, "state": state, "active": active, "cancellationRequested": stopping})
 }
@@ -306,10 +241,14 @@ func (s *Server) stopRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 404, "run_not_found")
 		return
 	}
-	if err := s.worker.stop(); err != nil {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cancelInstall == nil {
 		writeError(w, 409, "worker_not_running")
 		return
 	}
+	s.stopping = true
+	s.cancelInstall()
 	writeJSON(w, 202, map[string]any{"cancellationRequested": true, "remoteTerminationConfirmed": false})
 }
 func (s *Server) waitAccepted(w http.ResponseWriter, r *http.Request, id string, ch <-chan string) {
@@ -322,7 +261,7 @@ func (s *Server) waitAccepted(w http.ResponseWriter, r *http.Request, id string,
 			writeJSON(w, 409, map[string]string{"error": "resume_blocked", "reason": "remote_state_or_module_not_verified"})
 		case "workdir_locked", "topology_changed":
 			writeError(w, 409, result)
-		case "configuration_invalid", "artifact_unavailable", "preflight_failed":
+		case "configuration_invalid", "artifact_unavailable":
 			writeError(w, 400, result)
 		default:
 			writeError(w, 500, "worker_failed")

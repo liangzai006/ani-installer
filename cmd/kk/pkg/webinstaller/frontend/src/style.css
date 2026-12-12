@@ -1,0 +1,29 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #f4f6f9; }
+.installer-shell { width: min(1580px, 100%); margin: 0 auto; padding: 32px; }
+.installer-title.ant-typography { margin: 0 0 22px; }
+.steps-scroll { overflow-x: auto; padding: 4px 0 12px; margin-bottom: 14px; }
+.steps-scroll > .ant-steps { min-width: 560px; }
+.install-stages > .ant-steps { min-width: 1040px; }
+.config-layout { display: grid; grid-template-columns: 206px minmax(0, 1fr); gap: 18px; align-items: start; }
+.config-nav .ant-card-body { padding: 8px; }
+.config-nav .ant-menu { border-inline-end: 0 !important; }
+.config-nav .ant-menu-item { height: 48px; line-height: 1.3; display: flex; align-items: center; }
+.menu-english { display: block; font-size: 11px; color: #66758c; }
+.section { margin-bottom: 14px; }
+.section-description, .muted { color: #5a6980; }
+.two-cols, .config-array-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.config-array-row { display: flex; align-items: start; gap: 8px; }
+.config-array-row > :first-child { flex: 1; min-width: 0; }
+.space-bottom { margin-bottom: 12px; }
+.space-top { margin-top: 10px; }
+.full-width { width: 100%; }
+.wizard-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: flex-end; margin-top: 16px; }
+.loading { min-height: 120px; display: grid; place-items: center; }
+.mono, .yaml-editor, .step-log { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.step-log { max-height: 320px; overflow-y: auto; margin: 0; padding: 12px 14px; background: #f4f6f9; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.field-errors { margin: 0; padding-left: 18px; }
+@media (max-width: 760px) {
+  .installer-shell { padding: 16px; }
+  .config-layout, .two-cols, .config-array-fields { grid-template-columns: minmax(0, 1fr); }
+}

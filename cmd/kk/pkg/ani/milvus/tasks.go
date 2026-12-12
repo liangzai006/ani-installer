@@ -119,6 +119,9 @@ func (a *InstallMilvus) Execute(rt connector.Runtime) (result error) {
 	args = append(args, "--set", "ani.verify.enabled=false", "--wait", "--wait-for-jobs", "--timeout", "20m")
 	cmd := exec.Command(helm, args...)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if output := rt.(*common.KubeRuntime).InstallOutput; output != nil {
+		cmd.Stdout, cmd.Stderr = output, output
+	}
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("install Milvus: %w", err)
 	}

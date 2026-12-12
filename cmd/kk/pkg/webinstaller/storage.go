@@ -1,4 +1,4 @@
-package webui
+package webinstaller
 
 import (
 	"context"
@@ -7,7 +7,8 @@ import (
 	"net/http"
 	"strings"
 	"sync"
-	"time"
+
+	api "github.com/kubesphere/kubekey/v3/cmd/kk/apis/kubekey/v1alpha2"
 )
 
 type hostDisk struct {
@@ -26,38 +27,32 @@ type probeDisksNode struct {
 
 const probeDisksCommand = "lsblk --json --bytes --paths --output NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS,RO,MODEL"
 
-func (s *Server) probeStorageDisks(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Hosts []probeHost `json:"hosts"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
-	defer cancel()
-	nodes := make([]probeDisksNode, len(body.Hosts))
+func storageDisks(w http.ResponseWriter, ctx context.Context, hosts, saved []api.HostCfg) {
+	nodes := make([]probeDisksNode, len(hosts))
 	var wg sync.WaitGroup
-	for i, host := range body.Hosts {
+	for i, host := range hosts {
 		wg.Add(1)
-		go func(i int, host probeHost) {
+		go func(i int, host api.HostCfg) {
 			defer wg.Done()
-			node := probeDisksNode{Node: host.Name, Address: host.Address, Disks: []hostDisk{}}
-			if strings.TrimSpace(host.Address) == "" {
-				node.Error = "请先填写节点地址"
-			} else {
-				output, err := probeHostCommandSSH(ctx, host, probeDisksCommand, "磁盘")
-				if err == nil {
-					node.Disks, err = parseDisksOutput(output)
-				}
-				if err != nil {
-					node.Error = err.Error()
-				}
-			}
-			nodes[i] = node
+			nodes[i] = readNodeDisks(ctx, host, saved)
 		}(i, host)
 	}
 	wg.Wait()
-	sendJSON(w, http.StatusOK, map[string]interface{}{"nodes": nodes})
+	writeJSON(w, 200, map[string]any{"nodes": nodes})
+}
+
+func readNodeDisks(ctx context.Context, host api.HostCfg, saved []api.HostCfg) probeDisksNode {
+	node := probeDisksNode{Node: host.Name, Address: host.Address, Disks: []hostDisk{}}
+	out, err := probeNodeCommand(ctx, host, saved, probeDisksCommand)
+	if err != nil {
+		node.Error = "读取磁盘失败，请检查 SSH 凭据和节点上的 lsblk"
+		return node
+	}
+	node.Disks, err = parseDisksOutput(out)
+	if err != nil {
+		node.Error = "无法解析 lsblk 返回的磁盘信息"
+	}
+	return node
 }
 
 func parseDisksOutput(output string) ([]hostDisk, error) {

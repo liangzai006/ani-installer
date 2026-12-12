@@ -2,31 +2,28 @@ package webinstaller
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
+	api "github.com/kubesphere/kubekey/v3/cmd/kk/apis/kubekey/v1alpha2"
 	"gopkg.in/yaml.v3"
 )
 
 const maskedValue = "[REDACTED]"
 
-type Draft struct {
-	YAML               string           `json:"yaml"`
-	Artifact           string           `json:"artifact"`
-	StorageMode        string           `json:"storageMode"`
-	InitializeRegistry bool             `json:"initializeRegistry"`
-	Ports              map[string][]int `json:"ports,omitempty"`
+type configForm struct {
+	YAML     string           `json:"yaml"`
+	Artifact string           `json:"artifact"`
+	Ports    map[string][]int `json:"ports,omitempty"`
 }
 
-func draftHash(d Draft) string {
-	b, _ := json.Marshal(d)
-	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:])
+type Draft struct {
+	configForm
+	StorageMode        string `json:"storageMode"`
+	InitializeRegistry bool   `json:"initializeRegistry"`
 }
 
 func sensitiveKey(s string) bool {
@@ -94,6 +91,10 @@ func mergeMasked(newYAML, oldYAML string) (string, error) {
 			return "", err
 		}
 	}
+	var previousHosts *yaml.Node
+	if len(old.Content) > 0 {
+		previousHosts = mappingField(mappingField(old.Content[0], "spec"), "hosts")
+	}
 	var merge func(*yaml.Node, *yaml.Node) error
 	merge = func(n, prev *yaml.Node) error {
 		if n.Kind == yaml.ScalarNode && n.Value == maskedValue {
@@ -105,15 +106,7 @@ func mergeMasked(newYAML, oldYAML string) (string, error) {
 		}
 		if n.Kind == yaml.MappingNode {
 			for i := 0; i+1 < len(n.Content); i += 2 {
-				var v *yaml.Node
-				if prev != nil && prev.Kind == yaml.MappingNode {
-					for j := 0; j+1 < len(prev.Content); j += 2 {
-						if prev.Content[j].Value == n.Content[i].Value {
-							v = prev.Content[j+1]
-							break
-						}
-					}
-				}
+				v := mappingField(prev, n.Content[i].Value)
 				if err := merge(n.Content[i+1], v); err != nil {
 					return err
 				}
@@ -131,6 +124,9 @@ func mergeMasked(newYAML, oldYAML string) (string, error) {
 								v = candidate
 								break
 							}
+						}
+						if v == nil && prev == previousHosts {
+							v = previousHostByAddress(item, prev)
 						}
 					} else if i < len(prev.Content) {
 						v = prev.Content[i]
@@ -167,17 +163,51 @@ func mergeMasked(newYAML, oldYAML string) (string, error) {
 	}
 	return out.String(), nil
 }
-func nodeName(n *yaml.Node) string {
-	if n.Kind != yaml.MappingNode {
-		return ""
-	}
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		if n.Content[i].Value == "name" {
-			return n.Content[i+1].Value
+func mappingField(n *yaml.Node, key string) *yaml.Node {
+	if n != nil && n.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			if n.Content[i].Value == key {
+				return n.Content[i+1]
+			}
 		}
+	}
+	return nil
+}
+
+func nodeName(n *yaml.Node) string {
+	if name := mappingField(n, "name"); name != nil {
+		return name.Value
 	}
 	return ""
 }
+
+// When only a node's inventory name changes, its established SSH target can
+// still identify the saved credentials. Ambiguous targets require fresh input.
+func previousHostByAddress(item, hosts *yaml.Node) *yaml.Node {
+	var edited api.HostCfg
+	if err := item.Decode(&edited); err != nil {
+		return nil
+	}
+	var match *yaml.Node
+	for _, candidate := range hosts.Content {
+		var old api.HostCfg
+		if err := candidate.Decode(&old); err != nil || !sameSSHTarget(edited, old) {
+			continue
+		}
+		if match != nil {
+			return nil
+		}
+		match = candidate
+	}
+	return match
+}
+
+func sameSSHTarget(a, b api.HostCfg) bool {
+	pair := api.SetDefaultHostsCfg(&api.ClusterSpec{Hosts: []api.HostCfg{a, b}})
+	return pair[0].Address != "" && pair[0].Address == pair[1].Address &&
+		pair[0].Port == pair[1].Port && pair[0].User == pair[1].User
+}
+
 func readDraft(dir string) (Draft, error) {
 	var d Draft
 	raw, err := os.ReadFile(filepath.Join(dir, ".kk-web", "draft.json"))

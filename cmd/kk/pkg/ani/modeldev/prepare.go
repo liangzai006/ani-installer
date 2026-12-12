@@ -70,8 +70,6 @@ func RunModelDevTools(rt connector.Runtime, tools ...string) error {
 	for _, tool := range tools {
 		command := "bash " + ModelDevShell(filepath.Join(ModelDevWorkDir, tool)) + " " + ModelDevShell(filepath.Join(ModelDevWorkDir, "parameters.sh"))
 		switch tool {
-		case "environment/install-compiler-dependencies.sh":
-			command += " " + ModelDevShell(filepath.Join(ModelDevWorkDir, "compiler/kfp-python-2.16.0-amd64.tar.gz"))
 		case "install-native-policies.sh":
 			command += " " + ModelDevShell(filepath.Join(ModelDevWorkDir, "native-policy-input.json"))
 		}
@@ -111,7 +109,7 @@ func (a *PrepareModelDevRuntime) Execute(rt connector.Runtime) error {
 		return err
 	}
 	// Regenerate this site's immutable compiler outputs.
-	outputs := []string{"prepared", "sealed", "materials", "material-fedora/modeldev/output"}
+	outputs := []string{"sealed", "compile", "build.json"}
 	cleanup := "rm -rf --"
 	for _, output := range outputs {
 		cleanup += " " + ModelDevShell(filepath.Join(ModelDevWorkDir, output))
@@ -222,15 +220,18 @@ func (a *PrepareModelDevRuntime) Execute(rt connector.Runtime) error {
 	if err != nil {
 		return err
 	}
+	a.ModuleCache.Set("modeldev-compiler-env", map[string]string{
+		"ANI_HARBOR_ADDRESS": plan.Authority, "ANI_HARBOR_PROJECT": plan.Project,
+		"ANI_MODELDEV_SOURCE_COMMIT": source.Commit, "ANI_MODELDEV_SOURCE_TREE": source.Tree,
+		"ANI_WORKSPACE_STORAGE_CLASS": fmt.Sprint(values["workspace"].(map[string]interface{})["storageClass"]),
+	})
 	env := map[string]string{
 		"ANI_WORK_DIR": ModelDevWorkDir, "ANI_COMMON_WORK_DIR": ModelDevWorkDir, "ANI_NAMESPACE": "ani-system",
 		"ANI_NETWORK_STACK": a.KubeConf.Cluster.Network.Plugin, "ANI_CLUSTER_ID": fmt.Sprint(values["clusterID"]),
-		"ANI_WORKSPACE_STORAGE_CLASS": fmt.Sprint(values["workspace"].(map[string]interface{})["storageClass"]),
-		"ANI_MAX_CONTENT_BYTES":       fmt.Sprint(values["model"].(map[string]interface{})["maxContentBytes"]),
-		"ANI_RUSTFS_NAMESPACE":        "ani-platform", "ANI_RUSTFS_SERVICE": "ani-rustfs-svc", "ANI_RUSTFS_CA": "ani-rustfs-ca",
+		"ANI_MAX_CONTENT_BYTES": fmt.Sprint(values["model"].(map[string]interface{})["maxContentBytes"]),
+		"ANI_RUSTFS_NAMESPACE":  "ani-platform", "ANI_RUSTFS_SERVICE": "ani-rustfs-svc", "ANI_RUSTFS_CA": "ani-rustfs-ca",
 		"ANI_MODEL_S3_ENDPOINT": fmt.Sprint(values["storage"].(map[string]interface{})["endpoint"]),
-		"ANI_HARBOR_ADDRESS":    plan.Authority, "ANI_HARBOR_PROJECT": plan.Project, "ANI_ISSUER": "ani-ca",
-		"ANI_DATASET_IMPORT_CONFIG": string(dataset), "ANI_MODELDEV_SOURCE_COMMIT": source.Commit, "ANI_MODELDEV_SOURCE_TREE": source.Tree,
+		"ANI_ISSUER":            "ani-ca", "ANI_DATASET_IMPORT_CONFIG": string(dataset),
 	}
 	keys := make([]string, 0, len(env))
 	for key := range env {
@@ -263,13 +264,20 @@ func (a *PrepareModelDevPolicies) Execute(rt connector.Runtime) error {
 type CompileModelDevPipelines struct{ common.KubeAction }
 
 func (a *CompileModelDevPipelines) Execute(rt connector.Runtime) error {
-	return RunModelDevTools(rt, "prepare-runtime-capabilities.sh", "environment/install-compiler-dependencies.sh", "environment/prepare-build-inputs.sh", "environment/compile-in-fedora.sh")
+	if err := RunModelDevTools(rt, "prepare-runtime-capabilities.sh"); err != nil {
+		return err
+	}
+	value, ok := a.ModuleCache.Get("modeldev-compiler-env")
+	if !ok {
+		return fmt.Errorf("ModelDev compiler inputs were not prepared")
+	}
+	return compileModelDevMaterials(rt, a.KubeConf, value.(map[string]string))
 }
 
 type PrepareModelDevMaterials struct{ common.KubeAction }
 
 func (a *PrepareModelDevMaterials) Execute(rt connector.Runtime) error {
-	return RunModelDevTools(rt, "environment/seal-materials.sh", "environment/install-materials-configmap.sh", "environment/prepare-webhook.sh")
+	return RunModelDevTools(rt, "environment/install-materials-configmap.sh", "environment/prepare-webhook.sh")
 }
 
 type InstallModelDevWebhook struct{ common.KubeAction }

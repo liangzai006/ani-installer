@@ -1,22 +1,17 @@
 package webinstaller
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"path/filepath"
 )
 
 func (s *Server) startRun(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		PreflightID string `json:"preflightID"`
-	}
-	if decodeJSON(r, &body) != nil || body.PreflightID == "" {
-		writeError(w, 400, "preflight_required")
-		return
-	}
 	s.mu.Lock()
-	if active, _ := s.worker.active(); active || s.preflightRunning {
+	if s.cancelInstall != nil || s.ctx.Err() != nil {
 		s.mu.Unlock()
 		writeError(w, 409, "workdir_locked")
 		return
@@ -33,25 +28,17 @@ func (s *Server) startRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "invalid_config")
 		return
 	}
-	current, err := MakeConfigLock(cfg, d.Artifact, d.StorageMode)
-	if err != nil {
-		s.mu.Unlock()
-		writeError(w, 400, "artifact_unavailable")
-		return
-	}
-	report, ok := s.reports[body.PreflightID]
-	if !ok || report.Status != "Succeeded" || !report.Passed || report.ConfigSHA != current.SHA256 || report.TopologySHA != current.TopologySHA256 || report.DraftSHA != draftHash(d) {
-		s.mu.Unlock()
-		writeError(w, 409, "preflight_stale_or_failed")
-		return
-	}
 	lock, err := AcquireWorkLock(s.opts.WorkDir)
 	if err != nil {
 		s.mu.Unlock()
 		writeError(w, 409, "workdir_locked")
 		return
 	}
-	defer lock.Close()
+	defer func() {
+		if lock != nil {
+			lock.Close()
+		}
+	}()
 	store, err := OpenStore(s.opts.WorkDir)
 	if err != nil {
 		s.mu.Unlock()
@@ -75,36 +62,23 @@ func (s *Server) startRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "worker_unavailable")
 		return
 	}
-	marker, _ := json.Marshal(map[string]string{"id": id})
-	if err = atomicPrivateFile(filepath.Join(s.opts.WorkDir, ".kk-web", "run.json"), marker); err != nil {
-		s.mu.Unlock()
-		writeError(w, 500, "state_unavailable")
-		return
-	}
-	s.runID = id
 	s.events.reset()
 	s.redact = newRedactor(cfg)
-	req := WorkerRequest{RunID: id, ClusterYAML: d.YAML, Artifact: d.Artifact, WorkDir: s.opts.WorkDir, LogDir: filepath.Join(s.opts.WorkDir, ".kk-web", "logs"), StorageMode: d.StorageMode, Ports: d.Ports, InitializeRegistry: d.InitializeRegistry, ApprovedConfigSHA: current.SHA256, ApprovedTopologySHA: current.TopologySHA256}
-	ch, err := s.worker.start(req, lock)
+	req := installRequest{RunID: id, ClusterYAML: d.YAML, Artifact: d.Artifact, WorkDir: s.opts.WorkDir, LogDir: filepath.Join(s.opts.WorkDir, ".kk-web", "logs"), StorageMode: d.StorageMode, Ports: d.Ports, InitializeRegistry: d.InitializeRegistry}
+	ch, err := s.startInstallation(req, lock)
+	if err == nil {
+		lock = nil
+	}
 	s.mu.Unlock()
 	if err != nil {
-		if err == ErrWorkerActive {
-			writeError(w, 409, "workdir_locked")
-		} else {
-			writeError(w, 500, "worker_unavailable")
-		}
+		writeError(w, 500, "worker_unavailable")
 		return
 	}
 	s.waitAccepted(w, r, id, ch)
 }
 func (s *Server) resumeRun(w http.ResponseWriter, r *http.Request) { s.resume(w, r, "") }
 func (s *Server) retryStep(w http.ResponseWriter, r *http.Request) {
-	step := r.PathValue("step")
-	if _, ok := s.stepPath(step); !ok {
-		writeError(w, 400, "invalid_step")
-		return
-	}
-	s.resume(w, r, step)
+	s.resume(w, r, r.PathValue("step"))
 }
 func (s *Server) resume(w http.ResponseWriter, r *http.Request, stepID string) {
 	id := r.PathValue("id")
@@ -114,7 +88,7 @@ func (s *Server) resume(w http.ResponseWriter, r *http.Request, stepID string) {
 		writeError(w, 404, "run_not_found")
 		return
 	}
-	if active, _ := s.worker.active(); active || s.preflightRunning {
+	if s.cancelInstall != nil || s.ctx.Err() != nil {
 		s.mu.Unlock()
 		writeError(w, 409, "workdir_locked")
 		return
@@ -125,7 +99,11 @@ func (s *Server) resume(w http.ResponseWriter, r *http.Request, stepID string) {
 		writeError(w, 409, "workdir_locked")
 		return
 	}
-	defer lock.Close()
+	defer func() {
+		if lock != nil {
+			lock.Close()
+		}
+	}()
 	store, err := OpenStore(s.opts.WorkDir)
 	if err != nil {
 		s.mu.Unlock()
@@ -144,7 +122,12 @@ func (s *Server) resume(w http.ResponseWriter, r *http.Request, stepID string) {
 		return
 	}
 	if stepID != "" {
-		stage := stepStage(stepID)
+		stage := state.stepStage(stepID)
+		if stage == 0 {
+			s.mu.Unlock()
+			writeError(w, 400, "invalid_step")
+			return
+		}
 		snapshot := *state
 		snapshot.Resume.RequiresReconcile = false
 		if err := CanRetryStep(&snapshot, stage, stepID); err != nil {
@@ -165,67 +148,103 @@ func (s *Server) resume(w http.ResponseWriter, r *http.Request, stepID string) {
 		writeError(w, 400, "invalid_config")
 		return
 	}
-	if err = CheckConfigLock(state.Config, cfg, d.Artifact, d.StorageMode); err != nil {
-		s.mu.Unlock()
-		writeError(w, 409, "topology_locked")
-		return
+	if !state.checksFailed() {
+		if err = CheckConfigLock(state.Config, cfg, d.Artifact, d.StorageMode); err != nil {
+			s.mu.Unlock()
+			writeError(w, 409, "topology_locked")
+			return
+		}
 	}
 	s.redact = newRedactor(cfg)
-	req := WorkerRequest{RunID: id, ClusterYAML: d.YAML, Artifact: d.Artifact, WorkDir: s.opts.WorkDir, LogDir: filepath.Join(s.opts.WorkDir, ".kk-web", "logs"), StorageMode: d.StorageMode, Ports: d.Ports, InitializeRegistry: d.InitializeRegistry, Resume: true, RetryStep: stepID}
-	ch, err := s.worker.start(req, lock)
+	req := installRequest{RunID: id, ClusterYAML: d.YAML, Artifact: d.Artifact, WorkDir: s.opts.WorkDir, LogDir: filepath.Join(s.opts.WorkDir, ".kk-web", "logs"), StorageMode: d.StorageMode, Ports: d.Ports, InitializeRegistry: d.InitializeRegistry, Resume: true, RetryStep: stepID}
+	ch, err := s.startInstallation(req, lock)
+	if err == nil {
+		lock = nil
+	}
 	s.mu.Unlock()
 	if err != nil {
-		if err == ErrWorkerActive {
-			writeError(w, 409, "workdir_locked")
-		} else {
-			writeError(w, 500, "worker_unavailable")
-		}
+		writeError(w, 500, "worker_unavailable")
 		return
 	}
 	s.waitAccepted(w, r, id, ch)
 }
-func stepStage(id string) int {
-	var n int
-	if len(id) != 3 {
-		return 0
-	}
-	if _, err := fmt.Sscanf(id[1:], "%02d", &n); err != nil {
-		return 0
-	}
-	if id != fmt.Sprintf("%c%02d", id[0], n) {
-		return 0
-	}
-	switch id[0] {
-	case 'D':
-		if n >= 1 && n <= 6 {
-			return 3
-		}
-	case 'R':
-		if n >= 1 && n <= 7 {
-			return 4
-		}
-	case 'P':
-		if n >= 1 && n <= 3 {
-			return 4
-		}
-	case 'C':
-		switch {
-		case n >= 1 && n <= 29:
-			return 5
-		case n >= 30 && n <= 35:
-			return 6
-		case n >= 36 && n <= 69:
-			return 7
-		case n >= 70 && n <= 80:
-			return 8
-		}
-	}
-	return 0
+func (s *Server) stepPath(stage int, id string) string {
+	return filepath.Join(s.opts.WorkDir, ".kk-web", "logs", fmt.Sprintf("stage-%d", stage), id+".log")
 }
-func (s *Server) stepPath(id string) (string, bool) {
-	stage := stepStage(id)
-	if stage == 0 {
-		return "", false
+
+type runMarker struct {
+	ID string `json:"id"`
+}
+
+// Called with s.mu held. Once started, the installation owns the work lock.
+func (s *Server) startInstallation(req installRequest, lock *WorkLock) (<-chan string, error) {
+	marker, err := json.Marshal(runMarker{ID: req.RunID})
+	if err != nil {
+		return nil, err
 	}
-	return filepath.Join(s.opts.WorkDir, ".kk-web", "logs", fmt.Sprintf("stage-%d", stage), id+".log"), true
+	if err := atomicPrivateFile(filepath.Join(s.opts.WorkDir, ".kk-web", "run.json"), marker); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(s.ctx)
+	s.runID, s.cancelInstall, s.stopping = req.RunID, cancel, false
+	accepted := make(chan string, 1)
+
+	s.tasks.Add(1)
+	go func() {
+		defer s.tasks.Done()
+		defer cancel()
+		err := s.install(ctx, req, func(m installUpdate) {
+			if m.Accepted {
+				accepted <- "accepted"
+			}
+			s.onInstallUpdate(m)
+		})
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.reconcileRun(req.RunID)
+		lock.Close()
+		s.cancelInstall, s.stopping = nil, false
+		s.events.publish("snapshot", map[string]string{"id": req.RunID})
+		if err != nil {
+			code := "worker_failed"
+			switch {
+			case errors.Is(err, context.Canceled):
+				code = "interrupted"
+			case errors.Is(err, ErrResumeBlocked):
+				code = "resume_blocked"
+			case errors.Is(err, ErrTopologyChanged):
+				code = "topology_changed"
+			case errors.Is(err, ErrArtifactUnavailable):
+				code = "artifact_unavailable"
+			default:
+				switch err.Error() {
+				case "stage_failed", "configuration_invalid", "artifact_unavailable":
+					code = err.Error()
+				}
+			}
+			fmt.Fprintln(s.opts.Output, "安装结束", code)
+			s.events.publish("error", map[string]string{"error": code})
+			select {
+			case accepted <- code:
+			default:
+			}
+		}
+	}()
+	return accepted, nil
+}
+
+func (s *Server) installationStatus() (active, stopping bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cancelInstall != nil, s.stopping
+}
+
+func (s *Server) Close() {
+	s.mu.Lock()
+	s.cancel()
+	if s.cancelInstall != nil {
+		fmt.Fprintln(s.opts.Output, "正在停止安装，等待当前模块结束…")
+	}
+	s.mu.Unlock()
+	s.tasks.Wait()
 }

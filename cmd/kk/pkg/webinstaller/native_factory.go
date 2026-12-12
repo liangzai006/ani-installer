@@ -1,7 +1,6 @@
 package webinstaller
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"os"
@@ -12,8 +11,8 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-// NativeRuntimeFactory constructs the four original KK runtimes after read-only preflight.
-func NativeRuntimeFactory(_ context.Context, cfg *Config, req WorkerRequest) (Runtimes, error) {
+// nativeRuntimes constructs the four original KK runtimes after read-only preflight.
+func nativeRuntimes(cfg *Config, req installRequest) (Runtimes, error) {
 	work, err := filepath.Abs(req.WorkDir)
 	if err != nil {
 		return Runtimes{}, fmt.Errorf("invalid work directory")
@@ -22,34 +21,30 @@ func NativeRuntimeFactory(_ context.Context, cfg *Config, req WorkerRequest) (Ru
 	if err != nil || filepath.Join(base, common.KubeKey) != work {
 		return Runtimes{}, fmt.Errorf("work directory must be the native kubekey directory")
 	}
-	f, err := os.CreateTemp(filepath.Join(work, ".kk-web"), ".worker-config-*.yaml")
+	f, err := os.CreateTemp(filepath.Join(work, ".kk-web"), ".install-config-*.yaml")
 	if err != nil {
-		return Runtimes{}, fmt.Errorf("worker configuration unavailable")
+		return Runtimes{}, fmt.Errorf("installation configuration unavailable")
 	}
 	name := f.Name()
 	defer os.Remove(name)
 	if err = f.Chmod(0600); err != nil {
 		f.Close()
-		return Runtimes{}, fmt.Errorf("worker configuration unavailable")
+		return Runtimes{}, fmt.Errorf("installation configuration unavailable")
 	}
 	if _, err = f.Write(cfg.YAML); err != nil {
 		f.Close()
-		return Runtimes{}, fmt.Errorf("worker configuration unavailable")
+		return Runtimes{}, fmt.Errorf("installation configuration unavailable")
 	}
 	if err = f.Close(); err != nil {
-		return Runtimes{}, fmt.Errorf("worker configuration unavailable")
+		return Runtimes{}, fmt.Errorf("installation configuration unavailable")
 	}
 	args := common.Argument{FilePath: name, Artifact: req.Artifact, StorageMode: req.StorageMode, SkipConfirmCheck: true, DownloadCommand: func(string, string) string { return "false" }}
-	if req.StorageMode == "local" {
-		enabled := true
-		args.DeployLocalStorage = &enabled
-	}
 	makeRuntime := func() (*common.KubeRuntime, error) {
 		rt, e := common.NewKubeRuntime(common.File, args)
 		if e != nil {
 			return nil, fmt.Errorf("runtime initialization failed")
 		}
-		// The worker emits module logs through the redacted protocol hook.
+		// Module logs go to the terminal and the UI through the redaction hook.
 		if logger.Log != nil {
 			if l, ok := logger.Log.FieldLogger.(*logrus.Logger); ok {
 				l.ReplaceHooks(make(logrus.LevelHooks))

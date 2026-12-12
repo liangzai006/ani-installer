@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 # Bind the supplied 1.6.0 profile configuration to this installation's images.
 set -euo pipefail
-source "${1:?parameters.sh}"
 mkdir -p "$ANI_WORK_DIR/compile" "$ANI_WORK_DIR/material-facts"
-source_dir="$ANI_WORK_DIR/kfp-wheels/material-sources/training"
+source_dir="$ANI_COMPILER_HOME/training"
 general_entry=$(sha256sum "$source_dir/train_mlp.py" | cut -d' ' -f1)
 finetuning_entry=$(sha256sum "$source_dir/finetuning/finetune_entry.py" | cut -d' ' -f1)
 mapping=$(sha256sum "$source_dir/finetuning/configuration.py" | cut -d' ' -f1)
-baseline="$ANI_WORK_DIR/pipelines/reference-configs.json"
+baseline="$ANI_COMPILER_HOME/pipelines/reference-configs.json"
 images="$ANI_WORK_DIR/image-references.json"
 mirrors="$ANI_WORK_DIR/mirrored-images.json"
 for profile in modeldev-mlp-cpu modeldev-mlp-gpu modeldev-sft-lora-cpu modeldev-sft-lora-gpu; do

@@ -13,6 +13,7 @@ import (
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/clusteridentity"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/common"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/cache"
+	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/connector"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/files"
 	kkube "github.com/kubesphere/kubekey/v3/cmd/kk/pkg/kubernetes"
 	corev1 "k8s.io/api/core/v1"
@@ -126,11 +127,33 @@ func Hydrate(_ context.Context, o HydrateOptions) error {
 	}
 	return nil
 }
-func readBinaries(rt *common.KubeRuntime) (map[string]map[string]*files.KubeBinary, error) {
-	version := rt.Cluster.Kubernetes.Version
+
+type binaryVersion struct{ name, version string }
+
+func clusterBinaryVersions(spec *api.ClusterSpec, withBuildx bool) []binaryVersion {
+	version := spec.Kubernetes.Version
 	if version == "" {
 		version = api.DefaultKubeVersion
 	}
+	list := []binaryVersion{{"kubeadm", version}, {"kubelet", version}, {"kubectl", version}, {"helm", api.DefaultHelmVersion}, {"kubecni", api.DefaultCniVersion}, {"crictl", api.DefaultCrictlVersion}, {"etcd", api.DefaultEtcdVersion}}
+	if spec.Kubernetes.ContainerManager == api.Docker {
+		list = append(list, binaryVersion{"docker", api.DefaultDockerVersion})
+		if spec.Kubernetes.IsAtLeastV124() {
+			list = append(list, binaryVersion{"cri-dockerd", api.DefaultCriDockerdVersion})
+		}
+		if withBuildx {
+			list = append(list, binaryVersion{common.Buildx, api.DefaultBuildxVersion})
+		}
+	} else if spec.Kubernetes.ContainerManager == api.Containerd {
+		list = append(list, binaryVersion{"containerd", api.DefaultContainerdVersion}, binaryVersion{"runc", api.DefaultRuncVersion})
+	}
+	if spec.Network.Plugin == "calico" {
+		list = append(list, binaryVersion{"calicoctl", api.DefaultCalicoVersion})
+	}
+	return list
+}
+
+func readBinaries(rt *common.KubeRuntime) (map[string]map[string]*files.KubeBinary, error) {
 	arches := map[string]bool{}
 	for _, host := range rt.Cluster.Hosts {
 		if host.Arch != "amd64" && host.Arch != "arm64" {
@@ -143,24 +166,8 @@ func readBinaries(rt *common.KubeRuntime) (map[string]map[string]*files.KubeBina
 	}
 	out := map[string]map[string]*files.KubeBinary{}
 	for arch := range arches {
-		type item struct{ name, version string }
-		list := []item{{"kubeadm", version}, {"kubelet", version}, {"kubectl", version}, {"helm", api.DefaultHelmVersion}, {"kubecni", api.DefaultCniVersion}, {"crictl", api.DefaultCrictlVersion}, {"etcd", api.DefaultEtcdVersion}}
-		if rt.Cluster.Kubernetes.ContainerManager == api.Docker {
-			list = append(list, item{"docker", api.DefaultDockerVersion})
-			if rt.Cluster.Kubernetes.IsAtLeastV124() {
-				list = append(list, item{"cri-dockerd", api.DefaultCriDockerdVersion})
-			}
-			if rt.Arg.WithBuildx {
-				list = append(list, item{common.Buildx, api.DefaultBuildxVersion})
-			}
-		} else if rt.Cluster.Kubernetes.ContainerManager == api.Containerd {
-			list = append(list, item{"containerd", api.DefaultContainerdVersion}, item{"runc", api.DefaultRuncVersion})
-		}
-		if rt.Cluster.Network.Plugin == "calico" {
-			list = append(list, item{"calicoctl", api.DefaultCalicoVersion})
-		}
 		out[arch] = map[string]*files.KubeBinary{}
-		for _, entry := range list {
+		for _, entry := range clusterBinaryVersions(rt.Cluster, rt.Arg.WithBuildx) {
 			b := files.NewKubeBinary(entry.name, arch, entry.version, rt.GetWorkDir(), nil)
 			if err := b.SHA256Check(); err != nil {
 				return nil, fmt.Errorf("binary %s (%s) unavailable or checksum invalid", entry.name, arch)
@@ -187,8 +194,12 @@ func ObserveRuntimeCluster(ctx context.Context, rt *common.KubeRuntime) (Cluster
 		return ClusterObservation{}, fmt.Errorf("control-plane node unavailable")
 	}
 	m := masters[0]
-	host := api.HostCfg{Name: m.GetName(), Address: m.GetAddress(), Port: m.GetPort(), User: m.GetUser(), Password: m.GetPassword(), PrivateKey: m.GetPrivateKey(), PrivateKeyPath: m.GetPrivateKeyPath()}
-	marker, err := ProbeSSH(ctx, host, "sudo -n sh -c 'if [ -e /etc/kubernetes/admin.conf ] || [ -e /etc/kubernetes/manifests/kube-apiserver.yaml ]; then printf present; else printf absent; fi'")
+	conn, err := rt.GetConnector().Connect(m)
+	if err != nil {
+		return ClusterObservation{}, fmt.Errorf("connect to control-plane: %w", err)
+	}
+	runner := &connector.Runner{Conn: conn, Host: m}
+	marker, err := runner.SudoCmd("if [ -e /etc/kubernetes/admin.conf ] || [ -e /etc/kubernetes/manifests/kube-apiserver.yaml ]; then printf present; else printf absent; fi", false)
 	if err != nil {
 		return ClusterObservation{}, fmt.Errorf("cluster state unavailable")
 	}
@@ -199,11 +210,11 @@ func ObserveRuntimeCluster(ctx context.Context, rt *common.KubeRuntime) (Cluster
 	default:
 		return ClusterObservation{}, fmt.Errorf("cluster state unknown")
 	}
-	remoteUID, err := ProbeSSH(ctx, host, "sudo -n /usr/local/bin/kubectl --kubeconfig=/etc/kubernetes/admin.conf get namespace kube-system -o jsonpath='{.metadata.uid}'")
+	remoteUID, err := runner.SudoCmd("/usr/local/bin/kubectl --kubeconfig=/etc/kubernetes/admin.conf get namespace kube-system -o jsonpath='{.metadata.uid}'", false)
 	if err != nil || strings.TrimSpace(remoteUID) == "" {
 		return ClusterObservation{}, fmt.Errorf("cluster UID unavailable")
 	}
-	kubeconfig, err := ProbeSSH(ctx, host, "sudo -n cat /etc/kubernetes/admin.conf")
+	kubeconfig, err := runner.SudoCmd("cat /etc/kubernetes/admin.conf", false)
 	if err != nil {
 		return ClusterObservation{}, fmt.Errorf("cluster kubeconfig unavailable")
 	}
@@ -223,6 +234,13 @@ func ObserveRuntimeCluster(ctx context.Context, rt *common.KubeRuntime) (Cluster
 	return observation, nil
 }
 
+func registryBinaryVersions(registryType string) []binaryVersion {
+	if registryType == common.Harbor {
+		return []binaryVersion{{"harbor", api.DefaultHarborVersion}, {"docker", api.DefaultDockerVersion}, {"compose", api.DefaultDockerComposeVersion}}
+	}
+	return []binaryVersion{{"registry", api.DefaultRegistryVersion}}
+}
+
 func readRegistryBinaries(rt *common.KubeRuntime) (map[string]map[string]*files.KubeBinary, error) {
 	hosts := rt.GetHostsByRole(common.Registry)
 	if len(hosts) == 0 {
@@ -232,13 +250,8 @@ func readRegistryBinaries(rt *common.KubeRuntime) (map[string]map[string]*files.
 	if arch != "amd64" && arch != "arm64" {
 		return nil, fmt.Errorf("registry architecture unavailable")
 	}
-	type item struct{ name, version string }
-	list := []item{{"registry", api.DefaultRegistryVersion}}
-	if rt.Cluster.Registry.Type == common.Harbor {
-		list = []item{{"harbor", api.DefaultHarborVersion}, {"docker", api.DefaultDockerVersion}, {"compose", api.DefaultDockerComposeVersion}}
-	}
 	out := map[string]*files.KubeBinary{}
-	for _, entry := range list {
+	for _, entry := range registryBinaryVersions(rt.Cluster.Registry.Type) {
 		b := files.NewKubeBinary(entry.name, arch, entry.version, rt.GetWorkDir(), nil)
 		if err := b.SHA256Check(); err != nil {
 			return nil, fmt.Errorf("registry binary %s (%s) unavailable or checksum invalid", entry.name, arch)

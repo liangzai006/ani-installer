@@ -1,6 +1,7 @@
 package webinstaller
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -22,6 +23,7 @@ type stubModule struct {
 	calls        int
 	failOnce     bool
 	lines        []string
+	outputChunks []string
 	errorMessage string
 }
 
@@ -29,6 +31,9 @@ func (m *stubModule) Run(r *ending.ModuleResult) {
 	m.calls++
 	for _, line := range m.lines {
 		logger.Log.Infof("%s", line)
+	}
+	for _, chunk := range m.outputChunks {
+		_, _ = io.WriteString(m.Runtime.(*common.KubeRuntime).InstallOutput, chunk)
 	}
 	if m.failOnce && m.calls == 1 {
 		message := m.errorMessage
@@ -59,12 +64,13 @@ func TestModuleEventsAndErrorsHideCredentials(t *testing.T) {
 		t.Fatal(err)
 	}
 	secrets := []string{"ssh-secret-293", "abcdef.0123456789abcdef", "postgres://admin:db-secret@db/app", "key-body-value"}
-	m := &stubModule{failOnce: true, errorMessage: secrets[0], lines: []string{secrets[0], secrets[1], secrets[2], "-----BEGIN PRIVATE KEY-----", secrets[3], "-----END PRIVATE KEY-----"}}
+	m := &stubModule{failOnce: true, errorMessage: secrets[0], lines: []string{secrets[0], secrets[1], secrets[2], "stdout: [LocalHost]\n-----BEGIN PRIVATE KEY-----\n" + secrets[3] + "\n-----END PRIVATE KEY-----\nHelm finished\n"}}
+	m.outputChunks = []string{"password=ssh-secret-", "293\nCopying blob sha256:123\n", "Last output without newline"}
 	p := &managedPipeline{pipeline: &pipeline.Pipeline{Name: "test", Runtime: &common.KubeRuntime{}, SkipPrintLogo: true}, modules: []module.Module{m}, prefix: "C"}
 	var events []string
 	cfg := &Config{Cluster: api.Cluster{Spec: api.ClusterSpec{Hosts: []api.HostCfg{{Password: secrets[0]}}}}}
 	e := &Executor{options: ExecutorOptions{LogDir: dir, Store: store, OnEvent: func(event Event) { events = append(events, event.Line) }}, redactor: newRedactor(cfg), next: 3, completed: map[string]bool{}, stages: map[int][]stageSection{3: {{source: p, start: 0, end: 1}}}}
-	_, runErr := e.RunStage(3)
+	_, runErr := e.RunStage(context.Background(), 3)
 	if runErr == nil {
 		t.Fatal("expected failure")
 	}
@@ -75,6 +81,11 @@ func TestModuleEventsAndErrorsHideCredentials(t *testing.T) {
 	stateBytes, err := os.ReadFile(filepath.Join(dir, ".kk-web", "state.json"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, line := range []string{"Helm finished", "Copying blob sha256:123", "Last output without newline"} {
+		if !strings.Contains(string(log), line) || !strings.Contains(strings.Join(events, "\n"), line) {
+			t.Fatalf("output missing from step log or events: %s", line)
+		}
 	}
 	combined := string(log) + string(stateBytes) + strings.Join(events, "\n") + runErr.Error()
 	for _, secret := range secrets {
@@ -100,13 +111,13 @@ func TestStageRetryKeepsCompletedModules(t *testing.T) {
 	}
 	p := &managedPipeline{pipeline: &pipeline.Pipeline{Name: "test", Runtime: rt, SkipPrintLogo: true}, modules: []module.Module{first, second}, prefix: "C"}
 	e := &Executor{options: ExecutorOptions{LogDir: dir, Store: store}, next: 3, completed: map[string]bool{}, stages: map[int][]stageSection{3: {{source: p, start: 0, end: 2}}}}
-	if _, err := e.RunStage(4); err == nil {
+	if _, err := e.RunStage(context.Background(), 4); err == nil {
 		t.Fatal("allowed out-of-order stage")
 	}
-	if _, err := e.RunStage(3); err == nil {
+	if _, err := e.RunStage(context.Background(), 3); err == nil {
 		t.Fatal("expected first failure")
 	}
-	if _, err := e.RunStage(3); err != nil {
+	if _, err := e.RunStage(context.Background(), 3); err != nil {
 		t.Fatal(err)
 	}
 	if first.calls != 1 || second.calls != 2 {

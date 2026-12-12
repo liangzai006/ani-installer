@@ -1,6 +1,6 @@
 # ANI 在 KubeKey 3.1 上的安装
 
-本地 Web 安装入口：`kk web --work-dir <原安装目录>`。使用方式和代码说明见 [Web 安装入口](WEB-INSTALLER.md)。
+从安装目录执行 `./kk web` 启动本地安装向导。使用方式和代码说明见 [Web 安装入口](WEB-INSTALLER.md)。
 
 ANI 安装代码按组件放在 `cmd/kk/pkg/ani/<组件>/`：各自的 `module.go` 声明任务，`tasks.go` 实现安装动作；数据库、证书或运行准备代码与所属组件同目录。创建集群和增删节点直接引用组件 Module。公共材料路径、Registry 参数及执行工具留在 `internal/shared`，其中没有组件安装任务。安装动作不再通过组件名称分支或拼接 Chart/Release 名称。
 
@@ -104,7 +104,7 @@ Resource、Inference 和 Governance 主镜像通过原生 `spec.images` 收集�
 
 临时镜像与其他业务镜像共用原有源仓库 `docker.changqingyun.cn/ani`。离线导入沿原生规则替换源 Registry，保留 `ani/<镜像名>:<tag>`；Chart 的 `global.imageRegistry` 使用同样映射。Governance Admin、Inference gateway-authz 及其他普通业务镜像仍使用 `1.7.4-20261204`。ModelDev 的六个镜像保留其编译和材料合同要求的不可变引用，使用本批 amd64 镜像；不对其他服务增加 digest 优先逻辑。
 
-ModelDev 来源为 CNB 提交 `ac7d034cb9100e75b2e7bf3cd2ea2ef131e8c34e`，编译器、来源记录、CPU/GPU 能力报告与本批镜像配套；离线 Python 归档内实际使用的入口及材料生成器未变化，复用原归档。安装只编译四套 KFP 模板和准备材料，平台配置的 Pipeline/Version ID 留空。首次使用前手动发布现场 IR，ModelDev 在租户 Ensure 时解析实际登记，无需回填 ID 或重启。安装期间不启动训练镜像检查或训练任务。
+ModelDev 来源为 CNB 提交 `ac7d034cb9100e75b2e7bf3cd2ea2ef131e8c34e`，编译器、来源记录、CPU/GPU 能力报告与本批镜像配套。原生清单收集 ModelDev 编译镜像，安装时由集群内 Job 编译四套 KFP 模板并生成材料。平台配置的 Pipeline/Version ID 留空。首次使用前手动发布现场 IR，ModelDev 在租户 Ensure 时解析实际登记，无需回填 ID 或重启。安装期间不启动训练镜像检查或训练任务。
 
 Chart（含默认 values）和 ModelDev 材料通过原有 artifact 收集；离线镜像使用镜像名称，不单独维护工具镜像 tar。系统包继续通过 `system.debs`、依赖 ISO 和 `--with-packages` 安装。
 

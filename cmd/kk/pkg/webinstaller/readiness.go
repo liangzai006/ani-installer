@@ -14,7 +14,7 @@ import (
 )
 
 // ClusterReadiness reads Kubernetes node and component status without creating resources.
-func ClusterReadiness(rt *common.KubeRuntime) error {
+func ClusterReadiness(ctx context.Context, rt *common.KubeRuntime) error {
 	cfg, err := clientcmd.BuildConfigFromFlags("", filepath.Join(rt.GetWorkDir(), "config-"+rt.GetObjName()))
 	if err != nil {
 		return err
@@ -23,7 +23,7 @@ func ClusterReadiness(rt *common.KubeRuntime) error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 	var last error
 	for {

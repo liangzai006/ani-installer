@@ -7,11 +7,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"sync"
-	"time"
 
 	api "github.com/kubesphere/kubekey/v3/cmd/kk/apis/kubekey/v1alpha2"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/config/templates"
@@ -20,29 +20,22 @@ import (
 )
 
 type ServerOptions struct {
-	WorkDir         string
-	WorkerPath      string
-	WorkerArguments []string
-	Preflight       func(*Config, PreflightOptions) []Finding
-}
-type preflightReport struct {
-	ID          string    `json:"id"`
-	Status      string    `json:"status"`
-	Findings    []Finding `json:"findings"`
-	ConfigSHA   string    `json:"-"`
-	TopologySHA string    `json:"-"`
-	DraftSHA    string    `json:"-"`
-	Passed      bool      `json:"passed"`
+	WorkDir string
+	Output  io.Writer
 }
 type Server struct {
-	opts             ServerOptions
-	mu               sync.Mutex
-	reports          map[string]*preflightReport
-	preflightRunning bool
-	runID            string
-	events           *eventBuffer
-	worker           *workerProcess
-	redact           *redactor
+	opts          ServerOptions
+	probeMu       sync.Mutex
+	mu            sync.Mutex
+	runID         string
+	events        *eventBuffer
+	ctx           context.Context
+	cancel        context.CancelFunc
+	cancelInstall context.CancelFunc
+	stopping      bool
+	tasks         sync.WaitGroup
+	install       func(context.Context, installRequest, func(installUpdate)) error
+	redact        *redactor
 }
 
 func NewServer(opts ServerOptions) (*Server, error) {
@@ -54,33 +47,50 @@ func NewServer(opts ServerOptions) (*Server, error) {
 	if filepath.Base(work) != "kubekey" {
 		return nil, fmt.Errorf("workdir_must_be_kubekey")
 	}
-	if opts.WorkerPath == "" {
-		exe, err := os.Executable()
-		if err != nil {
-			return nil, fmt.Errorf("worker_unavailable")
-		}
-		opts.WorkerPath = filepath.Join(filepath.Dir(exe), "kk-web-worker")
+	ctx, cancel := context.WithCancel(context.Background())
+	if opts.Output == nil {
+		opts.Output = io.Discard
 	}
-	if opts.Preflight == nil {
-		opts.Preflight = func(c *Config, o PreflightOptions) []Finding {
-			return Preflight(context.Background(), &c.Cluster, o, nil)
-		}
-	}
-	s := &Server{opts: opts, reports: map[string]*preflightReport{}, events: newEventBuffer(1024)}
-	s.worker = &workerProcess{workDir: work, executable: opts.WorkerPath, arguments: opts.WorkerArguments, onMessage: s.onWorkerMessage}
-	var marker workerIdentity
+	s := &Server{ctx: ctx, cancel: cancel, install: runInstallation, opts: opts, events: newEventBuffer(1024)}
+	var marker runMarker
 	if b, err := os.ReadFile(filepath.Join(work, ".kk-web", "run.json")); err == nil && json.Unmarshal(b, &marker) == nil {
 		s.runID = marker.ID
-		if s.worker.matches(&marker) {
-			s.worker.reconnect(marker)
-			s.watchRecoveredWorker(marker.ID)
-		} else if lock, err := AcquireWorkLock(work); err == nil {
-			_, _ = OpenStore(work)
-			_ = lock.Close()
+		if lock, err := AcquireWorkLock(work); err == nil {
+			s.reconcileRun(marker.ID)
+			lock.Close()
+		} else {
+			cancel()
+			return nil, err
 		}
 	}
 	return s, nil
 }
+
+// Caller holds the work lock and has exclusive access to the run.
+func (s *Server) reconcileRun(id string) {
+	markerPath := filepath.Join(s.opts.WorkDir, ".kk-web", "run.json")
+	raw, err := os.ReadFile(markerPath)
+	var marker runMarker
+	if err != nil || json.Unmarshal(raw, &marker) != nil || marker.ID != id {
+		return
+	}
+	store, err := OpenStore(s.opts.WorkDir)
+	if err != nil {
+		return
+	}
+	state, err := store.Snapshot()
+	if err != nil {
+		return
+	}
+	if state == nil {
+		if os.Remove(markerPath) == nil {
+			s.runID = ""
+		}
+	} else if state.Error != nil && state.Error.Code == "interrupted" {
+		s.events.publish("error", map[string]string{"error": "interrupted"})
+	}
+}
+
 func newID() (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
@@ -88,6 +98,15 @@ func newID() (string, error) {
 	}
 	return hex.EncodeToString(b[:]), nil
 }
+func yamlField(node *yaml.Node, key string) *yaml.Node {
+	if n := mappingField(node, key); n != nil {
+		return n
+	}
+	value := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	node.Content = append(node.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, value)
+	return value
+}
+
 func defaultDraft() (Draft, error) {
 	raw, err := templates.GenerateCluster(&templates.Options{Name: "ani", KubeVersion: api.DefaultKubeVersion, ContainerManager: "containerd"})
 	if err != nil {
@@ -97,32 +116,31 @@ func defaultDraft() (Draft, error) {
 	if err = yaml.Unmarshal([]byte(raw), &doc); err != nil {
 		return Draft{}, err
 	}
-	field := func(n *yaml.Node, key string) *yaml.Node {
-		if n == nil {
-			return nil
+	spec := yamlField(doc.Content[0], "spec")
+	network := yamlField(spec, "network")
+	kcn := yamlField(network, "kcn")
+	registry := yamlField(spec, "registry")
+	defaults := []struct {
+		node  *yaml.Node
+		key   string
+		value any
+	}{
+		{spec, "hosts", []any{}},
+		{spec, "roleGroups", map[string][]string{"etcd": {}, "control-plane": {}, "worker": {}, "registry": {}}},
+		{yamlField(spec, "controlPlaneEndpoint"), "internalLoadbalancer", api.Haproxy},
+		{yamlField(yamlField(spec, "storage"), "ceph"), "nodes", []any{}},
+		{kcn, "managementInterface", ""},
+		{kcn, "encapNetworks", []string{}},
+		{kcn, "intranetNetworks", []string{yamlField(network, "kubePodsCIDR").Value, yamlField(network, "kubeServiceCIDR").Value}},
+		{yamlField(spec, "dns"), "dnsEtcHosts", ""},
+		{registry, "auths", map[string]map[string]string{
+			yamlField(registry, "privateRegistry").Value: {"username": "admin", "password": "Harbor12345"},
+		}},
+	}
+	for _, entry := range defaults {
+		if err := yamlField(entry.node, entry.key).Encode(entry.value); err != nil {
+			return Draft{}, fmt.Errorf("encode default %s: %w", entry.key, err)
 		}
-		for i := 0; i+1 < len(n.Content); i += 2 {
-			if n.Content[i].Value == key {
-				return n.Content[i+1]
-			}
-		}
-		return nil
-	}
-	spec := field(doc.Content[0], "spec")
-	if n := field(spec, "hosts"); n != nil {
-		_ = n.Encode([]any{})
-	}
-	if n := field(spec, "roleGroups"); n != nil {
-		_ = n.Encode(map[string][]string{"etcd": {}, "control-plane": {}, "worker": {}, "registry": {}})
-	}
-	if n := field(field(field(spec, "storage"), "ceph"), "nodes"); n != nil {
-		_ = n.Encode([]any{})
-	}
-	if n := field(field(spec, "dns"), "dnsEtcHosts"); n != nil {
-		_ = n.Encode("")
-	}
-	if n := field(field(field(spec, "network"), "kcn"), "managementInterface"); n != nil {
-		_ = n.Encode("")
 	}
 	var out bytes.Buffer
 	encoder := yaml.NewEncoder(&out)
@@ -133,13 +151,19 @@ func defaultDraft() (Draft, error) {
 	if err = encoder.Close(); err != nil {
 		return Draft{}, err
 	}
-	return Draft{YAML: out.String(), StorageMode: "ceph", InitializeRegistry: true}, nil
+	return Draft{configForm: configForm{YAML: out.String()}}, nil
 }
 func (s *Server) draft() (Draft, error) {
 	d, err := readDraft(s.opts.WorkDir)
-	if os.IsNotExist(err) {
-		return defaultDraft()
+	if err == nil && s.runID != "" {
+		// Resume the installation with the options it originally used.
+		return d, nil
 	}
+	if os.IsNotExist(err) {
+		d, err = defaultDraft()
+	}
+	d.StorageMode = "ceph"
+	d.InitializeRegistry = true
 	return d, err
 }
 func (s *Server) hasRun(id string) bool {
@@ -153,8 +177,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/config", s.getConfig)
 	mux.HandleFunc("PUT /api/v1/config", s.putConfig)
 	mux.HandleFunc("POST /api/v1/config/validate", s.validateConfig)
-	mux.HandleFunc("POST /api/v1/preflight", s.startPreflight)
-	mux.HandleFunc("GET /api/v1/preflight/{id}", s.getPreflight)
 	mux.HandleFunc("POST /api/v1/runs", s.startRun)
 	mux.HandleFunc("GET /api/v1/runs/{id}", s.getRun)
 	mux.HandleFunc("POST /api/v1/runs/{id}/resume", s.resumeRun)
@@ -162,6 +184,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/runs/{id}/stop", s.stopRun)
 	mux.HandleFunc("GET /api/v1/runs/{id}/steps/{step}/logs", s.getLogs)
 	mux.HandleFunc("GET /api/v1/runs/{id}/events", func(w http.ResponseWriter, r *http.Request) { s.serveEvents(w, r, r.PathValue("id")) })
+	mux.HandleFunc("GET /api/v1/files", s.listFiles)
+	mux.HandleFunc("POST /api/v1/nodes/parse", parseNodeAddresses)
+	mux.HandleFunc("POST /api/v1/storage/disks", s.probeHosts(storageDisks))
+	mux.HandleFunc("POST /api/v1/network/interfaces", s.probeHosts(networkInterfaces))
+	if ui, err := uiHandler(); err == nil {
+		mux.Handle("GET /", ui)
+	}
 	return mux
 }
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -186,7 +215,29 @@ func (s *Server) bootstrap(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "bootstrap_unavailable")
 		return
 	}
-	writeJSON(w, 200, map[string]any{"yaml": yaml, "versions": kubernetes.SupportedK8sVersionList(), "workDir": s.opts.WorkDir, "offline": true, "storageMode": "ceph", "initializeRegistry": true})
+	writeJSON(w, 200, map[string]any{
+		"yaml": yaml, "versions": kubernetes.SupportedK8sVersionList(), "workDir": s.opts.WorkDir,
+		"installDir": filepath.Dir(s.opts.WorkDir), "runID": s.currentRunID(), "offline": true,
+		"defaults": map[string]any{
+			"spec.controlPlaneEndpoint.domain":       api.DefaultLBDomain,
+			"spec.controlPlaneEndpoint.port":         api.DefaultLBPort,
+			"spec.controlPlaneEndpoint.kubevip.mode": api.DefaultKubeVipMode,
+			"spec.kubernetes.version":                api.DefaultKubeVersion,
+			"spec.kubernetes.clusterName":            api.DefaultClusterName,
+			"spec.kubernetes.dnsDomain":              api.DefaultDNSDomain,
+			"spec.kubernetes.proxyMode":              api.DefaultProxyMode,
+			"spec.kubernetes.maxPods":                api.DefaultMaxPods,
+			"spec.kubernetes.podPidsLimit":           api.DefaultPodPidsLimit,
+			"spec.kubernetes.nodeCidrMaskSize":       api.DefaultNodeCidrMaskSize,
+			"spec.kubernetes.nodeCidrMaskSizeIPv6":   api.DefaultNodeCidrMaskSizeIPv6,
+			"spec.etcd.type":                         api.KubeKey,
+			"spec.etcd.backupDir":                    api.DefaultEtcdBackupDir,
+			"spec.etcd.backupScript":                 api.DefaultEtcdBackupScriptDir,
+			"spec.etcd.backupPeriod":                 api.DefaultEtcdBackupPeriod,
+			"spec.etcd.keepBackupNumber":             api.DefaultKeepBackNumber,
+			"spec.system.timezone":                   api.DefaultTimezone,
+		},
+	})
 }
 func (s *Server) snapshotEvent(id string) any {
 	state, _ := ReadState(s.opts.WorkDir)
@@ -195,22 +246,15 @@ func (s *Server) snapshotEvent(id string) any {
 	if state != nil {
 		for _, stage := range state.Stages {
 			for _, step := range stage.Steps {
-				path, ok := s.stepPath(step.ID)
-				if ok {
-					if st, err := os.Stat(path); err == nil {
-						offsets[step.ID] = st.Size()
-					}
+				if st, err := os.Stat(s.stepPath(stage.Number, step.ID)); err == nil {
+					offsets[step.ID] = st.Size()
 				}
 			}
 		}
 	}
 	return map[string]any{"id": id, "state": state, "logOffsets": offsets}
 }
-func (s *Server) onWorkerMessage(m WorkerMessage) {
-	if m.Heartbeat {
-		s.events.publish("heartbeat", map[string]any{"time": time.Now().UTC()})
-		return
-	}
+func (s *Server) onInstallUpdate(m installUpdate) {
 	if m.Event != nil {
 		e := *m.Event
 		s.mu.Lock()
@@ -234,14 +278,17 @@ func (s *Server) onWorkerMessage(m WorkerMessage) {
 			} else {
 				e.Line = "[REDACTED]"
 			}
+			fmt.Fprintln(s.opts.Output, e.Line)
 			s.events.publish("log", e)
 		} else if e.Step != "" {
 			kind := "module.finished"
 			if e.Status == "Running" {
 				kind = "module.started"
 			}
+			fmt.Fprintf(s.opts.Output, "[Stage %d] %s %s\n", e.Stage, e.Step, e.Status)
 			s.events.publish(kind, e)
 		} else {
+			fmt.Fprintf(s.opts.Output, "[Stage %d] %s\n", e.Stage, e.Status)
 			s.events.publish("snapshot", s.snapshotEvent(s.currentRunID()))
 		}
 	}
@@ -263,62 +310,16 @@ func (s *Server) onWorkerMessage(m WorkerMessage) {
 			s.events.publish("node.result", map[string]string{"step": step, "node": node, "status": status})
 		}
 	}
-	if m.Error != "" {
-		s.events.publish("error", map[string]string{"error": safeWorkerError(m.Error)})
-	}
 }
-func (s *Server) currentRunID() string { s.mu.Lock(); defer s.mu.Unlock(); return s.runID }
-func safeWorkerError(code string) string {
-	switch code {
-	case "workdir_locked", "topology_changed", "artifact_unavailable", "resume_blocked", "stage_failed", "preflight_failed", "configuration_invalid", "interrupted":
-		return code
-	}
-	return "worker_failed"
-}
-
-// A reattached server cannot inherit the original event pipe. Rebuild notifications
-// from the worker's persisted state and step logs while that process is alive.
-func (s *Server) watchRecoveredWorker(id string) {
-	go func() {
-		offsets := map[string]int64{}
-		var lastState []byte
-		for {
-			state, _ := ReadState(s.opts.WorkDir)
-			if state != nil {
-				raw, _ := json.Marshal(state)
-				if !bytes.Equal(raw, lastState) {
-					s.events.publish("snapshot", s.snapshotEvent(id))
-					lastState = raw
-				}
-				s.mu.Lock()
-				draft, err := s.draft()
-				s.mu.Unlock()
-				if err == nil {
-					cfg, err := ParseConfig([]byte(draft.YAML))
-					if err == nil {
-						for _, stage := range state.Stages {
-							for _, step := range stage.Steps {
-								path, ok := s.stepPath(step.ID)
-								if !ok {
-									continue
-								}
-								text, next, _, err := readLog(path, offsets[step.ID], step.Status == Succeeded || step.Status == Failed, newRedactor(cfg))
-								if err == nil {
-									offsets[step.ID] = next
-									if text != "" {
-										s.events.publish("log", Event{Stage: stage.Number, Step: step.ID, Line: text})
-									}
-								}
-							}
-						}
-					}
-				}
+func (s *Server) currentRunID() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.runID != "" {
+		if s.cancelInstall == nil {
+			if _, err := os.Stat(filepath.Join(s.opts.WorkDir, ".kk-web", "state.json")); os.IsNotExist(err) {
+				return ""
 			}
-			active, _ := s.worker.active()
-			if !active {
-				return
-			}
-			time.Sleep(time.Second)
 		}
-	}()
+	}
+	return s.runID
 }

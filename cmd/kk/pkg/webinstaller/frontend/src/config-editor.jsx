@@ -5,7 +5,7 @@ export function NativeConfigEditor({ value, error, onChange }) {
   return (
     <>
       <p className="muted">
-        表单与 YAML 使用同一份配置。导出文件包含节点认证信息，请妥善保存。
+        导出文件保留当前 YAML 中填写的凭据和脱敏占位符。
       </p>
       <Input.TextArea
         aria-label="Cluster YAML"

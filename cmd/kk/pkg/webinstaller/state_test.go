@@ -26,6 +26,14 @@ func TestStateTransitionsAndRecovery(t *testing.T) {
 			if err := s.BeginStage(stage); err != nil {
 				return err
 			}
+			for _, step := range s.Stages[stage-1].Steps {
+				if err := s.BeginStep(stage, step.ID); err != nil {
+					return err
+				}
+				if err := s.EndStep(stage, step.ID, false, "", nil, false); err != nil {
+					return err
+				}
+			}
 			return s.EndStage(stage, false)
 		}); err != nil {
 			t.Fatal(err)

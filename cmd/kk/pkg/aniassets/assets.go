@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/connector"
@@ -35,6 +36,13 @@ var materialPaths = []string{
 	"charts/notebook-controller",
 }
 
+const ModelDevCompilerImage = "docker.changqingyun.cn/ani/modeldev-compiler:main-ac7d034-kfp2.16.0"
+
+// MaterialPaths returns the ANI paths staged by the native artifact exporter.
+func MaterialPaths() []string {
+	return slices.Clone(materialPaths)
+}
+
 func CopyToArtifact(source, destination string) error {
 	for _, name := range materialPaths {
 		root := filepath.Join(source, name)
@@ -51,6 +59,9 @@ func CopyToArtifact(source, destination string) error {
 			}
 			target := filepath.Join(destination, rel)
 			if entry.IsDir() {
+				if rel == filepath.Join("modeldev", "compiler") {
+					return filepath.SkipDir
+				}
 				return os.MkdirAll(target, 0700)
 			}
 			if !entry.Type().IsRegular() {

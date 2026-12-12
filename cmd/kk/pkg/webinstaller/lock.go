@@ -67,48 +67,6 @@ func (l *WorkLock) Close() error {
 	return err
 }
 
-// transfer closes only the parent's descriptor; the child keeps the flock.
-func (l *WorkLock) transfer() error {
-	var err error
-	l.once.Do(func() {
-		lockMu.Lock()
-		defer lockMu.Unlock()
-		err = l.file.Close()
-		delete(heldLocks, l.path)
-	})
-	return err
-}
-
-func adoptWorkLock(workDir string, fd uintptr) (*WorkLock, error) {
-	path, err := filepath.Abs(filepath.Join(workDir, ".kk-web", "lock"))
-	if err != nil {
-		return nil, err
-	}
-	f := os.NewFile(fd, "workdir-lock")
-	if f == nil {
-		return nil, ErrWorkDirLocked
-	}
-	actual, err := f.Stat()
-	if err != nil {
-		f.Close()
-		return nil, ErrWorkDirLocked
-	}
-	expected, err := os.Stat(path)
-	if err != nil || !os.SameFile(actual, expected) {
-		f.Close()
-		return nil, ErrWorkDirLocked
-	}
-	if err := unix.Flock(int(fd), unix.LOCK_EX|unix.LOCK_NB); err != nil {
-		f.Close()
-		return nil, ErrWorkDirLocked
-	}
-	unix.CloseOnExec(int(fd))
-	lockMu.Lock()
-	heldLocks[path] = true
-	lockMu.Unlock()
-	return &WorkLock{path: path, file: f}, nil
-}
-
 type topologyNode struct {
 	Name            string `json:"name"`
 	Address         string `json:"address"`

@@ -5,20 +5,19 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 	"unicode/utf8"
 )
 
-func testServer(t *testing.T, preflight func(*Config, PreflightOptions) []Finding) (*Server, Draft) {
+func testServer(t *testing.T) (*Server, Draft) {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "kubekey")
 	if err := os.MkdirAll(dir, 0700); err != nil {
@@ -28,15 +27,13 @@ func testServer(t *testing.T, preflight func(*Config, PreflightOptions) []Findin
 	if err := os.WriteFile(artifact, []byte("test archive"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	exe, err := os.Executable()
+	s, err := NewServer(ServerOptions{WorkDir: dir})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := NewServer(ServerOptions{WorkDir: dir, WorkerPath: exe, WorkerArguments: []string{"-test.run=^TestWorkerHelperProcess$"}, Preflight: preflight})
-	if err != nil {
-		t.Fatal(err)
-	}
-	d := Draft{YAML: "apiVersion: kubekey.kubesphere.io/v1alpha2\nkind: Cluster\nmetadata:\n  name: ani\nspec:\n  hosts:\n  - name: node1\n    address: 192.0.2.1\n    user: ubuntu\n    password: ssh-secret-293\n    privateKey: ssh-private-key-293\n  roleGroups:\n    control-plane: [node1]\n    etcd: [node1]\n    registry: [node1]\n  registry:\n    privateRegistry: docker.ani.local\n    auths:\n      docker.ani.local:\n        username: admin\n        password: registry-secret-293\n", Artifact: artifact, StorageMode: "ceph", InitializeRegistry: true}
+	s.install = testInstallation
+	t.Cleanup(s.Close)
+	d := Draft{configForm: configForm{YAML: "apiVersion: kubekey.kubesphere.io/v1alpha2\nkind: Cluster\nmetadata:\n  name: ani\nspec:\n  hosts:\n  - name: node1\n    address: 192.0.2.1\n    user: ubuntu\n    password: ssh-secret-293\n    privateKey: ssh-private-key-293\n  roleGroups:\n    control-plane: [node1]\n    etcd: [node1]\n    registry: [node1]\n  registry:\n    privateRegistry: docker.ani.local\n    auths:\n      docker.ani.local:\n        username: admin\n        password: registry-secret-293\n", Artifact: artifact}, StorageMode: "ceph", InitializeRegistry: true}
 	return s, d
 }
 func callAPI(t *testing.T, h http.Handler, method, path string, body any) *httptest.ResponseRecorder {
@@ -61,80 +58,28 @@ func saveTestDraft(t *testing.T, s *Server, d Draft) {
 		t.Fatalf("save: %d %s", w.Code, w.Body.String())
 	}
 }
-func waitReport(t *testing.T, s *Server, id string) preflightReport {
-	t.Helper()
-	until := time.Now().Add(5 * time.Second)
-	for time.Now().Before(until) {
-		w := callAPI(t, s.Handler(), "GET", "/api/v1/preflight/"+id, nil)
-		if w.Code != 200 {
-			t.Fatalf("preflight: %d", w.Code)
-		}
-		var report preflightReport
-		if err := json.Unmarshal(w.Body.Bytes(), &report); err != nil {
-			t.Fatal(err)
-		}
-		if report.Status != "Running" {
-			return report
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	t.Fatal("preflight timeout")
-	return preflightReport{}
-}
-func startReport(t *testing.T, s *Server) string {
-	t.Helper()
-	w := callAPI(t, s.Handler(), "POST", "/api/v1/preflight", nil)
-	if w.Code != 202 {
-		t.Fatalf("preflight start: %d %s", w.Code, w.Body.String())
-	}
-	var resp struct {
-		ID string `json:"id"`
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+func TestConfigAndTopologyAPI(t *testing.T) {
+	s, d := testServer(t)
+	h := s.Handler()
+	legacy := d
+	legacy.StorageMode, legacy.InitializeRegistry = "local", false
+	if err := saveDraft(s.opts.WorkDir, legacy); err != nil {
 		t.Fatal(err)
 	}
-	return resp.ID
-}
-func TestConfigPreflightAndTopologyAPI(t *testing.T) {
-	entered := make(chan struct{})
-	release := make(chan struct{})
-	s, d := testServer(t, func(*Config, PreflightOptions) []Finding {
-		close(entered)
-		<-release
-		return []Finding{{Check: "clock", Severity: "Warn", Evidence: "ssh-secret-293"}}
-	})
-	h := s.Handler()
-	saveTestDraft(t, s, d)
+	saveTestDraft(t, s, legacy)
 	got := callAPI(t, h, "GET", "/api/v1/config", nil)
 	if got.Code != 200 || strings.Contains(got.Body.String(), "ssh-secret-293") || strings.Contains(got.Body.String(), "ssh-private-key-293") || strings.Contains(got.Body.String(), "registry-secret-293") {
 		t.Fatalf("unsafe config response: %d", got.Code)
 	}
-	var public Draft
+	var public configForm
 	if err := json.Unmarshal(got.Body.Bytes(), &public); err != nil {
 		t.Fatal(err)
 	}
 	if w := callAPI(t, h, "POST", "/api/v1/config/validate", public); w.Code != 200 {
 		t.Fatalf("validate %d %s", w.Code, w.Body.String())
 	}
-	if w := callAPI(t, h, "POST", "/api/v1/config/validate", Draft{YAML: "invalid", StorageMode: "ceph"}); w.Code != 400 {
+	if w := callAPI(t, h, "POST", "/api/v1/config/validate", configForm{YAML: "invalid"}); w.Code != 400 {
 		t.Fatalf("invalid config: %d", w.Code)
-	}
-	id := startReport(t, s)
-	<-entered
-	if w := callAPI(t, h, "POST", "/api/v1/preflight", nil); w.Code != 409 {
-		t.Fatalf("preflight conflict: %d", w.Code)
-	}
-	close(release)
-	report := waitReport(t, s, id)
-	if !report.Passed || strings.Contains(report.Findings[0].Evidence, "ssh-secret-293") {
-		t.Fatal("preflight status or redaction")
-	}
-	public.YAML = strings.Replace(public.YAML, "192.0.2.1", "192.0.2.2", 1)
-	if w := callAPI(t, h, "PUT", "/api/v1/config", public); w.Code != 200 {
-		t.Fatalf("update %d %s", w.Code, w.Body.String())
-	}
-	if w := callAPI(t, h, "POST", "/api/v1/runs", map[string]string{"preflightID": id}); w.Code != 409 {
-		t.Fatalf("stale preflight: %d", w.Code)
 	}
 	cfg, err := ParseConfig([]byte(d.YAML))
 	if err != nil {
@@ -151,7 +96,7 @@ func TestConfigPreflightAndTopologyAPI(t *testing.T) {
 	if err = store.Create(NewRunState(locked)); err != nil {
 		t.Fatal(err)
 	}
-	public.YAML = strings.Replace(public.YAML, "192.0.2.2", "192.0.2.3", 1)
+	public.YAML = strings.Replace(public.YAML, "192.0.2.1", "192.0.2.3", 1)
 	if w := callAPI(t, h, "PUT", "/api/v1/config", public); w.Code != 409 {
 		t.Fatalf("topology change: %d", w.Code)
 	}
@@ -159,45 +104,24 @@ func TestConfigPreflightAndTopologyAPI(t *testing.T) {
 		t.Fatalf("missing preflight: %d", w.Code)
 	}
 }
-func TestWorkerHelperProcess(t *testing.T) {
-	if os.Getenv("KK_WEB_WORKER_HELPER") != "1" {
-		return
-	}
-	out := os.NewFile(uintptr(3), "events")
-	if out == nil {
-		os.Exit(2)
-	}
-	var req WorkerRequest
-	if json.NewDecoder(os.Stdin).Decode(&req) != nil {
-		os.Exit(3)
-	}
-	if req.InheritedWorkLock && awaitWorkLockHandoff() != nil {
-		os.Exit(4)
-	}
-	enc := json.NewEncoder(out)
-	if req.Resume && os.Getenv("KK_WEB_RESUME_BLOCKED") == "1" {
-		_ = enc.Encode(WorkerMessage{Error: "resume_blocked"})
-		os.Exit(0)
-	}
-	_ = enc.Encode(WorkerMessage{Accepted: true})
-	_ = enc.Encode(WorkerMessage{Event: &Event{Stage: 3, Step: "D01", Status: "Running"}})
-	_ = enc.Encode(WorkerMessage{Event: &Event{Stage: 3, Step: "D01", Line: "password=ssh-secret-293"}})
-	_ = enc.Encode(WorkerMessage{Heartbeat: true})
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
-	<-sig
-	os.Exit(0)
+func testInstallation(ctx context.Context, req installRequest, send func(installUpdate)) error {
+	send(installUpdate{Accepted: true})
+	send(installUpdate{Event: &Event{Stage: 3, Step: "D01", Status: "Running"}})
+	send(installUpdate{Event: &Event{Stage: 3, Step: "D01", Line: "password=ssh-secret-293"}})
+	<-ctx.Done()
+	return ctx.Err()
 }
 func TestRunStopLogsAndSSE(t *testing.T) {
-	t.Setenv("KK_WEB_WORKER_HELPER", "1")
-	s, d := testServer(t, func(*Config, PreflightOptions) []Finding { return nil })
+	s, d := testServer(t)
+	terminal, err := os.CreateTemp(t.TempDir(), "terminal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer terminal.Close()
+	s.opts.Output = terminal
 	h := s.Handler()
 	saveTestDraft(t, s, d)
-	id := startReport(t, s)
-	if !waitReport(t, s, id).Passed {
-		t.Fatal("preflight failed")
-	}
-	w := callAPI(t, h, "POST", "/api/v1/runs", map[string]string{"preflightID": id})
+	w := callAPI(t, h, "POST", "/api/v1/runs", nil)
 	if w.Code != 202 {
 		t.Fatalf("run start: %d %s", w.Code, w.Body.String())
 	}
@@ -207,28 +131,32 @@ func TestRunStopLogsAndSSE(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &run); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		if active, _ := s.worker.active(); active {
-			_ = s.worker.stop()
-		}
-	})
 	if w = callAPI(t, h, "GET", "/api/v1/runs/"+run.ID, nil); w.Code != 200 || strings.Contains(w.Body.String(), "ssh-secret-293") {
 		t.Fatalf("run status: %d", w.Code)
 	}
-	if w = callAPI(t, h, "POST", "/api/v1/runs", map[string]string{"preflightID": id}); w.Code != 409 {
+	if w = callAPI(t, h, "POST", "/api/v1/runs", nil); w.Code != 409 {
 		t.Fatalf("second run: %d", w.Code)
 	}
-	path, ok := s.stepPath("C01")
-	if !ok {
-		t.Fatal("step path")
+	store, err := OpenStore(s.opts.WorkDir)
+	if err != nil {
+		t.Fatal(err)
 	}
+	state := NewRunState(ConfigLock{})
+	state.Stages[1].Steps[1].Status = Running
+	if err = store.Create(state); err != nil {
+		t.Fatal(err)
+	}
+	if w = callAPI(t, h, "GET", "/api/v1/runs/"+run.ID+"/steps/C01/logs", nil); w.Code != 409 {
+		t.Fatal("pending log available", w.Code)
+	}
+	path := s.stepPath(2, "C02")
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, []byte("节点 ready\npassword=ssh-secret-293\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	w = callAPI(t, h, "GET", "/api/v1/runs/"+run.ID+"/steps/C01/logs?offset=1", nil)
+	w = callAPI(t, h, "GET", "/api/v1/runs/"+run.ID+"/steps/C02/logs?offset=1", nil)
 	if w.Code != 200 || strings.Contains(w.Body.String(), "ssh-secret-293") {
 		t.Fatalf("logs: %d %s", w.Code, w.Body.String())
 	}
@@ -269,7 +197,7 @@ func TestRunStopLogsAndSSE(t *testing.T) {
 		t.Fatal("credential in SSE")
 	}
 	time.Sleep(50 * time.Millisecond)
-	if active, _ := s.worker.active(); !active {
+	if active, _ := s.installationStatus(); !active {
 		t.Fatal("worker terminated after SSE client disconnect")
 	}
 	if w = callAPI(t, h, "POST", "/api/v1/runs/"+run.ID+"/stop", nil); w.Code != 202 || !strings.Contains(w.Body.String(), "cancellationRequested") {
@@ -277,13 +205,41 @@ func TestRunStopLogsAndSSE(t *testing.T) {
 	}
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if active, _ := s.worker.active(); !active {
+		if active, _ := s.installationStatus(); !active {
+			output, err := os.ReadFile(terminal.Name())
+			if err != nil || !strings.Contains(string(output), "D01 Running") || strings.Contains(string(output), "ssh-secret-293") {
+				t.Fatal("missing or unredacted terminal output")
+			}
 			return
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatal("worker not reaped")
+	t.Fatal("installation did not stop")
 }
+func TestStartFailureBeforeState(t *testing.T) {
+	s, draft := testServer(t)
+	saveTestDraft(t, s, draft)
+	marker := filepath.Join(s.opts.WorkDir, ".kk-web", "run.json")
+	s.install = func(context.Context, installRequest, func(installUpdate)) error { return errors.New("startup failed") }
+	w := callAPI(t, s.Handler(), "POST", "/api/v1/runs", nil)
+	if w.Code != 500 || s.currentRunID() != "" {
+		t.Fatalf("failed launch: %d %s", w.Code, w.Body.String())
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("marker survived failed launch: %v", err)
+	}
+	if err := os.WriteFile(marker, []byte(`{"id":"abandoned"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	restarted, err := NewServer(s.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restarted.currentRunID() != "" || callAPI(t, restarted.Handler(), "GET", "/api/v1/runs/abandoned", nil).Code != 404 {
+		t.Fatal("restart recovered a run that never created state")
+	}
+}
+
 func TestSSEReplayWindow(t *testing.T) {
 	b := newEventBuffer(2)
 	b.publish("log", map[string]string{"line": "one"})
@@ -300,21 +256,10 @@ func TestSSEReplayWindow(t *testing.T) {
 	}
 }
 
-func TestFailedPreflightAndResumeAreBlocked(t *testing.T) {
-	t.Setenv("KK_WEB_WORKER_HELPER", "1")
-	t.Setenv("KK_WEB_RESUME_BLOCKED", "1")
-	s, d := testServer(t, func(*Config, PreflightOptions) []Finding {
-		return []Finding{{Check: "disk", Severity: "Error", Evidence: "occupied"}}
-	})
+func TestUnsafeResumeIsBlocked(t *testing.T) {
+	s, d := testServer(t)
 	h := s.Handler()
 	saveTestDraft(t, s, d)
-	id := startReport(t, s)
-	if waitReport(t, s, id).Passed {
-		t.Fatal("failed preflight was accepted")
-	}
-	if w := callAPI(t, h, "POST", "/api/v1/runs", map[string]string{"preflightID": id}); w.Code != 409 {
-		t.Fatalf("failed preflight: %d", w.Code)
-	}
 	cfg, err := ParseConfig([]byte(d.YAML))
 	if err != nil {
 		t.Fatal(err)
@@ -337,6 +282,7 @@ func TestFailedPreflightAndResumeAreBlocked(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.runID = "existing-run"
+	s.install = func(context.Context, installRequest, func(installUpdate)) error { return ErrResumeBlocked }
 	if w := callAPI(t, h, "POST", "/api/v1/runs/existing-run/steps/D06/retry", nil); w.Code != 409 {
 		t.Fatalf("unsafe retry: %d", w.Code)
 	}
@@ -352,7 +298,7 @@ func TestFailedPreflightAndResumeAreBlocked(t *testing.T) {
 }
 
 func TestSSEExpiredCursorSendsSnapshot(t *testing.T) {
-	s, _ := testServer(t, func(*Config, PreflightOptions) []Finding { return nil })
+	s, _ := testServer(t)
 	s.runID = "run"
 	s.events = newEventBuffer(2)
 	for i := 0; i < 4; i++ {
@@ -427,7 +373,7 @@ func TestLogPagingLongLineAndSecrets(t *testing.T) {
 }
 
 func TestValidateRoleHostReferences(t *testing.T) {
-	s, d := testServer(t, nil)
+	s, d := testServer(t)
 	_ = s
 	if _, err := validDraft(d, true); err != nil {
 		t.Fatal(err)
@@ -442,103 +388,64 @@ func TestValidateRoleHostReferences(t *testing.T) {
 	}
 }
 
-func TestWorkerLockHandoffAndServerRestart(t *testing.T) {
-	t.Setenv("KK_WEB_WORKER_HELPER", "1")
-	s, draft := testServer(t, nil)
-	saveTestDraft(t, s, draft)
-	state := NewRunState(ConfigLock{})
-	state.Stages[2].Steps[0].Status = Running
+func TestForegroundInstallShutdownAndRestart(t *testing.T) {
+	s, _ := testServer(t)
 	store, err := OpenStore(s.opts.WorkDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = store.Create(state); err != nil {
-		t.Fatal(err)
-	}
-	path, _ := s.stepPath("D01")
-	if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err = os.WriteFile(path, []byte("worker log\n"), 0600); err != nil {
+	state := NewRunState(ConfigLock{})
+	state.Stages[2].Steps[0].Status = Running
+	if err := store.Create(state); err != nil {
 		t.Fatal(err)
 	}
 	lock, err := AcquireWorkLock(s.opts.WorkDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer lock.Close()
-	accepted, err := s.worker.start(WorkerRequest{RunID: "restart-test", WorkDir: s.opts.WorkDir}, lock)
+	s.mu.Lock()
+	accepted, err := s.startInstallation(installRequest{RunID: "restart-test"}, lock)
+	s.mu.Unlock()
 	if err != nil {
+		lock.Close()
 		t.Fatal(err)
 	}
-	select {
-	case got := <-accepted:
-		if got != "accepted" {
-			t.Fatal(got)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("worker did not start")
+	if got := <-accepted; got != "accepted" {
+		t.Fatal(got)
 	}
-	defer func() {
-		if active, _ := s.worker.active(); active {
-			_ = s.worker.stop()
-		}
-	}()
 	if other, err := AcquireWorkLock(s.opts.WorkDir); err == nil {
 		other.Close()
-		t.Fatal("worker did not retain lock")
+		t.Fatal("installation lost work lock")
 	}
+	s.Close()
 	restarted, err := NewServer(s.opts)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if active, _ := restarted.worker.active(); !active || restarted.runID != "restart-test" {
-		t.Fatal("worker was not recovered")
-	}
-	deadline := time.Now().Add(3 * time.Second)
-	found := false
-	for time.Now().Before(deadline) {
-		events, _, _ := restarted.events.since(0)
-		for _, event := range events {
-			if event.Type == "log" && strings.Contains(string(event.Data), "worker log") {
-				found = true
-			}
-		}
-		if found {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if !found {
-		t.Fatal("recovered log was not published")
-	}
-	if err := restarted.worker.stop(); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case <-s.worker.done:
-	case <-time.After(7 * time.Second):
-		t.Fatal("worker did not stop")
+	defer restarted.Close()
+	active, _ := restarted.installationStatus()
+	recovered, err := ReadState(s.opts.WorkDir)
+	if err != nil || active || restarted.currentRunID() != "restart-test" || recovered == nil || !recovered.Resume.RequiresReconcile {
+		t.Fatal("interrupted installation was not preserved")
 	}
 }
 
 func TestValidateReportsFieldPaths(t *testing.T) {
-	s, d := testServer(t, nil)
+	s, d := testServer(t)
 	h := s.Handler()
 	saveTestDraft(t, s, d)
 	noRegistryRole := strings.Replace(d.YAML, "    registry: [node1]\n", "", 1)
 	for _, tc := range []struct {
 		name  string
-		draft Draft
+		draft configForm
 		path  string
 		code  string
 	}{
-		{"yaml", Draft{YAML: "invalid", StorageMode: "ceph"}, "yaml", "invalid_yaml"},
-		{"storage", Draft{YAML: d.YAML, Artifact: d.Artifact, StorageMode: "nfs"}, "storageMode", "invalid_storage"},
-		{"etcd", Draft{YAML: strings.Replace(d.YAML, "    etcd: [node1]\n", "", 1), Artifact: d.Artifact, StorageMode: "ceph"}, "spec.roleGroups.etcd", "etcd_required"},
-		{"registry", Draft{YAML: noRegistryRole, Artifact: d.Artifact, StorageMode: "ceph", InitializeRegistry: true}, "spec.roleGroups.registry", "registry_node_required"},
-		{"role_host", Draft{YAML: strings.Replace(d.YAML, "    etcd: [node1]", "    etcd: [missing]", 1), Artifact: d.Artifact, StorageMode: "ceph"}, "spec.roleGroups.etcd", "invalid_role_host"},
-		{"artifact", Draft{YAML: d.YAML, StorageMode: "ceph"}, "artifact", "artifact_required"},
+		{"yaml", configForm{YAML: "invalid"}, "yaml", "invalid_yaml"},
+		{"etcd", configForm{YAML: strings.Replace(d.YAML, "    etcd: [node1]\n", "", 1), Artifact: d.Artifact}, "spec.roleGroups.etcd", "etcd_required"},
+		{"registry", configForm{YAML: noRegistryRole, Artifact: d.Artifact}, "spec.roleGroups.registry", "registry_node_required"},
+		{"role_host", configForm{YAML: strings.Replace(d.YAML, "    etcd: [node1]", "    etcd: [missing]", 1), Artifact: d.Artifact}, "spec.roleGroups.etcd", "invalid_role_host"},
+		{"artifact", configForm{YAML: d.YAML}, "artifact", "artifact_required"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := callAPI(t, h, "POST", "/api/v1/config/validate", tc.draft)
@@ -566,71 +473,39 @@ func TestValidateReportsFieldPaths(t *testing.T) {
 		})
 	}
 }
-func TestPreflightBlocksRunResumeAndRetry(t *testing.T) {
-	entered := make(chan struct{})
-	release := make(chan struct{})
-	s, d := testServer(t, func(*Config, PreflightOptions) []Finding {
-		close(entered)
-		<-release
-		return nil
-	})
-	h := s.Handler()
+func TestActiveInstallBlocksRunResumeAndRetry(t *testing.T) {
+	s, d := testServer(t)
 	saveTestDraft(t, s, d)
-	cfg, err := ParseConfig([]byte(d.YAML))
-	if err != nil {
-		t.Fatal(err)
+	h := s.Handler()
+	w := callAPI(t, h, "POST", "/api/v1/runs", nil)
+	if w.Code != 202 {
+		t.Fatal(w.Code)
 	}
-	locked, err := MakeConfigLock(cfg, d.Artifact, d.StorageMode)
-	if err != nil {
-		t.Fatal(err)
-	}
-	state := NewRunState(locked)
-	state.Status = Failed
-	state.Stages[0].Status = Succeeded
-	state.Stages[1].Status = Succeeded
-	state.Stages[2].Status = Failed
-	state.Stages[2].Steps[0].Status = Failed
-	store, err := OpenStore(s.opts.WorkDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = store.Create(state); err != nil {
-		t.Fatal(err)
-	}
-	s.runID = "preflight-conflict"
-	id := startReport(t, s)
-	<-entered
-	for _, tc := range []struct{ name, method, path string }{
-		{"start", "POST", "/api/v1/runs"},
-		{"resume", "POST", "/api/v1/runs/preflight-conflict/resume"},
-		{"retry", "POST", "/api/v1/runs/preflight-conflict/steps/D01/retry"},
-	} {
-		w := callAPI(t, h, tc.method, tc.path, map[string]string{"preflightID": id})
+	id := s.currentRunID()
+	for _, path := range []string{"/runs", "/runs/" + id + "/resume", "/runs/" + id + "/steps/D01/retry"} {
+		w := callAPI(t, h, "POST", "/api/v1"+path, nil)
 		if w.Code != 409 || !strings.Contains(w.Body.String(), "workdir_locked") {
-			t.Fatalf("%s during preflight: %d %s", tc.name, w.Code, w.Body.String())
+			t.Fatalf("%s during installation: %d", path, w.Code)
 		}
 	}
-	close(release)
-	waitReport(t, s, id)
-	if active, _ := s.worker.active(); active {
-		t.Fatal("preflight must not leave a worker running")
+	s.Close()
+	lock, err := AcquireWorkLock(s.opts.WorkDir)
+	if err != nil {
+		t.Fatal(err)
 	}
-	// The lock is released before the report is published, so the next action
-	// must not collide with it.
-	if lock, err := AcquireWorkLock(s.opts.WorkDir); err != nil {
-		t.Fatalf("work directory still locked after preflight: %v", err)
-	} else {
-		lock.Close()
-	}
+	lock.Close()
 }
 func TestRetryAcceptedAndBootstrap(t *testing.T) {
-	t.Setenv("KK_WEB_WORKER_HELPER", "1")
-	s, d := testServer(t, nil)
+	s, d := testServer(t)
 	h := s.Handler()
 	if w := callAPI(t, h, "GET", "/api/v1/bootstrap", nil); w.Code != 200 || !strings.Contains(w.Body.String(), "offline") {
 		t.Fatalf("bootstrap %d %s", w.Code, w.Body.String())
 	}
-	saveTestDraft(t, s, d)
+	// This installation started before the Web form stopped selecting a storage mode.
+	d.StorageMode, d.InitializeRegistry = "local", false
+	if err := saveDraft(s.opts.WorkDir, d); err != nil {
+		t.Fatal(err)
+	}
 	cfg, err := ParseConfig([]byte(d.YAML))
 	if err != nil {
 		t.Fatal(err)
@@ -657,12 +532,8 @@ func TestRetryAcceptedAndBootstrap(t *testing.T) {
 	if w.Code != 202 {
 		t.Fatalf("retry: %d %s", w.Code, w.Body.String())
 	}
-	if err := s.worker.stop(); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case <-s.worker.done:
-	case <-time.After(7 * time.Second):
-		t.Fatal("worker did not stop")
+	s.Close()
+	if active, _ := s.installationStatus(); active {
+		t.Fatal("installation still active")
 	}
 }

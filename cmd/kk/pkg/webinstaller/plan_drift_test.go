@@ -9,6 +9,7 @@ import (
 	"go/token"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -34,6 +35,11 @@ func TestNativePipelinePlanDrift(t *testing.T) {
 			actual, actualGuard := moduleExpressions(t, "plan.go", tc.factory)
 			if len(native) != tc.count {
 				t.Fatalf("native module count changed: got %d want %d", len(native), tc.count)
+			}
+			if tc.conditional {
+				native = slices.DeleteFunc(native, func(entry string) bool {
+					return entry == "conditional=true &storage.DeployLocalVolumeModule{Skip: !explicitLocal}"
+				})
 			}
 			if !reflect.DeepEqual(native, actual) {
 				for i := 0; i < len(native) && i < len(actual); i++ {
@@ -72,7 +78,7 @@ func skipAssignments(t *testing.T, filename, funcName string) []string {
 				return true
 			}
 			id, ok := a.Lhs[0].(*ast.Ident)
-			if !ok || (id.Name != "noArtifact" && id.Name != "skipPushImages" && id.Name != "useCeph" && id.Name != "explicitLocal") {
+			if !ok || (id.Name != "noArtifact" && id.Name != "skipPushImages" && id.Name != "useCeph") {
 				return true
 			}
 			var b bytes.Buffer
@@ -155,6 +161,10 @@ func TestPlanStagesAndOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	state := NewRunState(ConfigLock{})
+	if err := store.Create(state); err != nil {
+		t.Fatal(err)
+	}
 	e, err := NewExecutor(r, ExecutorOptions{Artifact: "bundle.tar.gz", WorkDir: "/work", Store: store})
 	if err != nil {
 		t.Fatal(err)
@@ -162,11 +172,17 @@ func TestPlanStagesAndOverrides(t *testing.T) {
 	if r.Dependencies.Arg.Artifact != "bundle.tar.gz" || r.Registry.Arg.Artifact != "" || r.Images.Arg.ImagesDir != "/work/images" || r.Cluster.Arg.Artifact != "" || !r.Cluster.Arg.SkipConfirmCheck {
 		t.Fatal("pipeline overrides differ")
 	}
-	want := map[int]int{3: 6, 4: 10, 5: 29, 6: 6, 7: 34, 8: 11}
+	want := map[int]int{2: 2, 3: 6, 4: 10, 5: 27, 6: 6, 7: 33, 8: 11}
 	for stage, sections := range e.stages {
 		n := 0
 		for _, s := range sections {
 			n += s.end - s.start
+			for i := s.start; i < s.end; i++ {
+				id := fmt.Sprintf("%s%02d", s.source.prefix, i+1)
+				if state.stepStage(id) != stage {
+					t.Fatalf("%s is scheduled in stage %d, recorded in stage %d", id, stage, state.stepStage(id))
+				}
+			}
 		}
 		if n != want[stage] {
 			t.Fatalf("stage %d count %d, want %d", stage, n, want[stage])

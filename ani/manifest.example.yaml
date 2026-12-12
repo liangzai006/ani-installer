@@ -106,6 +106,7 @@ spec:
     - docker.changqingyun.cn/ani/ani-modeldev-webhook:main-ac7d034
     - docker.changqingyun.cn/ani/ani-modeldev-step:main-ac7d034
     - docker.changqingyun.cn/ani/ani-modeldev-importer:main-ac7d034
+    - docker.changqingyun.cn/ani/modeldev-compiler:main-ac7d034-kfp2.16.0
     - docker.changqingyun.cn/ani/ani-modeldev-training-cpu:main-ac7d034
     - docker.changqingyun.cn/ani/ani-modeldev-training-gpu:main-ac7d034
     - docker.changqingyun.cn/kubeflow/kfp-driver:2.16.0
