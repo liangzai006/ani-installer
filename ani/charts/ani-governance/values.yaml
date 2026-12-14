@@ -2,13 +2,13 @@ global:
   imageRegistry: ''
   namespaceRewrite: {}
 image:
-  repository: registry.example.invalid/ani/governance
-  tag: merge-9f90e89e-atlas
+  repository: docker.changqingyun.cn/ani/governance
+  tag: main-4b0cf640-atlas
   digest: ''
   pullPolicy: IfNotPresent
 adminImage:
-  repository: registry.example.invalid/ani/governance-admin
-  tag: merge-9f90e89e
+  repository: docker.changqingyun.cn/ani/governance-admin
+  tag: main-4b0cf640
   digest: ''
   pullPolicy: IfNotPresent
 atlasImage:
@@ -70,6 +70,12 @@ auth:
   bossOrigins:
   - http://REPLACE_WITH_BOSS:30082
   insecureRefreshCookie: true
+tenantSpace:
+  # 可传入完整的关闭清单（含历史 scope）。留空时沿用已有清单，新站按集群 ID 生成。
+  closeOwnersJSON: ""
+  fingerprint:
+    existingSecret: ani-governance-tenant-space-fingerprint-keys
+    secretKey: fingerprint-keys.json
 config:
   existingSecret: ani-governance-config
   secretKey: zz-secrets.yaml
@@ -99,6 +105,8 @@ asynq:
 bootstrap:
   credentials:
     randomBytes: 32
+    # 新安装固定使用此 Boss 初始密码，仅对此行跳过 Gitleaks 扫描。
+    adminPassword: 'Sun55kong!' # gitleaks:allow
     adminPasswordPrefix: Aa1!
     jwtRSABits: 2048
   migration:
@@ -128,8 +136,6 @@ downstream:
     clientCertificateSecret: governance-client-tls
   resource:
     enabled: true
-    vmEnabled: true
-    instanceEnabled: true
     networkEnabled: true
     imageEnabled: true
     address: discovery:///ani-resource-service
@@ -138,7 +144,9 @@ downstream:
     caKey: ca.crt
     clientCertificateSecret: governance-client-tls
   inference:
+    # 留空时复用 platformComponents.prometheusURL。
     prometheusURL: ''
+    # 旧镜像 main-4b0cf640-atlas 启用监控时仍要求此值，新版按推理 Pod UID 查询。
     runtimeNamespace: ani-system
     invocationEndpoint: http://REPLACE_WITH_GATEWAY:30090/v1/completions
     enabled: true
@@ -174,12 +182,10 @@ certificate:
   duration: 2160h
   renewBefore: 360h
 quotaInternal:
-  enabled: true
   port: 9002
   caConfigMap: ani-internal-service-ca
   serverSecret: ani-governance-server-tls
   resourceDNSSAN: ani-resource-service
-  modeldevEnabled: true
   certificate:
     create: true
 knowledgeBase:

@@ -84,4 +84,18 @@ metadata:
 spec:
   policyName: ani-sandbox-exec-safety
   validationActions: [Deny]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: ani-instance-tenant-account
+  labels:
+    {{- include "ani-resource.labels" . | nindent 4 }}
+    app.kubernetes.io/component: instance
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name | quote }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace | quote }}
+spec:
+  policyName: ani-instance-tenant-account
+  validationActions: [Deny]
 {{- end }}

@@ -154,7 +154,8 @@
           "resourceNames": [
             "modeldev-bootstrap-v1",
             "modeldev-environment-config-v1",
-            "modeldev-workload-guard-v1"
+            "modeldev-workload-guard-v1",
+            "modeldev-workspace-v1"
           ]
         },
         {
@@ -170,7 +171,8 @@
           "resourceNames": [
             "modeldev-bootstrap-v1-binding",
             "modeldev-environment-config-v1-binding",
-            "modeldev-workload-guard-v1-binding"
+            "modeldev-workload-guard-v1-binding",
+            "modeldev-workspace-v1-binding"
           ]
         },
         {

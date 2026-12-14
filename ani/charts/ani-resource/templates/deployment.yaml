@@ -112,8 +112,16 @@ spec:
           args: ["-conf", {{ if .Values.governance.enabled }}"/run/ani-resource/config.yaml"{{ else }}"/etc/ani-resource"{{ end }}]
           env:
             - name: ANI_NETWORK_MODE
-              value: {{ if .Values.governance.enabled }}governance{{ else }}compute{{ end }}
+              value: {{ if .Values.governance.enabled }}full{{ else }}compute{{ end }}
             {{- if .Values.governance.enabled }}
+            - name: ANI_TENANTSPACE_DATABASE_DSN_FILE
+              value: /run/ani-resource/database.dsn
+            - name: ANI_TENANTSPACE_SCOPE_KEY
+              value: {{ .Values.compute.clusterID | quote }}
+            - name: ANI_TENANTSPACE_IMAGE_WRITER_SA_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: ANI_TENANTSPACE_IMAGE_WRITER_SA_NAME
+              value: {{ .Values.governance.serviceAccountName | quote }}
             - name: POD_UID
               valueFrom:
                 fieldRef:
@@ -160,12 +168,6 @@ spec:
             {{- if and .Values.governance.enabled .Values.governance.instanceEnabled }}
             - name: ANI_INSTANCE_CONFIG_FILE
               value: /run/ani-resource/instance.json
-            - name: ANI_INSTANCE_NEW_INTENTS_ENABLED
-              value: "true"
-            - name: ANI_INSTANCE_RESTART_ENABLED
-              value: "true"
-            - name: ANI_INSTANCE_PVC_MUTATIONS_ENABLED
-              value: "true"
             {{- end }}
             {{- if and .Values.governance.enabled .Values.governance.vmEnabled }}
             - name: ANI_VM_CONFIG_FILE
@@ -226,7 +228,7 @@ spec:
             - name: client-ca
               mountPath: /service-identity/ca
               readOnly: true
-            {{- if and .Values.governance.enabled .Values.governance.instanceEnabled }}
+            {{- if and .Values.governance.enabled (or .Values.governance.instanceEnabled .Values.governance.vmEnabled) }}
             - name: client-tls
               mountPath: /service-identity/client
               readOnly: true
@@ -252,7 +254,7 @@ spec:
             secretName: {{ .Values.governance.runtimeSecret }}
             defaultMode: 0440
         {{- end }}
-        {{- if and .Values.governance.enabled .Values.governance.instanceEnabled }}
+        {{- if and .Values.governance.enabled (or .Values.governance.instanceEnabled .Values.governance.vmEnabled) }}
         - name: client-tls
           secret:
             secretName: {{ .Values.governance.clientTlsSecret }}

@@ -27,8 +27,8 @@ migration:
       cpu: 500m
       memory: 256Mi
 image:
-  repository: registry.example.invalid/ani/model-service
-  tag: main-32c3a8e-atlas
+  repository: docker.changqingyun.cn/ani/model-service
+  tag: main-9a1f17a-retain-atlas
   digest: ''
   pullPolicy: IfNotPresent
   pullSecrets: []
@@ -77,7 +77,7 @@ storage:
     caCertKey: ca.crt
 import:
   jobImage:
-    repository: registry.example.invalid/ani/model-import-worker
+    repository: docker.changqingyun.cn/ani/model-import-worker
     tag: main-32c3a8e
     digest: ''
   storageClass: ''

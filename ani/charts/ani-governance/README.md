@@ -24,6 +24,8 @@ Secret 要先就绪。新凭据 Secret 只保存 DSN，已有密码、其他字�
 后续迁移新增表的授权也需明确。不可把超级用户或迁移账号放进 Deployment。
 数据库权限和 Atlas 显式迁移规则见 [部署说明](../../docs/deployment.md)。
 
+从尚未支持实例扩缩容的 Gov 滚动升级时，旧副本可能在迁移后继续写入配额释放回执。在 `instance:resize` 暂停授权期间，等旧 Gov、Resource 副本和退额端点退出，依次执行 Resource 和 Gov 的扩缩容回填。完成后用新版 `admin sync-apis` 和上游 `register-instance-permissions.sql` 登记接口，按现场角色开放扩缩容权限。新安装由迁移 Hook 和 `admin init` 写入初始目录。[Governance 扩缩容回填 SQL](https://cnb.cool/ani-stack/ani-governance/-/blob/4b0cf64022464578c5c2fbab13079f14ba4c1eb1/scripts/ops/sql/backfill-instance-resize-release.sql)
+
 先创建 `ani-system`，再按
 [Secret 模板](secrets.example.yaml) 在仓库外制作本环境文件；模板不能直接部署。
 它只使用占位符，不含可用密码或密钥。

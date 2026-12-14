@@ -49,9 +49,19 @@ type ClusterSpec struct {
 
 type ANIConfig struct {
 	Inference ANIInferenceConfig `yaml:"inference" json:"inference,omitempty"`
+	Model     ANIModelConfig     `yaml:"model,omitempty" json:"model,omitempty"`
 	KB        ANIKBConfig        `yaml:"kb" json:"kb,omitempty"`
 	Public    ANIPublicConfig    `yaml:"public" json:"public,omitempty"`
 	Resource  ANIResourceConfig  `yaml:"resource" json:"resource,omitempty"`
+}
+
+type ANIModelConfig struct {
+	Import ANIModelImportConfig `yaml:"import,omitempty" json:"import,omitempty"`
+}
+
+type ANIModelImportConfig struct {
+	HuggingFaceBaseURL string `yaml:"huggingfaceBaseURL,omitempty" json:"huggingfaceBaseURL,omitempty"`
+	ModelScopeBaseURL  string `yaml:"modelscopeBaseURL,omitempty" json:"modelscopeBaseURL,omitempty"`
 }
 
 type ANIKBConfig struct {

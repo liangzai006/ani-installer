@@ -36,6 +36,15 @@ app.kubernetes.io/component: server
 {{- end -}}
 {{- end }}
 
+{{/* Gov starts its quota listener for the owners it connects to. */}}
+{{- define "ani-governance.quotaEnabled" -}}
+{{- if or .Values.downstream.resource.enabled .Values.downstream.modeldev.enabled .Values.downstream.inference.enabled -}}true{{- end -}}
+{{- end -}}
+
+{{- define "ani-governance.rpcDiscoveryEnabled" -}}
+{{- if or (include "ani-governance.quotaEnabled" .) (and .Values.downstream.observability.enabled (hasPrefix "discovery:" .Values.downstream.observability.address)) (and .Values.downstream.accelerator.enabled (hasPrefix "discovery:" .Values.downstream.accelerator.address)) -}}true{{- end -}}
+{{- end -}}
+
 {{- define "ani-governance.runtimeEnv" -}}
 - name: HOSTNAME
   valueFrom:
@@ -117,14 +126,6 @@ app.kubernetes.io/component: server
 - {name: ANI_INSTANCE_SG_KEY_FILE, value: /service-identity/session/tls.key}
 {{- end }}
 {{- if .Values.downstream.resource.enabled }}
-- name: ANI_VM_V1_WRITES
-  value: {{ default false .Values.downstream.resource.vmEnabled | quote }}
-- name: ANI_INSTANCE_NEW_INTENTS_ENABLED
-  value: {{ default false .Values.downstream.resource.instanceEnabled | quote }}
-- name: ANI_INSTANCE_RESTART_ENABLED
-  value: {{ default false .Values.downstream.resource.instanceEnabled | quote }}
-- name: ANI_INSTANCE_PVC_MUTATIONS_ENABLED
-  value: {{ default false .Values.downstream.resource.instanceEnabled | quote }}
 - name: ANI_INSTANCE_ADDR
   value: {{ required "downstream.resource.address is required" .Values.downstream.resource.address | quote }}
 - name: ANI_INSTANCE_CLUSTER_ID
@@ -170,7 +171,7 @@ app.kubernetes.io/component: server
 {{- end }}
 {{- if .Values.downstream.inference.enabled }}
 - name: ANI_INFERENCE_PROMETHEUS_URL
-  value: {{ .Values.downstream.inference.prometheusURL | quote }}
+  value: {{ .Values.downstream.inference.prometheusURL | default .Values.platformComponents.prometheusURL | quote }}
 - name: ANI_INFERENCE_RUNTIME_NAMESPACE
   value: {{ .Values.downstream.inference.runtimeNamespace | quote }}
 - name: ANI_INFERENCE_INVOCATION_ENDPOINT
@@ -208,9 +209,7 @@ app.kubernetes.io/component: server
 - name: ANI_COMPONENT_LOG_STREAM_CONFIG
   value: {{ .Values.componentLogStream.configPath | quote }}
 {{- end }}
-{{- if .Values.quotaInternal.enabled }}
-- name: ANI_QUOTA_ENABLED
-  value: "true"
+{{- if include "ani-governance.quotaEnabled" . }}
 - name: ANI_QUOTA_INTERNAL_ADDR
   value: {{ printf ":%d" (int .Values.quotaInternal.port) | quote }}
 - name: ANI_QUOTA_CA_FILE
@@ -219,9 +218,9 @@ app.kubernetes.io/component: server
   value: /service-identity/quota/tls.crt
 - name: ANI_QUOTA_KEY_FILE
   value: /service-identity/quota/tls.key
+{{- if .Values.downstream.resource.enabled }}
 - name: ANI_QUOTA_RESOURCE_DNS_SAN
-  value: {{ .Values.quotaInternal.resourceDNSSAN | quote }}
-- name: ANI_QUOTA_MODELDEV_ENABLED
-  value: {{ .Values.quotaInternal.modeldevEnabled | quote }}
+  value: {{ required "quotaInternal.resourceDNSSAN is required with downstream.resource" .Values.quotaInternal.resourceDNSSAN | quote }}
+{{- end }}
 {{- end }}
 {{- end }}

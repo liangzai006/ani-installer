@@ -89,6 +89,11 @@ spec:
     registryMirrors: []
     insecureRegistries: []
   ani:
+    # 可选：现场 Hugging Face、ModelScope 镜像站地址。
+    # model:
+    #   import:
+    #     huggingfaceBaseURL: ""
+    #     modelscopeBaseURL: ""
     # 可选：按现场真实上传时限配置；未填写时沿用 Chart 缺省值。
     # kb:
     #   uploadClose:

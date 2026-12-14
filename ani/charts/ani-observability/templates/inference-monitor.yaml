@@ -1,0 +1,26 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: ani-volcano-vgpu
+  namespace: {{ .Values.metricsNamespace }}
+  labels:
+    release: ani-metrics
+spec:
+  namespaceSelector:
+    matchNames:
+      - kube-system
+  selector:
+    matchLabels:
+      name: volcano-device-plugin
+  podMetricsEndpoints:
+    - port: vgpu-metrics
+      path: /metrics
+      interval: 15s
+      metricRelabelings:
+        - action: keep
+          sourceLabels: [__name__]
+          regex: 'vGPU_device_memory_usage_in_bytes|Device_utilization_desc_of_container'
+        - sourceLabels: [podnamespace]
+          targetLabel: namespace
+        - sourceLabels: [podname]
+          targetLabel: pod

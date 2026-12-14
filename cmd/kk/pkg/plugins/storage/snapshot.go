@@ -107,7 +107,11 @@ func (a *checkSnapshotOwnership) Execute(runtime connector.Runtime) error {
 		{kind: "deployment", name: "ani-snapshot-controller", namespace: "kube-system"},
 	}
 	if a.KubeConf.Arg.StorageMode == "ceph" && classCRDPresent {
-		resources = append(resources, snapshotResource{kind: "volumesnapshotclass", name: "ani-rbd-retain"}, snapshotResource{kind: "volumesnapshotclass", name: "ani-cephfs-retain"})
+		resources = append(resources,
+			snapshotResource{kind: "volumesnapshotclass", name: "ani-rbd-retain"},
+			snapshotResource{kind: "volumesnapshotclass", name: "ani-rbd-delete"},
+			snapshotResource{kind: "volumesnapshotclass", name: "ani-cephfs-retain"},
+		)
 	}
 	for _, resource := range resources {
 		if _, err := getSnapshotOwned(runtime, resource, owner); err != nil {

@@ -23,7 +23,7 @@ KB 使用 KK3.1 原生安装流程，在 Inference 之后、Governance 之前安
 
 专属数据库为 `ani_kb`。Hook 权重顺序为 `-40` DSN Secret、`-30` 数据库准备、`-20` 运行凭据、`-10` 业务迁移。DSN Secret 已存在时复用，不轮换密码。
 
-业务迁移从 KB 镜像的 `/app/migrations/` 复制，Atlas 使用 `atlas_kb` 记录并按线性顺序执行。当前上游 `3c23588` 包含原 `001`–`017` 和两份时间戳迁移；不得把业务 SQL 复制成另一套 ConfigMap 材料。
+业务迁移从 KB 镜像的 `/app/migrations/` 复制，Atlas 使用 `atlas_kb` 记录并按线性顺序执行。当前共 19 份业务迁移，包括 `001`–`017` 和两份时间戳迁移。
 
 RustFS 桶为 `ani-kb-docs`，账号凭据存于 `ani-kb-rustfs`。原存储 Hook 创建或更新同名最小权限策略，续装复用账号和密码，不开启桶版本功能。
 
@@ -31,4 +31,4 @@ RustFS 桶为 `ani-kb-docs`，账号凭据存于 `ani-kb-rustfs`。原存储 Hoo
 
 ## 镜像
 
-KB 基于主干提交 `3c235887275267bfc7f15d0e9c68a91b85631fe9` 加上本地 `/readyz` 状态码修复构建，使用 `main-3c23588-readyz-20261210-2019`：核心组件就绪返回 HTTP 200，未就绪返回 HTTP 503。KB 镜像仍包含 19 份业务迁移及其 `atlas.sum`。RAG 沿用同一主干提交构建的 `main-3c23588`。Governance 使用包含主干 mTLS 支持和既有本地卷功能的 `merge-9f90e89e-atlas`。镜像已推送到原有源仓库，Chart 与 `ani/manifest.example.yaml` 引用一致；尚未重新导出离线包或部署集群。
+KB 镜像保留部署用 `/readyz` 探针和 `/app/migrations/atlas.sum`。KB 与 RAG 配套发布，使用的镜像来自本 Chart 的 `image` 和 `ragImage`。当前业务代码在请求省略 `max_tokens` 时沿用推理服务的默认生成长度。

@@ -11,6 +11,8 @@ spec:
     metadata:
       labels:
         app: kb-service
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
       automountServiceAccountToken: false
       securityContext:
@@ -128,10 +130,14 @@ spec:
               value: /etc/ani-ca/ca.crt
             - name: HOME
               value: /tmp
+            - name: TMPDIR
+              value: /tmp
             - name: XDG_CACHE_HOME
               value: /tmp/.cache
             - name: HF_HOME
               value: /tmp/.cache/hf
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
           envFrom:
             - configMapRef:
                 name: ani-rag-engine-config

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	anishared "github.com/kubesphere/kubekey/v3/cmd/kk/pkg/ani/internal/shared"
+	animodeldev "github.com/kubesphere/kubekey/v3/cmd/kk/pkg/ani/modeldev"
 	aniresource "github.com/kubesphere/kubekey/v3/cmd/kk/pkg/ani/resource"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/common"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/connector"
@@ -26,6 +27,11 @@ func (a *InstallKFPArgo) Execute(rt connector.Runtime) (result error) {
 	if err != nil {
 		return err
 	}
+	executor, err := animodeldev.ResolveArgoExecutor(rt, a.KubeConf)
+	if err != nil {
+		return err
+	}
+	options += anishared.HelmStringOption("executorImage", executor)
 
 	runner := anishared.NewLocalRunner(rt)
 	if _, err = runner.Cmd("kubectl apply --server-side --force-conflicts -f "+anishared.ShellQuote(chart+"/crds"), true); err != nil {

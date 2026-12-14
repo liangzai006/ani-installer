@@ -2,13 +2,19 @@
 
 ## Governance composition
 
-Governance is the default composition; the installer must provision its
-dependencies and the private configuration Secret. Compute remains available
-by setting `governance.enabled` to false. The Chart creates a dedicated
-ServiceAccount and Network RBAC; workload
-and pull-Secret permissions are namespaced to `governance.tenantNamespaces`.
-Each tenant's namespace and permissions must be provisioned before use. The
-chart does not install the Kubeflow Notebook controller, KCN, KubeVirt or CDI.
+With `governance.enabled`, the installer starts Resource in `full` mode.
+During tenant opening, Resource creates the `workload` ServiceAccount and
+the namespaced permissions for instances, image pulls, VM image uploads and
+network access. The Chart supplies the provisioner's RBAC and admission policies.
+For tenants created after installation, grant the additional storage and VM
+permissions manually as described below.
+For existing LEGACY tenants, apply the upstream instance Role and RoleBinding in the
+managed instance namespace. [Resource instance RBAC](https://cnb.cool/ani-stack/ani-resource-service/-/blob/194ef89cc6f88c98dd3d942032d0446dde44a69e/deploy/rbac/instance/README.md)
+
+Leave `runtime.instance.Service.ServiceAccount` at `workload` for this flow.
+Setting another name requires an existing account in each tenant namespace.
+The explicit `governance.tenantNamespaces` list supplies additional static
+permissions. Setting `governance.enabled` to false selects compute-only mode.
 
 Before opting in, create `governance.runtimeSecret` with a complete Resource
 `config.yaml` (including server, Network, and enabled Image configuration).
@@ -37,10 +43,27 @@ Governance and Instance are enabled. The listener reuses the existing server
 certificate and CA under `/service-identity`; Inference uses its
 `ani-inference-service` client identity. Package the Resource binary containing
 the storage runtime and volume-reference schema: the existing compute migration
-Hook applies `20261210104134_inference_volume_references.sql` with the configured runtime role. Tenant PVC,
-Pod/Event and Notebook access uses the existing Role and RoleBinding generated
-for `governance.tenantNamespaces`; provision the tenant namespace and include it
-in `spec.ani.resource.tenantNamespaces` before using its volumes.
+Hook applies `20261210104134_inference_volume_references.sql` with the configured runtime role.
+
+## Tenant access
+
+Helm binds the Storage role `ani-storage-tenant` to the Resource
+ServiceAccount in each namespace listed in `spec.ani.resource.tenantNamespaces`.
+Helm does not discover tenants. After Resource opens a new tenant, run the
+following command as an administrator from the repository or extracted
+artifact root. Replace the example UUID with the Resource tenant UUID.
+
+```sh
+bash ani/charts/ani-resource/scripts/grant-tenant-access.sh tenant-00000000-0000-0000-0000-000000000001
+```
+
+The script binds `ani-storage-tenant` for PVC and Notebook operations and
+`ani-resource-vm-workload` and `ani-resource-vm-image-source` for VMs and
+DataVolumes. Each grant uses the account from the corresponding Resource
+binding in that namespace. Missing source bindings and existing grants are
+skipped. Run the script again if the tenant namespace is recreated.
+
+## Database initialization
 
 In Governance mode, Helm runs the compute (including Instance/VM), network,
 image and central (Sandbox) Atlas targets as ordered pre-install and pre-upgrade hooks. On initial install,
@@ -60,6 +83,11 @@ configured owner DSN and runtime role. The compute and central targets retain
 the existing shared compute database and use separate Atlas revision schemas;
 network and image retain their dedicated databases. Source schema changes are
 versioned SQL supplied by Resource; the retired Go migration flags are not invoked.
+For a rolling upgrade from pre-resize Resource, the old replicas can write CREATE
+records after the compute migration. Once those replicas have exited and before
+opening the instance API, apply the upstream idempotent SQL to the compute database.
+[Resource resize backfill](https://cnb.cool/ani-stack/ani-resource-service/-/blob/194ef89cc6f88c98dd3d942032d0446dde44a69e/scripts/ops/sql/backfill-instance-resize-current-compute.sql)
+
 Successful hook resources are cleaned up; failed hooks remain for inspection.
 The Chart prepares the owner and runtime Secrets before its schema Hooks run.
 Do not put owner credentials in the runtime Secret. A ready Pod does not verify

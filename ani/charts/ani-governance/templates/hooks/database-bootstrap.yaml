@@ -33,6 +33,7 @@ rules:
     resourceNames:
       - ani-governance-auth
       - ani-governance-jwt
+      - {{ .Values.tenantSpace.fingerprint.existingSecret | quote }}
     verbs: [get]
   - apiGroups: [""]
     resources: [secrets]
@@ -160,7 +161,7 @@ spec:
               [ "$global" != "$access" ]
               printf '%s' "$global" > generated-global-key
               printf '%s' "$access" > generated-access-key
-              printf '%s%s' "$GOVERNANCE_ADMIN_PASSWORD_PREFIX" "$(openssl rand -hex "$GOVERNANCE_RANDOM_BYTES")" > generated-admin-password
+              openssl rand -hex 32 > generated-fingerprint-key
               openssl genpkey -algorithm RSA -pkeyopt "rsa_keygen_bits:$GOVERNANCE_JWT_RSA_BITS" -out generated-private.pem
               openssl pkey -in generated-private.pem -pubout -out generated-public.pem
               [ "$(head -n 1 generated-private.pem)" = '-----BEGIN PRIVATE KEY-----' ]
@@ -171,8 +172,6 @@ spec:
           env:
             - name: GOVERNANCE_RANDOM_BYTES
               value: {{ .Values.bootstrap.credentials.randomBytes | quote }}
-            - name: GOVERNANCE_ADMIN_PASSWORD_PREFIX
-              value: {{ .Values.bootstrap.credentials.adminPasswordPrefix | quote }}
             - name: GOVERNANCE_JWT_RSA_BITS
               value: {{ .Values.bootstrap.credentials.jwtRSABits | quote }}
           securityContext:
@@ -189,6 +188,10 @@ spec:
           env:
             - name: GOVERNANCE_NAMESPACE
               value: {{ .Release.Namespace | quote }}
+            - name: GOVERNANCE_FINGERPRINT_SECRET
+              value: {{ .Values.tenantSpace.fingerprint.existingSecret | quote }}
+            - name: GOVERNANCE_FINGERPRINT_KEY
+              value: {{ .Values.tenantSpace.fingerprint.secretKey | quote }}
             - name: GOVERNANCE_MIGRATION_SECRET
               value: {{ .Values.database.migrationSecret | quote }}
             - name: GOVERNANCE_MIGRATION_KEY
@@ -199,6 +202,8 @@ spec:
               value: {{ .Values.database.dsnKey | quote }}
             - name: GOVERNANCE_RANDOM_BYTES
               value: {{ .Values.bootstrap.credentials.randomBytes | quote }}
+            - name: GOVERNANCE_ADMIN_PASSWORD
+              value: {{ .Values.bootstrap.credentials.adminPassword | quote }}
             - name: GOVERNANCE_ADMIN_PASSWORD_PREFIX
               value: {{ .Values.bootstrap.credentials.adminPasswordPrefix | quote }}
             - name: GOVERNANCE_REDIS_ADDRESS

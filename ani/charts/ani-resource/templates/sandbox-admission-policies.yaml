@@ -20,18 +20,18 @@ spec:
   validations:
     - expression: >-
         request.operation != 'UPDATE' || !has(oldObject.metadata.annotations) ||
-        !('sandbox.ani.io/namespace-uid' in oldObject.metadata.annotations) ||
-        (has(object.metadata.annotations) && 'sandbox.ani.io/namespace-uid' in object.metadata.annotations &&
-         object.metadata.annotations['sandbox.ani.io/namespace-uid'] == oldObject.metadata.annotations['sandbox.ani.io/namespace-uid'])
-      message: Namespace identity marker is immutable
+        ['sandbox.ani.io/namespace-uid', 'tenantspace.ani.io/namespace-uid'].all(k,
+         !(k in oldObject.metadata.annotations) || (has(object.metadata.annotations) &&
+          k in object.metadata.annotations && object.metadata.annotations[k] == oldObject.metadata.annotations[k]))
+      message: Namespace identity markers are immutable
     - expression: >-
-        !has(object.metadata.annotations) || !('sandbox.ani.io/namespace-uid' in object.metadata.annotations) ||
-        (request.operation == 'UPDATE' && has(oldObject.metadata.annotations) &&
-         'sandbox.ani.io/namespace-uid' in oldObject.metadata.annotations &&
-         object.metadata.annotations['sandbox.ani.io/namespace-uid'] == oldObject.metadata.annotations['sandbox.ani.io/namespace-uid']) ||
-        (request.operation == 'UPDATE' && request.userInfo.username == 'system:serviceaccount:{{ .Release.Namespace }}:{{ .Values.governance.serviceAccountName }}' &&
-         (!has(oldObject.metadata.annotations) || !('sandbox.ani.io/namespace-uid' in oldObject.metadata.annotations)))
-      message: Namespace identity marker may only be initialized by Resource
+        !has(object.metadata.annotations) ||
+        ['sandbox.ani.io/namespace-uid', 'tenantspace.ani.io/namespace-uid'].all(k,
+         !(k in object.metadata.annotations) || (request.operation == 'UPDATE' &&
+          ((has(oldObject.metadata.annotations) && k in oldObject.metadata.annotations) ||
+           (request.userInfo.username == 'system:serviceaccount:{{ .Release.Namespace }}:{{ .Values.governance.serviceAccountName }}' &&
+            object.metadata.annotations[k] == string(oldObject.metadata.uid)))))
+      message: Namespace identity markers may only be initialized by Resource with the namespace UID
     - expression: >-
         request.operation != 'UPDATE' || request.userInfo.username != 'system:serviceaccount:{{ .Release.Namespace }}:{{ .Values.governance.serviceAccountName }}' ||
         (has(object.metadata.labels) && 'network.ani.io/managed-by' in object.metadata.labels &&
@@ -40,10 +40,11 @@ spec:
          object.metadata.name == 'tenant-' + object.metadata.labels['network.ani.io/tenant-id'] &&
          has(oldObject.metadata.labels) && object.metadata.labels == oldObject.metadata.labels &&
          object.spec == oldObject.spec &&
-         has(object.metadata.annotations) && 'sandbox.ani.io/namespace-uid' in object.metadata.annotations &&
+         has(object.metadata.annotations) && ('sandbox.ani.io/namespace-uid' in object.metadata.annotations ||
+          'tenantspace.ani.io/namespace-uid' in object.metadata.annotations) &&
          (!has(oldObject.metadata.annotations) || oldObject.metadata.annotations.all(k,
           k in object.metadata.annotations && object.metadata.annotations[k] == oldObject.metadata.annotations[k])) &&
-         object.metadata.annotations.all(k, k == 'sandbox.ani.io/namespace-uid' ||
+         object.metadata.annotations.all(k, k in ['sandbox.ani.io/namespace-uid', 'tenantspace.ani.io/namespace-uid'] ||
           (has(oldObject.metadata.annotations) && k in oldObject.metadata.annotations &&
            object.metadata.annotations[k] == oldObject.metadata.annotations[k])) &&
          ((!has(oldObject.metadata.finalizers) && !has(object.metadata.finalizers)) ||
@@ -100,6 +101,86 @@ spec:
       && object.rules[0].verbs == ['get', 'update'] && object.rules[0].resourceNames == ['ani-sandbox-pull-' + namespaceObject.metadata.labels['network.ani.io/tenant-id']]
       && (!has(object.rules[0].nonResourceURLs) || size(object.rules[0].nonResourceURLs) == 0)))
     message: Sandbox tenant secret role must contain only the named pull secret permissions
+  - expression: >-
+      !variables.imageTenantRole || (namespaceObject != null && has(namespaceObject.metadata.labels)
+      && 'network.ani.io/managed-by' in namespaceObject.metadata.labels && namespaceObject.metadata.labels['network.ani.io/managed-by']
+      == 'ani-network-service' && 'network.ani.io/tenant-id' in namespaceObject.metadata.labels
+      && request.namespace == 'tenant-' + namespaceObject.metadata.labels['network.ani.io/tenant-id']
+      && has(namespaceObject.metadata.annotations) && 'tenantspace.ani.io/namespace-uid' in namespaceObject.metadata.annotations
+      && has(object.metadata.annotations) && 'tenantspace.ani.io/namespace-uid' in object.metadata.annotations
+      && object.metadata.annotations['tenantspace.ani.io/namespace-uid'] == namespaceObject.metadata.annotations['tenantspace.ani.io/namespace-uid']
+      && object.metadata.name == 'ani-image-pull-secret-writer' && size(object.rules) == 3
+      && object.rules[0].apiGroups == [''] && object.rules[0].resources == ['secrets']
+      && object.rules[0].verbs == ['get', 'create', 'update', 'patch'] && !has(object.rules[0].resourceNames)
+      && object.rules[1].apiGroups == [''] && object.rules[1].resources == ['configmaps']
+      && object.rules[1].resourceNames == ['modeldev-execution-environment'] && object.rules[1].verbs == ['get']
+      && object.rules[2].apiGroups == [''] && object.rules[2].resources == ['serviceaccounts']
+      && object.rules[2].resourceNames == ['modeldev-step', 'trainer-workload', 'verifier'] && object.rules[2].verbs == ['get']
+      && (!has(object.metadata.ownerReferences) || size(object.metadata.ownerReferences) == 0)
+      && (!has(object.metadata.finalizers) || size(object.metadata.finalizers) == 0))
+    message: Image tenant secret writer role must contain only the fixed rules
+  - expression: >-
+      !variables.instanceTenantRole || (namespaceObject != null && has(namespaceObject.metadata.labels)
+      && 'network.ani.io/managed-by' in namespaceObject.metadata.labels && namespaceObject.metadata.labels['network.ani.io/managed-by']
+      == 'ani-network-service' && 'network.ani.io/tenant-id' in namespaceObject.metadata.labels
+      && request.namespace == 'tenant-' + namespaceObject.metadata.labels['network.ani.io/tenant-id']
+      && has(namespaceObject.metadata.annotations) && 'tenantspace.ani.io/namespace-uid' in namespaceObject.metadata.annotations
+      && has(object.metadata.annotations) && 'tenantspace.ani.io/namespace-uid' in object.metadata.annotations
+      && object.metadata.annotations['tenantspace.ani.io/namespace-uid'] == namespaceObject.metadata.annotations['tenantspace.ani.io/namespace-uid']
+      && object.metadata.name in ['ani-resource-instance', 'ani-instance-diagnostics', 'ani-instance-network-template']
+      && (!has(object.metadata.ownerReferences) || size(object.metadata.ownerReferences) == 0)
+      && (!has(object.metadata.finalizers) || size(object.metadata.finalizers) == 0)
+      && ((object.metadata.name == 'ani-resource-instance' && size(object.rules) == 9
+           && object.rules[0].apiGroups == ['kubeflow.org'] && object.rules[0].resources == ['notebooks']
+           && object.rules[0].verbs == ['get', 'create', 'update', 'delete']
+           && object.rules[1].apiGroups == [''] && object.rules[1].resources == ['persistentvolumeclaims']
+           && object.rules[1].verbs == ['get', 'list', 'create', 'delete']
+           && object.rules[2].apiGroups == [''] && object.rules[2].resources == ['serviceaccounts']
+           && size(object.rules[2].resourceNames) == 1 && object.rules[2].verbs == ['get']
+           && object.rules[3].apiGroups == [''] && object.rules[3].resources == ['secrets']
+           && object.rules[3].verbs == ['get', 'create', 'update']
+           && object.rules[4].apiGroups == [''] && object.rules[4].resources == ['pods']
+           && object.rules[4].verbs == ['get', 'list', 'update']
+           && object.rules[5].apiGroups == [''] && object.rules[5].resources == ['pods/log']
+           && object.rules[5].verbs == ['get']
+           && object.rules[6].apiGroups == [''] && object.rules[6].resources == ['events']
+           && object.rules[6].verbs == ['list']
+           && object.rules[7].apiGroups == ['apps'] && object.rules[7].resources == ['statefulsets']
+           && object.rules[7].verbs == ['get']
+           && object.rules[8].apiGroups == ['scheduling.volcano.sh'] && object.rules[8].resources == ['podgroups']
+           && object.rules[8].verbs == ['get'])
+        || (object.metadata.name == 'ani-instance-diagnostics' && size(object.rules) == 6
+           && object.rules[0].apiGroups == ['kubeflow.org'] && object.rules[0].resources == ['notebooks']
+           && object.rules[0].verbs == ['get']
+           && object.rules[1].apiGroups == ['apps'] && object.rules[1].resources == ['statefulsets']
+           && object.rules[1].verbs == ['get', 'list']
+           && object.rules[2].apiGroups == ['scheduling.volcano.sh'] && object.rules[2].resources == ['podgroups']
+           && object.rules[2].verbs == ['get']
+           && object.rules[3].apiGroups == [''] && object.rules[3].resources == ['pods']
+           && object.rules[3].verbs == ['get', 'list']
+           && object.rules[4].apiGroups == [''] && object.rules[4].resources == ['pods/log']
+           && object.rules[4].verbs == ['get']
+           && object.rules[5].apiGroups == [''] && object.rules[5].resources == ['events']
+           && object.rules[5].verbs == ['list'])
+        || (object.metadata.name == 'ani-instance-network-template' && size(object.rules) == 1
+           && object.rules[0].apiGroups == ['apps'] && object.rules[0].resources == ['statefulsets']
+           && object.rules[0].verbs == ['delete'])))
+    message: Instance tenant roles must contain only the fixed workload, diagnostics and network-template rules
+  - expression: >-
+      !variables.networkTenantRole || (namespaceObject != null && has(namespaceObject.metadata.labels)
+      && 'network.ani.io/managed-by' in namespaceObject.metadata.labels && namespaceObject.metadata.labels['network.ani.io/managed-by']
+      == 'ani-network-service' && 'network.ani.io/tenant-id' in namespaceObject.metadata.labels
+      && request.namespace == 'tenant-' + namespaceObject.metadata.labels['network.ani.io/tenant-id']
+      && has(namespaceObject.metadata.annotations) && 'tenantspace.ani.io/namespace-uid' in namespaceObject.metadata.annotations
+      && has(object.metadata.annotations) && 'tenantspace.ani.io/namespace-uid' in object.metadata.annotations
+      && object.metadata.annotations['tenantspace.ani.io/namespace-uid'] == namespaceObject.metadata.annotations['tenantspace.ani.io/namespace-uid']
+      && object.metadata.name == 'ani-network-load-balancer-proxy' && size(object.rules) == 1
+      && object.rules[0].apiGroups == ['gateway.envoyproxy.io'] && object.rules[0].resources == ['envoyproxies']
+      && object.rules[0].verbs == ['get', 'list', 'watch', 'create', 'patch', 'delete']
+      && (!has(object.rules[0].resourceNames) || size(object.rules[0].resourceNames) == 0)
+      && (!has(object.metadata.ownerReferences) || size(object.metadata.ownerReferences) == 0)
+      && (!has(object.metadata.finalizers) || size(object.metadata.finalizers) == 0))
+    message: Network tenant proxy role must contain only the fixed EnvoyProxy rules
   variables:
   - name: tenantNamespace
     expression: >-
@@ -110,9 +191,19 @@ spec:
          'network.ani.io/tenant-id' in namespaceObject.metadata.labels)) ||
        (has(namespaceObject.metadata.annotations) &&
         'sandbox.ani.io/namespace-uid' in namespaceObject.metadata.annotations))
+  - name: imageTenantRole
+    expression: >-
+      namespaceObject != null && object.metadata.name == 'ani-image-pull-secret-writer'
+  - name: instanceTenantRole
+    expression: >-
+      namespaceObject != null &&
+      object.metadata.name in ['ani-resource-instance', 'ani-instance-diagnostics', 'ani-instance-network-template']
+  - name: networkTenantRole
+    expression: >-
+      namespaceObject != null && object.metadata.name == 'ani-network-load-balancer-proxy'
   - name: restrictedTenantAccess
     expression: >-
-      variables.tenantNamespace || object.metadata.name == 'ani-sandbox-pull-secret'
+      (variables.tenantNamespace && !variables.imageTenantRole && !variables.instanceTenantRole && !variables.networkTenantRole) || object.metadata.name == 'ani-sandbox-pull-secret'
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
@@ -162,6 +253,74 @@ spec:
       && object.roleRef.kind == 'ClusterRole' && object.roleRef.name == 'ani-sandbox-tenant') || (object.metadata.name
       == 'ani-sandbox-pull-secret' && object.roleRef.kind == 'Role' && object.roleRef.name == 'ani-sandbox-pull-secret')))
     message: Sandbox tenant binding must reference the fixed role and Resource service account
+  - expression: >-
+      !variables.imageTenantBinding || (namespaceObject != null && has(namespaceObject.metadata.labels)
+      && 'network.ani.io/managed-by' in namespaceObject.metadata.labels && namespaceObject.metadata.labels['network.ani.io/managed-by']
+      == 'ani-network-service' && 'network.ani.io/tenant-id' in namespaceObject.metadata.labels
+      && request.namespace == 'tenant-' + namespaceObject.metadata.labels['network.ani.io/tenant-id']
+      && has(namespaceObject.metadata.annotations) && 'tenantspace.ani.io/namespace-uid' in namespaceObject.metadata.annotations
+      && has(object.metadata.annotations) && 'tenantspace.ani.io/namespace-uid' in object.metadata.annotations
+      && object.metadata.annotations['tenantspace.ani.io/namespace-uid'] == namespaceObject.metadata.annotations['tenantspace.ani.io/namespace-uid']
+      && object.metadata.name == 'ani-image-pull-secret-writer' && size(object.subjects) == 1
+      && object.subjects[0].kind == 'ServiceAccount' && object.subjects[0].name == '{{ .Values.governance.serviceAccountName }}'
+      && object.subjects[0].namespace == '{{ .Release.Namespace }}' && (!has(object.subjects[0].apiGroup) || object.subjects[0].apiGroup == '')
+      && object.roleRef.apiGroup == 'rbac.authorization.k8s.io' && object.roleRef.kind == 'Role'
+      && object.roleRef.name == 'ani-image-pull-secret-writer'
+      && (!has(object.metadata.ownerReferences) || size(object.metadata.ownerReferences) == 0)
+      && (!has(object.metadata.finalizers) || size(object.metadata.finalizers) == 0))
+    message: Image tenant writer binding must reference the fixed role and Resource service account
+  - expression: >-
+      !variables.instanceTenantBinding || (namespaceObject != null && has(namespaceObject.metadata.labels)
+      && 'network.ani.io/managed-by' in namespaceObject.metadata.labels && namespaceObject.metadata.labels['network.ani.io/managed-by']
+      == 'ani-network-service' && 'network.ani.io/tenant-id' in namespaceObject.metadata.labels
+      && request.namespace == 'tenant-' + namespaceObject.metadata.labels['network.ani.io/tenant-id']
+      && has(namespaceObject.metadata.annotations) && 'tenantspace.ani.io/namespace-uid' in namespaceObject.metadata.annotations
+      && has(object.metadata.annotations) && 'tenantspace.ani.io/namespace-uid' in object.metadata.annotations
+      && object.metadata.annotations['tenantspace.ani.io/namespace-uid'] == namespaceObject.metadata.annotations['tenantspace.ani.io/namespace-uid']
+      && size(object.subjects) == 1 && object.subjects[0].kind == 'ServiceAccount'
+      && object.subjects[0].name == '{{ .Values.governance.serviceAccountName }}' && object.subjects[0].namespace == '{{ .Release.Namespace }}'
+      && (!has(object.subjects[0].apiGroup) || object.subjects[0].apiGroup == '')
+      && object.roleRef.apiGroup == 'rbac.authorization.k8s.io' && object.roleRef.kind == 'Role'
+      && ((object.metadata.name == 'ani-resource-instance' && object.roleRef.name == 'ani-resource-instance')
+       || (object.metadata.name == 'ani-instance-diagnostics-resource' && object.roleRef.name == 'ani-instance-diagnostics')
+       || (object.metadata.name == 'ani-instance-network-template-resource' && object.roleRef.name == 'ani-instance-network-template'))
+      && (!has(object.metadata.ownerReferences) || size(object.metadata.ownerReferences) == 0)
+      && (!has(object.metadata.finalizers) || size(object.metadata.finalizers) == 0))
+    message: Instance tenant bindings must reference the fixed roles and Resource service account
+  - expression: >-
+      !variables.networkTenantBinding || (namespaceObject != null && has(namespaceObject.metadata.labels)
+      && 'network.ani.io/managed-by' in namespaceObject.metadata.labels && namespaceObject.metadata.labels['network.ani.io/managed-by']
+      == 'ani-network-service' && 'network.ani.io/tenant-id' in namespaceObject.metadata.labels
+      && request.namespace == 'tenant-' + namespaceObject.metadata.labels['network.ani.io/tenant-id']
+      && has(namespaceObject.metadata.annotations) && 'tenantspace.ani.io/namespace-uid' in namespaceObject.metadata.annotations
+      && has(object.metadata.annotations) && 'tenantspace.ani.io/namespace-uid' in object.metadata.annotations
+      && object.metadata.annotations['tenantspace.ani.io/namespace-uid'] == namespaceObject.metadata.annotations['tenantspace.ani.io/namespace-uid']
+      && object.metadata.name == 'ani-network-load-balancer-proxy' && size(object.subjects) == 1
+      && object.subjects[0].kind == 'ServiceAccount' && object.subjects[0].name == '{{ .Values.governance.serviceAccountName }}'
+      && object.subjects[0].namespace == '{{ .Release.Namespace }}' && (!has(object.subjects[0].apiGroup) || object.subjects[0].apiGroup == '')
+      && object.roleRef.apiGroup == 'rbac.authorization.k8s.io' && object.roleRef.kind == 'Role'
+      && object.roleRef.name == 'ani-network-load-balancer-proxy'
+      && (!has(object.metadata.ownerReferences) || size(object.metadata.ownerReferences) == 0)
+      && (!has(object.metadata.finalizers) || size(object.metadata.finalizers) == 0))
+    message: Network tenant proxy binding must reference the fixed role and Resource service account
+  - expression: >-
+      !variables.vmImageTenantBinding || (namespaceObject != null && has(namespaceObject.metadata.labels)
+      && 'network.ani.io/managed-by' in namespaceObject.metadata.labels && namespaceObject.metadata.labels['network.ani.io/managed-by']
+      == 'ani-network-service' && 'network.ani.io/tenant-id' in namespaceObject.metadata.labels
+      && request.namespace == 'tenant-' + namespaceObject.metadata.labels['network.ani.io/tenant-id']
+      && has(namespaceObject.metadata.annotations) && 'tenantspace.ani.io/namespace-uid' in namespaceObject.metadata.annotations
+      && has(object.metadata.annotations) && 'tenantspace.ani.io/namespace-uid' in object.metadata.annotations
+      && object.metadata.annotations['tenantspace.ani.io/namespace-uid'] == namespaceObject.metadata.annotations['tenantspace.ani.io/namespace-uid']
+      && object.metadata.name == 'ani-resource-vm-image-upload' && size(object.subjects) == 1
+      && object.subjects[0].kind == 'ServiceAccount'
+      && object.subjects[0].name == '{{ .Values.governance.serviceAccountName }}'
+      && object.subjects[0].namespace == '{{ .Release.Namespace }}'
+      && (!has(object.subjects[0].apiGroup) || object.subjects[0].apiGroup == '')
+      && object.roleRef.apiGroup == 'rbac.authorization.k8s.io' && object.roleRef.kind == 'ClusterRole'
+      && object.roleRef.name == 'ani-resource-vm-image-upload'
+      && (!has(object.metadata.ownerReferences) || size(object.metadata.ownerReferences) == 0)
+      && (!has(object.metadata.finalizers) || size(object.metadata.finalizers) == 0))
+    message: VM image upload binding must reference the fixed ClusterRole and the deployment-declared subject
   variables:
   - name: tenantNamespace
     expression: >-
@@ -172,9 +331,22 @@ spec:
          'network.ani.io/tenant-id' in namespaceObject.metadata.labels)) ||
        (has(namespaceObject.metadata.annotations) &&
         'sandbox.ani.io/namespace-uid' in namespaceObject.metadata.annotations))
+  - name: imageTenantBinding
+    expression: >-
+      namespaceObject != null && object.metadata.name == 'ani-image-pull-secret-writer'
+  - name: instanceTenantBinding
+    expression: >-
+      namespaceObject != null &&
+      object.metadata.name in ['ani-resource-instance', 'ani-instance-diagnostics-resource', 'ani-instance-network-template-resource']
+  - name: networkTenantBinding
+    expression: >-
+      namespaceObject != null && object.metadata.name == 'ani-network-load-balancer-proxy'
+  - name: vmImageTenantBinding
+    expression: >-
+      namespaceObject != null && object.metadata.name == 'ani-resource-vm-image-upload'
   - name: restrictedTenantAccess
     expression: >-
-      variables.tenantNamespace ||
+      (variables.tenantNamespace && !variables.imageTenantBinding && !variables.instanceTenantBinding && !variables.networkTenantBinding && !variables.vmImageTenantBinding) ||
       object.metadata.name in ['ani-sandbox-tenant', 'ani-sandbox-pull-secret'] ||
       object.roleRef.name in ['ani-sandbox-tenant', 'ani-sandbox-pull-secret']
 ---
@@ -337,5 +509,75 @@ spec:
   - name: managedTenant
     expression: >-
       namespaceObject != null && has(namespaceObject.metadata.labels) && 'network.ani.io/managed-by' in namespaceObject.metadata.labels
+      && namespaceObject.metadata.labels['network.ani.io/managed-by'] == 'ani-network-service'
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: ani-instance-tenant-account
+  labels:
+    {{- include "ani-resource.labels" . | nindent 4 }}
+    app.kubernetes.io/component: instance
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name | quote }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace | quote }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [""]
+      apiVersions: ["v1"]
+      operations: ["CREATE", "UPDATE"]
+      resources: ["serviceaccounts"]
+  matchConditions:
+  - name: resource-identity
+    expression: request.userInfo.username == 'system:serviceaccount:{{ .Release.Namespace }}:{{ .Values.governance.serviceAccountName }}'
+  validations:
+  - expression: namespaceObject != null
+    message: Namespace identity must be available
+  - expression: >-
+      object.metadata.name != 'workload' || !request.namespace.startsWith('tenant-') || variables.managedTenant
+    message: Managed tenant workload account requires the owned tenant Namespace
+  - expression: >-
+      !variables.managedTenant || object.metadata.name != 'workload' || (has(namespaceObject.metadata.labels)
+      && 'network.ani.io/managed-by' in namespaceObject.metadata.labels
+      && namespaceObject.metadata.labels['network.ani.io/managed-by'] == 'ani-network-service'
+      && 'network.ani.io/tenant-id' in namespaceObject.metadata.labels
+      && request.namespace == 'tenant-' + namespaceObject.metadata.labels['network.ani.io/tenant-id']
+      && has(namespaceObject.metadata.annotations)
+      && 'tenantspace.ani.io/namespace-uid' in namespaceObject.metadata.annotations
+      && object.metadata.name == 'workload'
+      && has(object.automountServiceAccountToken) && !object.automountServiceAccountToken
+      && (!has(object.imagePullSecrets) || size(object.imagePullSecrets) == 0)
+      && (!has(object.secrets) || size(object.secrets) == 0)
+      && (!has(object.metadata.ownerReferences) || size(object.metadata.ownerReferences) == 0)
+      && (!has(object.metadata.finalizers) || size(object.metadata.finalizers) == 0))
+    message: Instance workload account must be the fixed managed ServiceAccount
+  # VM auto-network branch: the existing VM network identity, without the
+  # neutral tenant-space marker.
+  - expression: >-
+      !variables.managedTenant || object.metadata.name != 'ani-vm-workload' || (
+      has(namespaceObject.metadata.labels)
+      && 'network.ani.io/managed-by' in namespaceObject.metadata.labels
+      && namespaceObject.metadata.labels['network.ani.io/managed-by'] == 'ani-network-service'
+      && 'network.ani.io/tenant-id' in namespaceObject.metadata.labels
+      && request.namespace == 'tenant-' + namespaceObject.metadata.labels['network.ani.io/tenant-id']
+      && has(object.metadata.labels)
+      && 'network.ani.io/managed-by' in object.metadata.labels
+      && object.metadata.labels['network.ani.io/managed-by'] == 'ani-network-service'
+      && 'network.ani.io/tenant-id' in object.metadata.labels
+      && object.metadata.labels['network.ani.io/tenant-id'] == namespaceObject.metadata.labels['network.ani.io/tenant-id']
+      && object.metadata.name == 'ani-vm-workload'
+      && has(object.automountServiceAccountToken) && !object.automountServiceAccountToken)
+    message: VM workload account must be the fixed managed ServiceAccount
+  # Keep the "no arbitrary SA" rule for the provisioning identity.
+  - expression: >-
+      !variables.managedTenant || object.metadata.name in ['workload', 'ani-vm-workload']
+    message: Managed tenant may only create the fixed workload accounts
+  variables:
+  - name: managedTenant
+    expression: >-
+      namespaceObject != null && has(namespaceObject.metadata.labels)
+      && 'network.ani.io/managed-by' in namespaceObject.metadata.labels
       && namespaceObject.metadata.labels['network.ani.io/managed-by'] == 'ani-network-service'
 {{- end }}

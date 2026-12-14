@@ -6,9 +6,9 @@ Chart 不安装 PostgreSQL、S3，也不依赖 Inference。
 
 公共 cert-manager 和 `ClusterIssuer/ani-ca` 要先就绪。Chart 默认申请 Model 服务端证书。
 PostgreSQL 实例及其管理员 Secret、S3 凭据需要先就绪。直接 S3 在二进制里用 `ANI_MINIO_*`
-读取。`inference.grpcAddress` 默认为空；配置它时必须同时提供 mTLS Secret。
+读取。部署默认通过 `inference.grpcAddress` 指向集群内 Inference gRPC，并使用本 Chart 签发的客户端证书。
 
-安装命令见 [Model 安装说明](../../docs/deploy/helm/ani-model.md)。
+安装命令见 [ANI 安装说明](../../README.md)。
 
 ## 离线平台接入
 
@@ -35,12 +35,18 @@ SQL 不包含密码；Job 从 Secret 中的 DSN 取出密码，通过数据库�
 `database.migrationSecret` / `migrationSecretKey` 为迁移 Job 提供独立 DDL 账号；
 `migrationSecretKey` 为空时使用 `secretKey`。
 
-复用 ANI installer 的 PostgreSQL 17、RustFS、`ani-block` 和 `ClusterIssuer/ani-ca`
-时，通过现场覆盖 values 选择地址、已有凭据 Secret、
-`tls.certificate.issuer.name=ani-ca`、`import.storageClass=ani-block`。
+ANI 安装使用 PostgreSQL 17、RustFS 和 `ClusterIssuer/ani-ca`。导入临时 PVC 的
+`import.storageClass` 默认留空，由集群默认 StorageClass 供应。
 RustFS 开启原生 HTTPS，需要 `storage.direct.secure=true` 和可信 CA；endpoint
 只填写 `host:port`。`inference.grpcAddress` 保持空即可单独运行 Model。
 这些参数映射不表示新环境的数据库迁移、S3 兼容性或 Governance 接入已经通过验收。
+
+目录检索默认使用 Hugging Face 和 ModelScope 的官方 API。现场使用兼容镜像站时，
+可在 `spec.ani.model.import` 设置 `huggingfaceBaseURL` 或 `modelscopeBaseURL`。
+
+租户关闭时，Model 通过客户端证书身份 `ani-modeldev-service` 接受 ModelDev
+收尾原有训练登记。Model 按业务自身的上传时限判断能否清退。默认安装下，PURGE 和
+零资产 RETAIN 的预检都会在停写前返回 `UPLOADS_NOT_QUIESCED`。
 
 当前 Model 使用直接 S3 存储时，`storage.finetuningMaxContentBytes` 默认
 为 4 GiB（4294967296 字节），可覆盖为介于 1 和 9223372036835377151

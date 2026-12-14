@@ -4,13 +4,13 @@ global:
 
 # The installer replaces the repository host with the configured KK Registry.
 image:
-  repository: registry.example.invalid/ani/ani-accelerator-service
+  repository: docker.changqingyun.cn/ani/ani-accelerator-service
   tag: main-10b0221-atlas
   digest: ""
   pullPolicy: IfNotPresent
 # Reuses the PostgreSQL image for migration and credential preparation.
 bootstrapImage:
-  repository: registry.example.invalid/library/postgres
+  repository: docker.changqingyun.cn/library/postgres
   tag: 17.11-bookworm
   digest: ""
   pullPolicy: IfNotPresent

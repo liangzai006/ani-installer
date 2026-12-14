@@ -1,5 +1,5 @@
 # Input and CEL match deploy/modeldev-tenant-policy/render.py at the pinned
-# ModelDev 1.6.0 source revision. The template contains only the six native
+# ModelDev source revision. The template contains the eight native
 # policy/binding objects; privileged bootstrap RBAC is installed separately.
 def serviceaccount: type == "string" and test("^system:serviceaccount:[a-z0-9.-]+:[a-z0-9.-]+$");
 # The emitted 1.6.0 policies use actor usernames, not ServiceAccount UIDs.

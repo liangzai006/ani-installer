@@ -3,7 +3,7 @@
 同一 Chart 分别由 Model 准备步骤以 `ani-model-storage`、ModelDev 产物存储步骤以 `ani-modeldev-storage`、KFP 准备步骤以 `ani-kfp-storage`、Milvus 的 RustFS 分支以 `ani-milvus-storage` 安装。初始化为 pre-install/pre-upgrade Hook；在对应业务服务或模板生成之前完成。
 
 - `profile: model`：保留 `ani-models`、专用账号策略和 Console CORS。启用 ModelDev 时同时启用模型桶版本管理。
-- `profile: modeldev`：保留按 installationID 命名的 artifacts/input/output 三个桶、两套独立身份和原有访问范围；input/output 启用版本管理。单独添加 ModelDev 时，同时为已存在的模型桶启用版本管理；模型桶尚未创建则由后续 Model 初始化处理。
+- `profile: modeldev` 使用按 installationID 命名的 artifacts/input/output 三个桶和两套独立身份，input/output 启用版本管理。在线导入需要父账号可写 input 桶内每次尝试的 `data.json` 和 `result.json`，ModelDev 签发的临时会话只可写本次尝试的两个对象。升级时 Hook 更新同名策略。单独添加 ModelDev 时，同时为已存在的模型桶启用版本管理；模型桶尚未创建则由后续 Model 初始化处理。
 - `profile: kfp`：保留固定的 `ani-kfp-control` 桶、同名策略和专用账号，凭据保存到 `kubeflow/ani-kfp-control-s3` 的 `accesskey/secretkey`。沿用原控制桶策略，不创建或修改 ModelDev 业务存储桶。
 - `profile: milvus`：保留 `ani-milvus-objects/files`、固定服务账号 `ani-milvus-app`、原目录策略和桶内的 `ani-installer/owner.json` 标记。密码沿用原 HMAC-SHA256 的前40个十六进制字符，使用现有工具镜像的SHA工具计算，结果与原算法一致。已有 `ani-milvus-rustfs` Secret 的 `AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY`、归属标签及额外字段均保留；桶创建后标记上传中断时，下次 Hook 补写缺失标记，再使用同一派生凭据继续账号/Secret 初始化，已有标记不覆盖。RGW 分支不调用本 profile，由 `ani-ceph-rgw` Chart 准备共享服务、Milvus Chart 创建 OBC，凭据仍由 Rook 生成。
 

@@ -10,5 +10,6 @@ kubectl -n ani-system exec deployment/ani-session-gateway -- \
   /session-gateway tenant-index-migrate -writer-cutover-id '<确认写入实例切换后的标识>' -timeout 10m
 ```
 
-执行时沿用容器已有的 `REDIS_URL`。失败续跑使用相同的标识；该迁移完成前，
-租户会话清理预检会返回不支持。安装流程本身不等待此操作。
+命令沿用容器的 `REDIS_URL`。首次安装且 Valkey 为空时，也需由运维确认写入方并执行这一步，租户会话清理才可用。失败续跑须使用相同标识。安装本身可先完成。
+
+Chart 放行 WebSocket 端口 8080，供 Console 代理和外部 NodePort 使用。控制端口 9090 只接收同命名空间 Governance 服务的请求。KK 传入集群实际 DNS 地址，Helm 安装时读取 Kubernetes API 的 Service 和后端地址。切换控制面地址后需要升级此 Release 以刷新网络策略。

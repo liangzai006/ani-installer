@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# 在已安装 Resource/Notebook 的集群执行：bash repair-instance-access.sh tenant-<租户UUID> [...]
+# 仅维护旧安装包：适用于使用 ani-instance-workload 与旧 Gov 实例开关的版本。
+# 当前版本由 Resource 创建 workload 及租户权限。LEGACY 租户的处理见业务仓 deploy/rbac/instance/README.md。
+# https://cnb.cool/ani-stack/ani-resource-service/-/blob/194ef89cc6f88c98dd3d942032d0446dde44a69e/deploy/rbac/instance/README.md
+# 旧版用法：bash repair-instance-access.sh tenant-<租户UUID> [...]
 set -euo pipefail
 set +x
 umask 077

@@ -91,7 +91,7 @@ func ReadModelDevImagePlan(rt connector.Runtime, harborURL ...string) (*ModelDev
 	if err != nil {
 		return nil, err
 	}
-	sources := map[string]string{"service": site.Images.Service, "webhook": site.Images.Webhook, "step": site.Images.Step, "importer": site.DatasetImport.Image, "training-cpu": site.Training.CPU.Image, "training-gpu": site.Training.GPU.Image, "driver": driver, "launcher": launcher}
+	sources := map[string]string{"service": site.Images.Service, "webhook": site.Images.Webhook, "step": site.Images.Step, "training-cpu": site.Training.CPU.Image, "training-gpu": site.Training.GPU.Image, "driver": driver, "launcher": launcher}
 	plan := &ModelDevImagePlan{Authority: authority, Project: project, Images: map[string]anishared.ModelDevImage{}}
 	paths := map[string]bool{}
 	for key, source := range sources {
@@ -107,6 +107,8 @@ func ReadModelDevImagePlan(rt connector.Runtime, harborURL ...string) (*ModelDev
 		paths[repo] = true
 		plan.Images[key] = image
 	}
+	// Tenant importer Jobs use the node's registry access and carry no Harbor pull Secret.
+	plan.Images["importer"] = anishared.ModelDevImage{Source: site.DatasetImport.Image}
 	return plan, nil
 }
 
@@ -116,6 +118,10 @@ func (a *PrepareModelDevImages) Execute(rt connector.Runtime) (result error) {
 	plan, err := ReadModelDevImagePlan(rt, a.KubeConf.Cluster.ANI.Public.HarborURL)
 	if err != nil {
 		return err
+	}
+	plan.Images["importer"], err = resolveModelDevRegistryImage(a.KubeConf, plan.Images["importer"].Source)
+	if err != nil {
+		return fmt.Errorf("resolve ModelDev importer: %w", err)
 	}
 	_, settings, err := aniharbor.ReadConfiguredHarborValues(rt, a.KubeConf.Cluster.ANI.Public.HarborURL)
 	if err != nil {
@@ -152,7 +158,7 @@ func (a *PrepareModelDevImages) Execute(rt connector.Runtime) (result error) {
 		return err
 	}
 	defer policy.Destroy()
-	imageKeys := []string{"service", "webhook", "step", "importer", "training-cpu", "training-gpu", "driver", "launcher"}
+	imageKeys := []string{"service", "webhook", "step", "training-cpu", "training-gpu", "driver", "launcher"}
 	for i, key := range imageKeys {
 		image := plan.Images[key]
 		source, err := alltransports.ParseImageName("oci:" + filepath.Join(rt.GetWorkDir(), "images") + ":" + image.Source + "-amd64")

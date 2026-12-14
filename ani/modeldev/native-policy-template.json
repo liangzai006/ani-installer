@@ -396,6 +396,78 @@
           "Deny"
         ]
       }
+    },
+    {
+      "apiVersion": "admissionregistration.k8s.io/v1",
+      "kind": "ValidatingAdmissionPolicy",
+      "metadata": {
+        "name": "modeldev-workspace-v1"
+      },
+      "spec": {
+        "failurePolicy": "Fail",
+        "matchConstraints": {
+          "matchPolicy": "Equivalent",
+          "namespaceSelector": {},
+          "objectSelector": {},
+          "resourceRules": [
+            {
+              "apiGroups": [
+                ""
+              ],
+              "apiVersions": [
+                "*"
+              ],
+              "operations": [
+                "CREATE",
+                "UPDATE"
+              ],
+              "resources": [
+                "persistentvolumeclaims"
+              ],
+              "scope": "Namespaced"
+            }
+          ]
+        },
+        "variables": [
+          {
+            "name": "labels",
+            "expression": "(has(object.metadata.annotations) ? object.metadata.annotations : {})"
+          },
+          {
+            "name": "old",
+            "expression": "oldObject != null ? (has(oldObject.metadata.annotations) ? oldObject.metadata.annotations : {}) : {}"
+          }
+        ],
+        "validations": [
+          {
+            "expression": "request.operation != 'CREATE' || (request.userInfo.username == \"system:serviceaccount:ani-system:modeldev-control\" && (namespaceObject != null && has(namespaceObject.metadata.labels) && 'network.ani.io/tenant-id' in namespaceObject.metadata.labels && namespaceObject.metadata.labels['network.ani.io/tenant-id'].matches(\"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$\") && namespaceObject.metadata.labels['network.ani.io/tenant-id'] != '00000000-0000-0000-0000-000000000000' && namespaceObject.metadata.name == 'tenant-' + namespaceObject.metadata.labels['network.ani.io/tenant-id'] && 'network.ani.io/managed-by' in namespaceObject.metadata.labels && namespaceObject.metadata.labels['network.ani.io/managed-by'] == 'ani-network-service') && \"modeldev.ani.io/workspace-request-id\" in variables.labels && variables.labels[\"modeldev.ani.io/workspace-request-id\"].matches(\"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$\") && \"modeldev.ani.io/execution-id\" in variables.labels && variables.labels[\"modeldev.ani.io/execution-id\"].matches(\"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$\") && object.metadata.name == 'ani-kfp-workspace-' + variables.labels[\"modeldev.ani.io/execution-id\"] && \"modeldev.ani.io/tenant-id\" in variables.labels && variables.labels[\"modeldev.ani.io/tenant-id\"] == namespaceObject.metadata.labels['network.ani.io/tenant-id'])",
+            "message": "ModelDev: execution workspace requires the ModelDev control account and original request"
+          },
+          {
+            "expression": "request.operation != 'UPDATE' || ((\"modeldev.ani.io/workspace-request-id\" in variables.labels) == (\"modeldev.ani.io/workspace-request-id\" in variables.old) && (!(\"modeldev.ani.io/workspace-request-id\" in variables.old) || variables.old[\"modeldev.ani.io/workspace-request-id\"] == variables.labels[\"modeldev.ani.io/workspace-request-id\"]) && (\"modeldev.ani.io/execution-id\" in variables.labels) == (\"modeldev.ani.io/execution-id\" in variables.old) && (!(\"modeldev.ani.io/execution-id\" in variables.old) || variables.old[\"modeldev.ani.io/execution-id\"] == variables.labels[\"modeldev.ani.io/execution-id\"]) && (\"modeldev.ani.io/tenant-id\" in variables.labels) == (\"modeldev.ani.io/tenant-id\" in variables.old) && (!(\"modeldev.ani.io/tenant-id\" in variables.old) || variables.old[\"modeldev.ani.io/tenant-id\"] == variables.labels[\"modeldev.ani.io/tenant-id\"]))",
+            "message": "ModelDev: execution workspace identity is immutable"
+          }
+        ],
+        "matchConditions": [
+          {
+            "name": "execution-workspace",
+            "expression": "object.metadata.name.startsWith('ani-kfp-workspace-')"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "admissionregistration.k8s.io/v1",
+      "kind": "ValidatingAdmissionPolicyBinding",
+      "metadata": {
+        "name": "modeldev-workspace-v1-binding"
+      },
+      "spec": {
+        "policyName": "modeldev-workspace-v1",
+        "validationActions": [
+          "Deny"
+        ]
+      }
     }
   ]
 }

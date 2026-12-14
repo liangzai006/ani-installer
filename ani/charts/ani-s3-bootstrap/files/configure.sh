@@ -83,6 +83,36 @@ if [ "$PROFILE" = model ] || [ "$PROFILE" = kfp ] || [ "$PROFILE" = kb ]; then
   esac
 fi
 
+# Extend the legacy Model account's inline read grant on the same bucket.
+update_model_account_policy() {
+  inline_policy='select(.impliedPolicy == false) | .policy | fromjson'
+  jq -eS "$inline_policy" account.json > current-inline.json
+  jq -eS '
+    def as_list: if type == "array" then . else [.] end;
+    def model_read:
+      (.Resource | as_list) as $resources |
+      .Effect == "Allow" and any($resources[]; startswith("arn:aws:s3:::ani-models/"))
+      and all($resources[]; . == "arn:aws:s3:::ani-models" or startswith("arn:aws:s3:::ani-models/"))
+      and (.Action | as_list | index("s3:GetObject") != null);
+    . as $original |
+    if any(.Statement[]; model_read) then
+      (.Statement[] | select(model_read) | .Action) |=
+        if (as_list | index("s3:GetObjectVersion")) == null then as_list + ["s3:GetObjectVersion"] else . end
+    else error("Custom Model account policy: add version reads within the existing object scope.") end |
+    if . != $original and any(.Statement[]; .Effect != "Allow" or has("NotAction") or has("NotResource"))
+    then error("Custom Model account restrictions: review the version-read permission before upgrading.") else . end
+  ' current-inline.json > wanted-inline.json
+  if ! cmp -s current-inline.json wanted-inline.json; then
+    rc admin service-account update bootstrap "$access" --policy wanted-inline.json > result.json
+    rc admin access-key info bootstrap "$access" > account.json
+    jq -eS "$inline_policy" account.json > observed-inline.json
+    jq -e --slurpfile wanted wanted-inline.json '
+      def sorted: .Statement |= (map(.Action |= (if type == "array" then sort else [.] end)
+        | .Resource |= (if type == "array" then sort else [.] end)) | sort);
+      sorted == ($wanted[0] | sorted)' observed-inline.json >/dev/null
+  fi
+}
+
 # Existing KK3 installations use restricted service accounts. Reuse those
 # identities; new installations follow the shared Chart's IAM-user profiles.
 service_account_binding() {
@@ -94,7 +124,7 @@ service_account_binding() {
   account_status=0
   rc admin access-key info bootstrap "$access" > account.json || account_status=$?
   case "$account_status" in
-    0) ;;
+    0) if [ "$PROFILE" = model ]; then update_model_account_policy; fi ;;
     5) rc admin service-account create bootstrap "$access" "$password" --policy "$binding_policy" > result.json ;;
     *) exit "$account_status" ;;
   esac
@@ -301,11 +331,11 @@ if jq -e 'any(.items[]; .key=="ani-models")' buckets.json >/dev/null; then
   rc bucket version enable bootstrap/ani-models > result.json
 fi
 jq -n --arg input "$input_bucket" --arg output "$output_bucket" --arg artifact "$bucket" '{Version:"2012-10-17",Statement:[
-  {Effect:"Allow",Action:["s3:ListBucket","s3:ListBucketVersions"],Resource:["arn:aws:s3:::"+$input],Condition:{StringLike:{"s3:prefix":["inputs/*"]}}},
-  {Effect:"Allow",Action:["s3:ListBucket","s3:ListBucketVersions"],Resource:["arn:aws:s3:::"+$output],Condition:{StringLike:{"s3:prefix":["executions/*"]}}},
-  {Effect:"Allow",Action:["s3:ListBucket","s3:ListBucketVersions"],Resource:["arn:aws:s3:::"+$artifact],Condition:{StringLike:{"s3:prefix":["artifacts/*"]}}},
-  {Effect:"Allow",Action:["s3:ListBucketMultipartUploads"],Resource:["arn:aws:s3:::"+$input,"arn:aws:s3:::"+$output,"arn:aws:s3:::"+$artifact]},
+  {Effect:"Allow",Action:["s3:ListBucket","s3:ListBucketVersions","s3:ListBucketMultipartUploads"],Resource:["arn:aws:s3:::"+$input],Condition:{StringLike:{"s3:prefix":["inputs/*"]}}},
+  {Effect:"Allow",Action:["s3:ListBucket","s3:ListBucketVersions","s3:ListBucketMultipartUploads"],Resource:["arn:aws:s3:::"+$output],Condition:{StringLike:{"s3:prefix":["executions/*"]}}},
+  {Effect:"Allow",Action:["s3:ListBucket","s3:ListBucketVersions","s3:ListBucketMultipartUploads"],Resource:["arn:aws:s3:::"+$artifact],Condition:{StringLike:{"s3:prefix":["artifacts/*"]}}},
   {Effect:"Allow",Action:["s3:GetObject","s3:GetObjectVersion"],Resource:["arn:aws:s3:::ani-models/*"]},
+  {Effect:"Allow",Action:["s3:PutObject"],Resource:["arn:aws:s3:::"+$input+"/inputs/*/datasets/*/imports/*/attempts/*/data.json","arn:aws:s3:::"+$input+"/inputs/*/datasets/*/imports/*/attempts/*/result.json"]},
   {Effect:"Allow",Action:["s3:GetObject","s3:GetObjectVersion","s3:DeleteObject","s3:DeleteObjectVersion","s3:AbortMultipartUpload"],Resource:["arn:aws:s3:::"+$input+"/inputs/*","arn:aws:s3:::"+$artifact+"/artifacts/*"]},
   {Effect:"Allow",Action:["s3:GetObject","s3:GetObjectVersion","s3:PutObject","s3:DeleteObject","s3:DeleteObjectVersion","s3:AbortMultipartUpload"],Resource:["arn:aws:s3:::"+$output+"/executions/*"]}]}' > policy.json
 rc admin policy create bootstrap "$policy" policy.json > result.json

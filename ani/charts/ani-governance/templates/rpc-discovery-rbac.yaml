@@ -1,4 +1,4 @@
-{{- if or .Values.downstream.resource.enabled .Values.quotaInternal.enabled }}
+{{- if include "ani-governance.rpcDiscoveryEnabled" . }}
 {{- $discoverNamespace := default .Release.Namespace .Values.rpcDiscovery.namespace }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -23,7 +23,7 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
   name: {{ include "ani-governance.fullname" . }}-rpc-discovery
-{{- if .Values.quotaInternal.enabled }}
+{{- if include "ani-governance.quotaEnabled" . }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role

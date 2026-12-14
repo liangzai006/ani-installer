@@ -314,38 +314,12 @@
     "datasetImport": {
       "type": "object",
       "properties": {
-        "enabled": {
-          "type": "boolean"
-        },
         "image": {
-          "type": "string"
+          "type": "string",
+          "pattern": "^[^\\s@]+(@sha256:[0-9a-f]{64}|:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})$"
         }
       },
-      "if": {
-        "properties": {
-          "enabled": {
-            "const": true
-          }
-        },
-        "required": [
-          "enabled"
-        ]
-      },
-      "then": {
-        "required": [
-          "image",
-          "huggingfaceEndpoint",
-          "modelscopeEndpoint",
-          "storageClass",
-          "size"
-        ],
-        "properties": {
-          "image": {
-            "type": "string",
-            "pattern": "^[^\\s@]+(@sha256:[0-9a-f]{64}|:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})$"
-          }
-        }
-      }
+      "required": ["image", "huggingfaceEndpoint", "modelscopeEndpoint", "storageClass", "size"]
     },
     "replicas": {
       "type": "integer"

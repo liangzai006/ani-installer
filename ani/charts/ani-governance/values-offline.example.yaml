@@ -1,17 +1,7 @@
-# Copy outside Git; replace all image versions and the browser origin.
+# The Chart supplies the release images. Set the site registry and browser origins.
+global:
+  imageRegistry: docker.ani.local
 fullnameOverride: ani-governance
-image:
-  repository: registry.example.invalid/ani/governance
-  tag: REPLACE_WITH_SERVER_TAG
-  digest: ""
-adminImage:
-  repository: registry.example.invalid/ani/governance-admin
-  tag: REPLACE_WITH_ADMIN_TAG
-  digest: ""
-atlasImage:
-  repository: registry.example.invalid/ani/governance-atlas
-  tag: REPLACE_WITH_ATLAS_TAG
-  digest: ""
 imagePullSecrets: []
 
 # The browser reaches Governance through the Console /api proxy.
@@ -59,5 +49,3 @@ certificate:
     name: ani-ca
     kind: ClusterIssuer
   secretName: governance-client-tls
-quotaInternal:
-  enabled: false

@@ -13,6 +13,8 @@ metadata:
 data:
   atlas.hcl: |
 {{ .Files.Get "database/atlas.hcl" | indent 4 }}
+  quota-catalog.sql: |
+{{ .Files.Get "database/20261103_quota_catalog_cpu_mem_storage.sql" | indent 4 }}
 ---
 apiVersion: batch/v1
 kind: Job
@@ -56,7 +58,6 @@ spec:
           volumeMounts:
             - name: migrations
               mountPath: /work
-      containers:
         - name: migrate
           image: {{ include "ani-common.registryImage" (dict "root" . "image" $atlas) | quote }}
           imagePullPolicy: {{ .Values.atlasImage.pullPolicy }}
@@ -96,6 +97,26 @@ spec:
               readOnly: true
             - name: tmp
               mountPath: /tmp
+      containers:
+        - name: quota-catalog
+          image: {{ include "ani-common.registryImage" (dict "root" . "image" (include "ani-governance.image" .Values.bootstrapImage)) | quote }}
+          imagePullPolicy: {{ .Values.bootstrapImage.pullPolicy }}
+          command: ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-d", "$(DATABASE_URL)", "-f", "/atlas-config/quota-catalog.sql"]
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.migrationSecret }}
+                  key: {{ $dsnKey }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: atlas-config
+              mountPath: /atlas-config
+              readOnly: true
       volumes:
         - name: atlas-config
           configMap:

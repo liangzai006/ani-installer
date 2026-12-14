@@ -1,0 +1,30 @@
+{{- if and .Values.governance.enabled .Values.governance.rbac.create .Values.governance.vmEnabled }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ani-resource-vm-image-upload
+  labels:
+    {{- include "ani-resource.labels" . | nindent 4 }}
+    app.kubernetes.io/component: vm
+rules:
+  - apiGroups: ["cdi.kubevirt.io"]
+    resources: ["datavolumes"]
+    verbs: ["get"]
+  - apiGroups: ["upload.cdi.kubevirt.io"]
+    resources: ["uploadtokenrequests"]
+    verbs: ["create"]
+---
+# Resource validates the upload role exactly. The image worker also owns the
+# source DataVolume for each upload, from preparation through deletion.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ani-resource-vm-image-source
+  labels:
+    {{- include "ani-resource.labels" . | nindent 4 }}
+    app.kubernetes.io/component: vm
+rules:
+  - apiGroups: ["cdi.kubevirt.io"]
+    resources: ["datavolumes"]
+    verbs: ["create", "delete"]
+{{- end }}

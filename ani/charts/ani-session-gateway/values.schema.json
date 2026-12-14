@@ -37,6 +37,9 @@
     "consoleOrigin": {
       "type": "string"
     },
+    "dnsAddress": {
+      "type": "string"
+    },
     "nodePort": {
       "type": "integer",
       "minimum": 0,

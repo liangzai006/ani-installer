@@ -3,12 +3,12 @@ global:
   namespaceRewrite: {}
 
 image:
-  repository: registry.example.invalid/ani/ani-resource-service
-  tag: merge-8ceb6dd8-atlas
+  repository: docker.changqingyun.cn/ani/ani-resource-service
+  tag: preview-close-194ef89c-eca267e6-atlas
   digest: ''
   pullPolicy: IfNotPresent
 bootstrapImage:
-  repository: registry.example.invalid/library/postgres
+  repository: docker.changqingyun.cn/library/postgres
   tag: 17.11-bookworm
   digest: ''
   pullPolicy: IfNotPresent
@@ -148,7 +148,7 @@ runtime:
     QuotaKeyFile: /service-identity/client/tls.key
     QuotaServerName: ani-governance
     Service:
-      ServiceAccount: ani-instance-workload
+      ServiceAccount: workload
       StorageClass: ani-cephfs
       WorkspaceSize: 10Gi
       Shell: /bin/bash
@@ -157,6 +157,11 @@ runtime:
   vm:
     DatabaseDSNFile: /run/ani-resource/database.dsn
     GuestCredentialKeyFile: /run/ani-resource/vm-guest-key
+    QuotaAddress: discovery:///gowind-ani-governance
+    QuotaCAFile: /service-identity/client/ca.crt
+    QuotaCertFile: /service-identity/client/tls.crt
+    QuotaKeyFile: /service-identity/client/tls.key
+    QuotaServerName: ani-governance
     NetworkServerSocket: ''
     Networks: []
     Service:

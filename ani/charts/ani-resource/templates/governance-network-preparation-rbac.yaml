@@ -16,6 +16,8 @@ rules:
   - apiGroups: [k8s.cni.cncf.io]
     resources: [network-attachment-definitions]
     verbs: [get, create]
+  {{- end }}
+  {{- if or .Values.governance.instanceEnabled .Values.governance.vmEnabled }}
   - apiGroups: [""]
     resources: [serviceaccounts]
     verbs: [get, create]

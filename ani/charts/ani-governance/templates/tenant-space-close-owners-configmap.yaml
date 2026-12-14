@@ -1,0 +1,25 @@
+{{- $name := printf "%s-tenant-space-close-owners" (include "ani-governance.fullname" .) -}}
+{{- $ownersJSON := .Values.tenantSpace.closeOwnersJSON -}}
+{{- if not $ownersJSON -}}
+  {{- with (lookup "v1" "ConfigMap" .Release.Namespace $name) -}}
+    {{- $ownersJSON = get (.data | default dict) "close-owners.json" -}}
+  {{- end -}}
+{{- end -}}
+{{- if not $ownersJSON -}}
+  {{- $clusterID := .Values.downstream.resource.clusterID -}}
+  {{- $scopes := dict "res" $clusterID "modeldev" $clusterID "inference" $clusterID "model" "ani-model-service" "kb" "kb" "session" $clusterID -}}
+  {{- $owners := list -}}
+  {{- range $owner, $scope := $scopes -}}
+    {{- $owners = append $owners (dict "owner_service" $owner "scope_key" $scope "client_ref" (printf "%s_lifecycle" $owner) "current" true) -}}
+  {{- end -}}
+  {{- $ownersJSON = mustToPrettyJson (dict "close_owner_scopes" $owners "never_deployed_owners" (list)) -}}
+{{- end -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "ani-governance.labels" . | nindent 4 }}
+data:
+  close-owners.json: |-
+    {{- $ownersJSON | nindent 4 }}

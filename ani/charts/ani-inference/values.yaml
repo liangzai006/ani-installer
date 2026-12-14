@@ -24,8 +24,8 @@ migration:
       cpu: 500m
       memory: 256Mi
 image:
-  repository: registry.example.invalid/ani/inference-service
-  tag: merge-cbd646a-atlas
+  repository: docker.changqingyun.cn/ani/inference-service
+  tag: main-ba8e183-atlas
   digest: ''
   pullPolicy: IfNotPresent
 imagePullSecrets: []
@@ -76,8 +76,8 @@ governanceQuota:
   waitForService: true
 model:
   grpcAddress: ani-model-grpc.ani-system.svc.cluster.local:19090
-  materializerImage: registry.example.invalid/ani/model-import-worker:main-32c3a8e
-  storageClass: ani-cephfs
+  materializerImage: docker.changqingyun.cn/ani/model-import-worker:main-32c3a8e
+  storageClass: ''
   downloadCA:
     configMap: ani-model-public-ca
     key: ca-certificates.crt
@@ -114,7 +114,7 @@ higress:
 gatewayAuthz:
   enabled: true
   image:
-    repository: registry.example.invalid/ani/inference-gateway-authz
+    repository: docker.changqingyun.cn/ani/inference-gateway-authz
     tag: merge-cbd646a
     digest: ''
     pullPolicy: IfNotPresent

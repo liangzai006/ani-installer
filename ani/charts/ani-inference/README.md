@@ -15,8 +15,7 @@
   分别配置。每个模型路由实际指向对应的 KServe predictor Service DNS。
 - 可选的 `gatewayAuthz` companion container 和 `*-authz` ClusterIP Service。启用后，
   adapter 使用 `ani-inference-gateway.ani.internal` 客户端证书通过 Inference gRPC
-  `CheckInferenceAccess` 做动态 AK 校验；必须同时应用 `docs/deploy/higress/plugins.yaml`
-  中的 `ani-inference-ext-auth`，不能把动态 key 写入 WasmPlugin consumers。
+  `CheckInferenceAccess` 做动态 AK 校验。Higress Chart 已安装配套的 `ani-inference-ext-auth` 插件。
 
 当前流程由本 Chart 的前置 Hook 执行迁移 Job：业务新镜像通过 `initContainer: export-migrations` 将内置 `migrations/*.sql` 与 `atlas.sum` 导出到内存卷 `/work/migrations`，再由统一的 `arigaio/atlas` 主容器按上游 `database/atlas.hcl` 渲染实际运行角色后运行 `/atlas migrate apply`（仅用 ConfigMap 保存上游 HCL，实际角色参数通过环境变量传入，不复制业务 SQL），凭据从 `ATLAS_DATABASE_URL` 注入。全新安装从第一份 SQL 开始，重跑、升级、跨版本升级和失败续装由 Atlas 根据自身记录处理，不转换旧迁移记录，不另建安装 Task。KK 从已安装的 Resource 服务、命名空间和节点回填镜像运行接口参数。
 
@@ -28,6 +27,8 @@
 `ani-inference-service`。Resource 未启用该端口时不配置卷引用客户端。
 两端须使用包含该能力的配套业务镜像，Resource 的原生迁移 Hook 须完成
 compute 目标中的卷引用迁移，租户命名空间的存储权限由 Resource 现有租户 RBAC 提供。
+
+模型物化临时 PVC 默认使用 ReadWriteOnce，`model.storageClass` 留空时由集群默认 StorageClass 供应。
 
 CRD 已包含 `spec.volumeMounts`。KK 在安装和升级前应用本 Chart 的 `crds/`，
 因为 Helm 不会更新已存在的 CRD。手动使用 Helm 时也须先执行
@@ -44,19 +45,17 @@ CRD 已包含 `spec.volumeMounts`。KK 在安装和升级前应用本 Chart 的 
 - `ClusterIssuer` 或其他签发者
 - PostgreSQL、Ceph/S3、Model Service
 
-`Certificate` 引用已经存在的 `ClusterIssuer/ani-internal`。Inference gRPC 唯一监听器始终使用 TLS 1.3 和双向证书校验，服务端证书写入 `ani-inference-server-tls`，DNS SAN 为 `ani-inference.ani.internal`；Governance 和 Model 的客户端证书必须由同一 CA 签发，并通过 RPC 身份策略。Governance 客户端唯一 DNS SAN 为 `ani-governance`，查询、CPU 生命周期和 GPU 合同请求都走 `19090`。Inference 调用 Model 的客户端证书写入 `inference-model-mtls`，其 DNS SAN 为 `ani-inference.ani.internal`，并校验对端身份 `ani-model.ani.internal`。
+`Certificate` 引用已经存在的 `ClusterIssuer/ani-ca`。Inference gRPC 唯一监听器始终使用 TLS 1.3 和双向证书校验，服务端证书写入 `ani-inference-server-tls`，DNS SAN 为 `ani-inference.ani.internal`；Governance 和 Model 的客户端证书必须由同一 CA 签发，并通过 RPC 身份策略。Governance 客户端唯一 DNS SAN 为 `ani-governance`，查询、CPU 生命周期和 GPU 合同请求都走 `19090`。Inference 调用 Model 的客户端证书写入 `inference-model-mtls`，其 DNS SAN 为 `ani-inference.ani.internal`，并校验对端身份 `ani-model.ani.internal`。
 
 业务读取 Secret `ani-inference-database` 的 `dsn`；迁移账号使用独立
 `ani-inference-migration`。Chart 仅在凭据缺失时创建，升级保留原密码及其他字段，
 连接名称分别为 `ani-inference`、`ani-inference-migration`。建库 Hook 挂载
-`ani-platform` 中现有 PostgreSQL 管理员 Secret，不再依赖 KK 建库 Task。`higress.publicBaseURL`、
-`higress.gatewayNamespace` 和 `higress.gatewayName` 必须在安装时传入。运行时通过
-Kubernetes API 管理 HTTPRoute，不读取 Higress Console 凭据。
+`ani-platform` 中现有 PostgreSQL 管理员 Secret。KK 通过 `spec.ani.inference.gateway.publicBaseURL` 传入访问入口，
+网关默认使用 `higress-system/ani-higress`。运行时通过 Kubernetes API 管理 HTTPRoute。
 
-`gatewayAuthz.enabled` 默认关闭，因为需要先构建并发布 `Dockerfile.authz` 产生的
-`ani-inference-gateway-authz` 镜像。启用时 Chart 会申请客户端证书
-`gatewayAuthz.tls.existingSecret`，并把 Inference 服务端 CA 只读挂载给 companion
-container；没有该镜像和证书时不要应用 ext-auth 插件。
+ANI 默认启用 `gatewayAuthz.enabled`。Chart 申请客户端证书
+`gatewayAuthz.tls.existingSecret`，并把 Inference 服务端 CA 只读挂载给
+`inference-gateway-authz` 容器。
 
 默认会在 `higress.rateLimitNamespace` 创建一个 Role 和 RoleBinding，将控制面
 ServiceAccount 绑定到仅能 `get`/`patch` 指定 `higress.rateLimitPlugin` 的权限。
@@ -67,8 +66,7 @@ ServiceAccount 绑定到仅能 `get`/`patch` 指定 `higress.rateLimitPlugin` �
 同模型路由撤回后会清理由 Inference 创建的限流项。每个模型默认每秒 10 次，插件
 配置中的其他模型项会保留。
 
-不要单独安装这个 Chart。先按 `docs/deploy/helm/ani-inference.md` 中的 Helm 命令装好
-Gateway API、Higress、LWS 和 KServe，再用 Helm 安装本 Chart。仓库安装脚本只用于测试和 CI。
+KK 安装顺序中，Gateway API、Higress、LWS 和 KServe 均先于本 Chart 安装。
 
 ### Retrievable inference access keys
 

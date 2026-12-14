@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -47,6 +48,47 @@ var ResolveImageDigest = func(ctx context.Context, image string, auth *registry.
 		return "", err
 	}
 	return digest.FromBytes(manifest).String(), nil
+}
+
+func resolveModelDevRegistryImage(conf *common.KubeConf, source string) (image anishared.ModelDevImage, err error) {
+	reg := conf.Cluster.Registry
+	image.Source = source
+	image.Tag, err = BootstrapModelDevImage(reg.PrivateRegistry, source, reg.NamespaceRewrite)
+	if err != nil {
+		return image, err
+	}
+	if reg.NamespaceOverride != "" {
+		image.Tag = reg.PrivateRegistry + "/" + reg.NamespaceOverride + "/" + path.Base(image.Tag)
+	}
+	auth := registry.DockerRegistryAuthEntries(reg.Auths)[reg.GetHost()]
+	if auth == nil {
+		auth = &registry.DockerRegistryEntry{}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	actual, err := ResolveImageDigest(ctx, image.Tag, auth)
+	if err != nil {
+		return image, err
+	}
+	name, err := reference.ParseNormalizedNamed(image.Tag)
+	if err != nil {
+		return image, err
+	}
+	image.Target = reference.TrimNamed(name).String() + "@" + actual
+	return image, nil
+}
+
+// Argo and the ModelDev admission webhook must use the same pinned executor.
+func ResolveArgoExecutor(rt connector.Runtime, conf *common.KubeConf) (string, error) {
+	_, _, executor, err := anishared.ReadKFPImages(rt)
+	if err != nil {
+		return "", err
+	}
+	argo, err := resolveModelDevRegistryImage(conf, executor)
+	if err != nil {
+		return "", fmt.Errorf("resolve KFP argoexec: %w", err)
+	}
+	return argo.Target, nil
 }
 
 func ModelDevShell(value string) string { return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'" }
@@ -144,29 +186,10 @@ func (a *PrepareModelDevRuntime) Execute(rt connector.Runtime) error {
 		}
 		mirrors[strings.ReplaceAll(key, "-", "_")] = map[string]string{"source": image.Source, "reference": image.Target, "manifest_digest": name.(reference.Canonical).Digest().String()}
 	}
-	_, _, executor, err := anishared.ReadKFPImages(rt)
+	images["argoexec"], err = ResolveArgoExecutor(rt, a.KubeConf)
 	if err != nil {
 		return err
 	}
-	images["argoexec"], err = BootstrapModelDevImage(a.KubeConf.Cluster.Registry.PrivateRegistry, executor, a.KubeConf.Cluster.Registry.NamespaceRewrite)
-	if err != nil {
-		return err
-	}
-	auth := registry.DockerRegistryAuthEntries(a.KubeConf.Cluster.Registry.Auths)[a.KubeConf.Cluster.Registry.PrivateRegistry]
-	if auth == nil {
-		auth = &registry.DockerRegistryEntry{}
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	argoDigest, err := ResolveImageDigest(ctx, images["argoexec"], auth)
-	if err != nil {
-		return err
-	}
-	argoName, err := reference.ParseNormalizedNamed(images["argoexec"])
-	if err != nil {
-		return err
-	}
-	images["argoexec"] = reference.TrimNamed(argoName).String() + "@" + argoDigest
 	values["kfp"].(map[string]interface{})["argoexecImage"] = images["argoexec"]
 	prerequisites := map[string]interface{}{}
 	for _, path := range [][]string{
@@ -224,6 +247,8 @@ func (a *PrepareModelDevRuntime) Execute(rt connector.Runtime) error {
 		"ANI_HARBOR_ADDRESS": plan.Authority, "ANI_HARBOR_PROJECT": plan.Project,
 		"ANI_MODELDEV_SOURCE_COMMIT": source.Commit, "ANI_MODELDEV_SOURCE_TREE": source.Tree,
 		"ANI_WORKSPACE_STORAGE_CLASS": fmt.Sprint(values["workspace"].(map[string]interface{})["storageClass"]),
+		"ANI_WORKSPACE_ACCESS_MODE":   fmt.Sprint(values["workspace"].(map[string]interface{})["accessMode"]),
+		"ANI_KFP_ENDPOINT":            fmt.Sprint(values["kfp"].(map[string]interface{})["endpoint"]),
 	})
 	env := map[string]string{
 		"ANI_WORK_DIR": ModelDevWorkDir, "ANI_COMMON_WORK_DIR": ModelDevWorkDir, "ANI_NAMESPACE": "ani-system",
@@ -311,8 +336,8 @@ type PrepareModelDevPlatform struct{ common.KubeAction }
 
 func (a *PrepareModelDevPlatform) Execute(rt connector.Runtime) error {
 	resources := "clusterrole/modeldev-runtime-v1 clusterrole/modeldev-step-v1 clusterrole/modeldev-webhook-read-v1 clusterrole/modeldev-kfp-api-v1 clusterrole/modeldev-kfp-access-v1 " +
-		"validatingadmissionpolicy/modeldev-bootstrap-v1 validatingadmissionpolicy/modeldev-environment-config-v1 validatingadmissionpolicy/modeldev-workload-guard-v1 " +
-		"validatingadmissionpolicybinding/modeldev-bootstrap-v1-binding validatingadmissionpolicybinding/modeldev-environment-config-v1-binding validatingadmissionpolicybinding/modeldev-workload-guard-v1-binding mutatingwebhookconfiguration/ani-modeldev-webhook"
+		"validatingadmissionpolicy/modeldev-bootstrap-v1 validatingadmissionpolicy/modeldev-environment-config-v1 validatingadmissionpolicy/modeldev-workload-guard-v1 validatingadmissionpolicy/modeldev-workspace-v1 " +
+		"validatingadmissionpolicybinding/modeldev-bootstrap-v1-binding validatingadmissionpolicybinding/modeldev-environment-config-v1-binding validatingadmissionpolicybinding/modeldev-workload-guard-v1-binding validatingadmissionpolicybinding/modeldev-workspace-v1-binding mutatingwebhookconfiguration/ani-modeldev-webhook"
 	objects, err := anishared.NewLocalRunner(rt).Cmd("kubectl get "+resources+" -o json", false)
 	if err != nil {
 		return err

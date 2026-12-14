@@ -14,7 +14,6 @@ rules:
   resources:
   - persistentvolumeclaims
   verbs:
-  - create
   - get
 - apiGroups:
   - argoproj.io

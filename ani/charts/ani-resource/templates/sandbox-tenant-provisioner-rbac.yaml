@@ -18,11 +18,23 @@ rules:
     verbs: ["escalate"]
   - apiGroups: ["rbac.authorization.k8s.io"]
     resources: ["roles"]
-    resourceNames: ["ani-sandbox-pull-secret"]
+    resourceNames:
+      - ani-sandbox-pull-secret
+      - ani-image-pull-secret-writer
+      {{- if .Values.governance.instanceEnabled }}
+      - ani-resource-instance
+      - ani-instance-diagnostics
+      - ani-instance-network-template
+      {{- end }}
+      - ani-network-load-balancer-proxy
     verbs: ["bind"]
   - apiGroups: ["rbac.authorization.k8s.io"]
     resources: ["clusterroles"]
-    resourceNames: ["ani-sandbox-tenant"]
+    resourceNames:
+      - ani-sandbox-tenant
+      {{- if .Values.governance.vmEnabled }}
+      - ani-resource-vm-image-upload
+      {{- end }}
     verbs: ["get", "bind"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

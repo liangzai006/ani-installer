@@ -1,5 +1,5 @@
 #!/bin/sh
-# Existing credentials are reused; only a missing runtime config permits creation.
+# Existing Governance credentials are reused on upgrades.
 # BusyBox ash in the existing Hook image supports pipefail.
 # shellcheck disable=SC3040
 set -euo pipefail
@@ -60,13 +60,12 @@ fi
 jq -e --arg key "$VALKEY_PASSWORD_KEY" '.data[$key] | @base64d | length > 0' valkey.json > /dev/null
 if [ "$auth_exists" = false ]; then
   jq -n --arg namespace "$GOVERNANCE_NAMESPACE" \
-    --rawfile global generated-global-key --rawfile access generated-access-key \
-    --rawfile admin generated-admin-password '
+    --rawfile global generated-global-key --rawfile access generated-access-key '
     {apiVersion: "v1", kind: "Secret", type: "Opaque",
      metadata: {name: "ani-governance-auth", namespace: $namespace},
      data: {"global-encryption-key": ($global | @base64),
             "access-key-encryption-key": ($access | @base64),
-            "admin-password": ($admin | @base64)}}' > auth.json
+            "admin-password": (env.GOVERNANCE_ADMIN_PASSWORD | @base64)}}' > auth.json
 fi
 if ! jq -e --argjson bytes "$GOVERNANCE_RANDOM_BYTES" --arg prefix "$GOVERNANCE_ADMIN_PASSWORD_PREFIX" '
   def hex: type == "string" and length == ($bytes * 2) and test("^[a-f0-9]+$");
@@ -74,7 +73,8 @@ if ! jq -e --argjson bytes "$GOVERNANCE_RANDOM_BYTES" --arg prefix "$GOVERNANCE_
   (.data["global-encryption-key"] | @base64d | hex) and
   (.data["access-key-encryption-key"] | @base64d | hex) and
   ((.data["global-encryption-key"] | @base64d) != (.data["access-key-encryption-key"] | @base64d)) and
-  (.data["admin-password"] | @base64d | startswith($prefix) and (ltrimstr($prefix) | hex))
+  (.data["admin-password"] | @base64d | length > 0 and
+    (. == env.GOVERNANCE_ADMIN_PASSWORD or (startswith($prefix) and (ltrimstr($prefix) | hex))))
 ' auth.json > /dev/null 2>&1; then
   printf 'Governance auth Secret has missing or invalid credentials\n' >&2
   exit 1
@@ -110,7 +110,34 @@ else
 fi
 if [ "$auth_exists" = false ]; then create_secret auth.json; fi
 if [ "$jwt_exists" = false ]; then create_secret jwt.json; fi
-rm -f generated-global-key generated-access-key generated-admin-password generated-private.pem generated-public.pem
+fingerprint_annotation=ani.kubercloud.com/tenant-space-fingerprint-secret
+if read_secret "$GOVERNANCE_NAMESPACE" "$GOVERNANCE_FINGERPRINT_SECRET" fingerprint.json; then
+  if ! jq -e --arg key "$GOVERNANCE_FINGERPRINT_KEY" '
+    .data[$key] | @base64d | fromjson |
+    keys == ["current", "keys"] and (.keys | type == "object") and
+    (.current as $current | .keys | has($current)) and
+    (.keys | to_entries | all(
+      (.key | test("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\\z")) and
+      (.value | test("^[0-9a-f]{64}\\z"))))
+  ' fingerprint.json > /dev/null 2>&1; then
+    printf 'Governance fingerprint Secret %s has an invalid keyring\n' "$GOVERNANCE_FINGERPRINT_SECRET" >&2
+    exit 1
+  fi
+else
+  if [ "$config_exists" = true ] && jq -e --arg annotation "$fingerprint_annotation" \
+    '(.metadata.annotations // {}) | has($annotation)' config.json > /dev/null; then
+    printf 'Governance fingerprint Secret %s is missing; restore the original Secret\n' "$GOVERNANCE_FINGERPRINT_SECRET" >&2
+    exit 1
+  fi
+  jq -n --arg namespace "$GOVERNANCE_NAMESPACE" --arg name "$GOVERNANCE_FINGERPRINT_SECRET" \
+    --arg key "$GOVERNANCE_FINGERPRINT_KEY" --rawfile secret generated-fingerprint-key '
+    {apiVersion: "v1", kind: "Secret", type: "Opaque", metadata: {namespace: $namespace, name: $name},
+     data: {($key): ({current: "v1", keys: {v1: ($secret | rtrimstr("\n"))}} | tojson | @base64)}}
+  ' > fingerprint.json
+  create_secret fingerprint.json
+fi
+rm -f fingerprint.json generated-fingerprint-key
+rm -f generated-global-key generated-access-key generated-private.pem generated-public.pem
 jq -n --slurpfile previous old-config.json --slurpfile valkey valkey.json --slurpfile jwt jwt.json \
   --arg key "$VALKEY_PASSWORD_KEY" --arg address "$GOVERNANCE_REDIS_ADDRESS" --arg db "$GOVERNANCE_ASYNQ_DB" '
   ($valkey[0].data[$key] | @base64d) as $password |
@@ -119,8 +146,10 @@ jq -n --slurpfile previous old-config.json --slurpfile valkey valkey.json --slur
    authn: {jwt: {private_key: ($jwt[0].data["private.pem"] | @base64d),
                  public_key: ($jwt[0].data["public.pem"] | @base64d)}}}
 ' > runtime-config.json
-jq -n --slurpfile config runtime-config.json --slurpfile valkey valkey.json --arg key "$VALKEY_PASSWORD_KEY" '
-  {data: {"zz-secrets.yaml": ($config[0] | tojson | @base64), "session-redis-password": $valkey[0].data[$key]}}
+jq -n --slurpfile config runtime-config.json --slurpfile valkey valkey.json --arg key "$VALKEY_PASSWORD_KEY" \
+  --arg annotation "$fingerprint_annotation" --arg secret "$GOVERNANCE_FINGERPRINT_SECRET" '
+  {metadata: {annotations: {($annotation): $secret}},
+   data: {"zz-secrets.yaml": ($config[0] | tojson | @base64), "session-redis-password": $valkey[0].data[$key]}}
 ' > config-patch.json
 if [ "$config_exists" = true ]; then
   request --fail --request PATCH --header 'Content-Type: application/merge-patch+json' \
@@ -128,8 +157,8 @@ if [ "$config_exists" = true ]; then
     "$api/api/v1/namespaces/$GOVERNANCE_NAMESPACE/secrets/ani-governance-config" > /dev/null
 else
   jq --arg namespace "$GOVERNANCE_NAMESPACE" '
-    . + {apiVersion: "v1", kind: "Secret", type: "Opaque",
-         metadata: {name: "ani-governance-config", namespace: $namespace}}
+    . + {apiVersion: "v1", kind: "Secret", type: "Opaque"}
+    | .metadata += {name: "ani-governance-config", namespace: $namespace}
   ' config-patch.json > new-secret.json
   create_secret new-secret.json
 fi

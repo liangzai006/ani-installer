@@ -3,6 +3,7 @@
 *.tmp
 __pycache__/
 README.md
+scripts/
 *.example.yaml
 secrets.example.yaml
 database/*.tmp

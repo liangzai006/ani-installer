@@ -23,6 +23,7 @@ spec:
         {{- end }}
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/tenant-space-close-owners: {{ include (print $.Template.BasePath "/tenant-space-close-owners-configmap.yaml") . | sha256sum }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -48,6 +49,10 @@ spec:
             {{- toYaml .Values.securityContext | nindent 12 }}
           env:
             {{- include "ani-governance.runtimeEnv" . | nindent 12 }}
+            - name: ANI_TENANT_SPACE_FINGERPRINT_KEYS_FILE
+              value: /app/tenant-space-secrets/fingerprint-keys.json
+            - name: ANI_TENANT_SPACE_CLOSE_OWNER_SCOPES_FILE
+              value: /app/tenant-space/close-owners.json
           ports:
             - name: http
               containerPort: {{ .Values.service.httpPort }}
@@ -55,7 +60,7 @@ spec:
             - name: sse
               containerPort: {{ .Values.service.ssePort }}
               protocol: TCP
-            {{- if .Values.quotaInternal.enabled }}
+            {{- if include "ani-governance.quotaEnabled" . }}
             - name: quota-grpc
               containerPort: {{ .Values.quotaInternal.port }}
               protocol: TCP
@@ -86,6 +91,12 @@ spec:
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
+            - name: tenant-space-close-owners
+              mountPath: /app/tenant-space
+              readOnly: true
+            - name: tenant-space-fingerprint-keys
+              mountPath: /app/tenant-space-secrets
+              readOnly: true
             {{- if .Values.knowledgeBase.grpcAddress }}
             - name: kb-identity
               mountPath: /service-identity/kb
@@ -112,7 +123,7 @@ spec:
               mountPath: /service-identity/observability
               readOnly: true
             {{- end }}
-            {{- if .Values.quotaInternal.enabled }}
+            {{- if include "ani-governance.quotaEnabled" . }}
             - name: quota-identity
               mountPath: /service-identity/quota
               readOnly: true
@@ -146,6 +157,21 @@ spec:
               readOnly: true
             {{- end }}
       volumes:
+        - name: tenant-space-close-owners
+          configMap:
+            name: {{ include "ani-governance.fullname" . }}-tenant-space-close-owners
+            optional: true
+            defaultMode: 0440
+            items:
+              - key: close-owners.json
+                path: close-owners.json
+        - name: tenant-space-fingerprint-keys
+          secret:
+            secretName: {{ .Values.tenantSpace.fingerprint.existingSecret | quote }}
+            defaultMode: 0440
+            items:
+              - key: {{ .Values.tenantSpace.fingerprint.secretKey | quote }}
+                path: fingerprint-keys.json
         {{- if .Values.knowledgeBase.grpcAddress }}
         - name: kb-identity
           projected:
@@ -221,7 +247,7 @@ spec:
                     - key: ca.crt
                       path: ca.crt
         {{- end }}
-        {{- if .Values.quotaInternal.enabled }}
+        {{- if include "ani-governance.quotaEnabled" . }}
         - name: quota-identity
           projected:
             defaultMode: 0440

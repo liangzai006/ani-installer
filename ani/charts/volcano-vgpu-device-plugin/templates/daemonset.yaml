@@ -132,6 +132,9 @@ spec:
         - -c
         - volcano-vgpu-monitor
         imagePullPolicy: {{ .Values.monitor.image.pullPolicy }}
+        ports:
+          - name: vgpu-metrics
+            containerPort: 9394
         env:
         - name: NVIDIA_VISIBLE_DEVICES
           value: "all"

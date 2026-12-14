@@ -28,6 +28,7 @@ spec:
             - {name: GRPC_ADDR, value: ":9090"}
             - {name: PUBLIC_WS_BASE_URL, value: {{ required "publicWebSocketURL is required" .Values.publicWebSocketURL | quote }}}
             - {name: ALLOWED_ORIGINS, value: {{ required "consoleOrigin is required" .Values.consoleOrigin | quote }}}
+            - {name: WS_HANDSHAKE_TIMEOUT, value: "30s"}
             - name: REDIS_URL
               valueFrom:
                 secretKeyRef:

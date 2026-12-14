@@ -1,5 +1,8 @@
 {{- $controller := required "controllerImage is required" (include "ani-common.registryImage" (dict "root" . "image" .Values.controllerImage)) -}}
-{{- $executor := required "executorImage is required" (include "ani-common.registryImage" (dict "root" . "image" .Values.executorImage)) -}}
+{{- $executor := required "executorImage is required" .Values.executorImage -}}
+{{- if not (contains "@sha256:" $executor) -}}
+{{- $executor = include "ani-common.registryImage" (dict "root" . "image" $executor) -}}
+{{- end -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:

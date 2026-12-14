@@ -29,13 +29,6 @@ func (a *InstallGovernance) Execute(rt connector.Runtime) (result error) {
 		anishared.SetClusterValue(values, gateway+"/v1/completions", "downstream", "inference", "invocationEndpoint")
 	}
 
-	resource := a.KubeConf.Cluster.ANI.Resource
-	if enabled := resource.Instance.Enabled; enabled != nil {
-		anishared.SetClusterValue(values, *enabled, "downstream", "resource", "instanceEnabled")
-	}
-	if enabled := resource.VM.Enabled; enabled != nil {
-		anishared.SetClusterValue(values, *enabled, "downstream", "resource", "vmEnabled")
-	}
 	public := a.KubeConf.Cluster.ANI.Public
 	if public.ConsoleURL != "" {
 		anishared.SetClusterValue(values, []string{public.ConsoleURL}, "auth", "consoleOrigins")

@@ -1,8 +1,8 @@
 annotations:
   ani.io/setup-required: 'true'
-  ani.io/source-revision: b52a9d1c5d6811be3e7a0cde649227d261a2f520
+  ani.io/source-revision: 658066c04fe19bdefe81f928b6a1a14020bd858c
 apiVersion: v2
-appVersion: 1.7.4-20261204
+appVersion: main-658066c
 description: ANI ModelDev service with native KK pipeline preparation
 kubeVersion: '>=1.30.0-0'
 name: ani-modeldev

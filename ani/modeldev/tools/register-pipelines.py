@@ -10,8 +10,8 @@ IR 版本名从 KFP 解析注册结果并冻结进 environment binding。因此�
     换到其它环境必然被拒。本脚本不绑定集群身份，只依赖传入的 endpoint / CA / token。
 
 前置权限（KFP MULTIUSER 模式按 SubjectAccessReview 判定）：
-    需要对 ani-system 命名空间的 pipelines / pipeline_versions 具备 list + create。
-    注意：modeldev-control 只有按名字 get + list 的权限，没有 create，不够用。
+    KFP 2.16 通过 pipelines 资源鉴权。在 ani-system 需要 list、create，
+    并对四个固定流程名具备 get；安装 Job 使用独立发布账号。
 
 用法：
     # 1) 取出目标环境的 IR（不能直接用仓库原件：换 registry 后哈希会变）
