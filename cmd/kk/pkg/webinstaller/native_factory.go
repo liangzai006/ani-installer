@@ -44,7 +44,7 @@ func nativeRuntimes(cfg *Config, req installRequest) (Runtimes, error) {
 		if e != nil {
 			return nil, fmt.Errorf("runtime initialization failed")
 		}
-		// Module logs go to the terminal and the UI through the redaction hook.
+		// The Web log hook forwards module output to the terminal and UI.
 		if logger.Log != nil {
 			if l, ok := logger.Log.FieldLogger.(*logrus.Logger); ok {
 				l.ReplaceHooks(make(logrus.LevelHooks))

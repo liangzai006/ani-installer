@@ -36,11 +36,13 @@ func TestNativePipelinePlanDrift(t *testing.T) {
 			if len(native) != tc.count {
 				t.Fatalf("native module count changed: got %d want %d", len(native), tc.count)
 			}
-			if tc.conditional {
-				native = slices.DeleteFunc(native, func(entry string) bool {
-					return entry == "conditional=true &storage.DeployLocalVolumeModule{Skip: !explicitLocal}"
-				})
-			}
+			native = slices.DeleteFunc(native, func(entry string) bool {
+				return strings.Contains(entry, "&customscripts.CustomScriptsModule{") ||
+					(tc.factory != "dependenciesModules" && entry == "conditional=false &artifact.UnArchiveModule{Skip: noArtifact}") ||
+					entry == "conditional=false &os.RepositoryModule{Skip: noArtifact || !runtime.Arg.InstallPackages}" ||
+					entry == "conditional=false &images.CopyImagesToRegistryModule{Skip: skipPushImages}" ||
+					entry == "conditional=true &storage.DeployLocalVolumeModule{Skip: !explicitLocal}"
+			})
 			if !reflect.DeepEqual(native, actual) {
 				for i := 0; i < len(native) && i < len(actual); i++ {
 					if native[i] != actual[i] {
@@ -49,7 +51,13 @@ func TestNativePipelinePlanDrift(t *testing.T) {
 				}
 				t.Fatalf("pipeline modules or skip expressions differ")
 			}
-			if a, b := skipAssignments(t, filepath.Join("..", tc.file), tc.native), skipAssignments(t, "plan.go", tc.factory); !reflect.DeepEqual(a, b) {
+			a := skipAssignments(t, filepath.Join("..", tc.file), tc.native)
+			if tc.factory != "dependenciesModules" {
+				a = slices.DeleteFunc(a, func(s string) bool {
+					return s == `noArtifact := runtime.Arg.Artifact == ""` || strings.HasPrefix(s, "skipPushImages := ")
+				})
+			}
+			if b := skipAssignments(t, "plan.go", tc.factory); !slices.Equal(a, b) {
 				t.Fatalf("skip inputs differ: native %v, plan %v", a, b)
 			}
 			if tc.conditional && (guard != "!runtime.Arg.OnlyEtcd" || actualGuard != guard) {
@@ -172,7 +180,7 @@ func TestPlanStagesAndOverrides(t *testing.T) {
 	if r.Dependencies.Arg.Artifact != "bundle.tar.gz" || r.Registry.Arg.Artifact != "" || r.Images.Arg.ImagesDir != "/work/images" || r.Cluster.Arg.Artifact != "" || !r.Cluster.Arg.SkipConfirmCheck {
 		t.Fatal("pipeline overrides differ")
 	}
-	want := map[int]int{2: 2, 3: 6, 4: 10, 5: 27, 6: 6, 7: 33, 8: 11}
+	want := map[int]int{2: 2, 3: 5, 4: 8, 5: 23, 6: 6, 7: 32, 8: 10}
 	for stage, sections := range e.stages {
 		n := 0
 		for _, s := range sections {
@@ -188,7 +196,7 @@ func TestPlanStagesAndOverrides(t *testing.T) {
 			t.Fatalf("stage %d count %d, want %d", stage, n, want[stage])
 		}
 	}
-	if !e.stages[4][0].skip || e.stages[4][1].skip {
+	if !e.stages[4][0].skip || !e.stages[4][1].skip || e.stages[4][2].skip {
 		t.Fatal("registry skip must not skip image push")
 	}
 	r.Cluster.Arg.OnlyEtcd = true
@@ -196,7 +204,7 @@ func TestPlanStagesAndOverrides(t *testing.T) {
 	if err == nil {
 		t.Fatal("only-etcd must not start a full web installation")
 	}
-	if len(createModules(r.Cluster)) != 21 {
+	if len(createModules(r.Cluster)) != 17 {
 		t.Fatal("native OnlyEtcd module branch was not preserved")
 	}
 }

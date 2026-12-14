@@ -64,13 +64,7 @@ func checkNode(ctx context.Context, stage int, host api.HostCfg, spec *api.Clust
 	run := func(check, command string, sudo bool) (string, bool) {
 		s, err := read(ctx, host, sudo, command)
 		if err != nil {
-			evidence := err.Error()
-			for _, secret := range []string{host.Password, host.PrivateKey} {
-				if secret != "" {
-					evidence = strings.ReplaceAll(evidence, secret, "[REDACTED]")
-				}
-			}
-			add(host.Name, check, "Error", evidence, "检查 SSH、sudo 和所需系统工具")
+			add(host.Name, check, "Error", err.Error(), "检查 SSH、sudo 和所需系统工具")
 			return "", false
 		}
 		return strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n")), true

@@ -2,21 +2,51 @@ package webinstaller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	api "github.com/kubesphere/kubekey/v3/cmd/kk/apis/kubekey/v1alpha2"
+	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/artifact"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/common"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/ending"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/logger"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/module"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/pipeline"
+	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/util"
+	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/localexec"
 	"github.com/sirupsen/logrus"
 )
+
+func runtimeWithTestArchive(t *testing.T) *common.KubeRuntime {
+	t.Helper()
+	dir := t.TempDir()
+	rt := &common.KubeRuntime{Cluster: &api.ClusterSpec{}, Arg: common.Argument{Artifact: filepath.Join(dir, "artifact.tar.gz")}}
+	// The native runtime locates its work directory next to the kk executable.
+	executable := os.Args[0]
+	os.Args[0] = filepath.Join(dir, "kk")
+	err := rt.GenerateWorkDir()
+	os.Args[0] = executable
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := t.TempDir()
+	names := []string{"first.yaml", "second.yaml"}
+	for _, name := range names {
+		if err := os.WriteFile(filepath.Join(source, name), []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := util.Tar(source, rt.Arg.Artifact, source); err != nil {
+		t.Fatal(err)
+	}
+	return rt
+}
 
 type stubModule struct {
 	module.BaseModule
@@ -24,29 +54,31 @@ type stubModule struct {
 	failOnce     bool
 	lines        []string
 	outputChunks []string
-	errorMessage string
+	execute      func(*common.KubeRuntime) error
 }
 
 func (m *stubModule) Run(r *ending.ModuleResult) {
 	m.calls++
+	var err error
+	if m.execute != nil {
+		err = m.execute(m.Runtime.(*common.KubeRuntime))
+	}
 	for _, line := range m.lines {
 		logger.Log.Infof("%s", line)
 	}
 	for _, chunk := range m.outputChunks {
 		_, _ = io.WriteString(m.Runtime.(*common.KubeRuntime).InstallOutput, chunk)
 	}
-	if m.failOnce && m.calls == 1 {
-		message := m.errorMessage
-		if message == "" {
-			message = "failed"
-		}
-		r.ErrResult(fmt.Errorf("%s", message))
+	if err != nil {
+		r.ErrResult(err)
+	} else if m.failOnce && m.calls == 1 {
+		r.ErrResult(errors.New("failed"))
 	} else {
 		r.NormalResult()
 	}
 }
 
-func TestModuleEventsAndErrorsHideCredentials(t *testing.T) {
+func TestModuleLogsPreserveOutput(t *testing.T) {
 	old := logger.Log
 	l := logrus.New()
 	l.SetOutput(io.Discard)
@@ -64,15 +96,43 @@ func TestModuleEventsAndErrorsHideCredentials(t *testing.T) {
 		t.Fatal(err)
 	}
 	secrets := []string{"ssh-secret-293", "abcdef.0123456789abcdef", "postgres://admin:db-secret@db/app", "key-body-value"}
-	m := &stubModule{failOnce: true, errorMessage: secrets[0], lines: []string{secrets[0], secrets[1], secrets[2], "stdout: [LocalHost]\n-----BEGIN PRIVATE KEY-----\n" + secrets[3] + "\n-----END PRIVATE KEY-----\nHelm finished\n"}}
-	m.outputChunks = []string{"password=ssh-secret-", "293\nCopying blob sha256:123\n", "Last output without newline"}
-	p := &managedPipeline{pipeline: &pipeline.Pipeline{Name: "test", Runtime: &common.KubeRuntime{}, SkipPrintLogo: true}, modules: []module.Module{m}, prefix: "C"}
+	m := &stubModule{lines: []string{secrets[0], secrets[1], secrets[2], "stdout: [LocalHost]\n-----BEGIN PRIVATE KEY-----\n" + secrets[3] + "\n-----END PRIVATE KEY-----\nHelm finished\n"}}
+	digest := strings.Repeat("a", 64)
+	m.outputChunks = []string{
+		"password=ssh-secret-", "293\n",
+		"images/blobs/sha256/" + digest + "\n",
+		"Copying blob sha256:" + digest + "\n",
+		"--certificate-key " + digest + "\n",
+		"Last output without newline",
+	}
+	rt := runtimeWithTestArchive(t)
+	var commandErr error
+	var output string
+	m.execute = func(rt *common.KubeRuntime) error {
+		unarchive := new(artifact.UnArchive)
+		unarchive.AutoAssert(rt)
+		if err := unarchive.Execute(rt); err != nil {
+			return err
+		}
+		output, commandErr = localexec.New(rt).Cmd("echo command-stdout; echo command-stderr password="+secrets[0]+" >&2; exit 7", true)
+		if commandErr != nil {
+			return fmt.Errorf("%s: %w", secrets[0], commandErr)
+		}
+		return nil
+	}
+	p := &managedPipeline{pipeline: &pipeline.Pipeline{Name: "test", Runtime: rt, SkipPrintLogo: true}, modules: []module.Module{m}, prefix: "C"}
 	var events []string
-	cfg := &Config{Cluster: api.Cluster{Spec: api.ClusterSpec{Hosts: []api.HostCfg{{Password: secrets[0]}}}}}
-	e := &Executor{options: ExecutorOptions{LogDir: dir, Store: store, OnEvent: func(event Event) { events = append(events, event.Line) }}, redactor: newRedactor(cfg), next: 3, completed: map[string]bool{}, stages: map[int][]stageSection{3: {{source: p, start: 0, end: 1}}}}
-	_, runErr := e.RunStage(context.Background(), 3)
-	if runErr == nil {
-		t.Fatal("expected failure")
+	e := &Executor{options: ExecutorOptions{LogDir: dir, Store: store, OnEvent: func(event Event) { events = append(events, event.Line) }}, next: 3, completed: map[string]bool{}, stages: map[int][]stageSection{3: {{source: p, start: 0, end: 1}}}}
+	results, runErr := e.RunStage(context.Background(), 3)
+	var exitErr *exec.ExitError
+	if !errors.As(commandErr, &exitErr) || exitErr.ExitCode() != 7 {
+		t.Fatalf("local command returned %v, want exit code 7", commandErr)
+	}
+	if runErr == nil || len(results) != 1 || results[0].Status != "Failed" {
+		t.Fatalf("failed command returned results %v, stage error %v", results, runErr)
+	}
+	if output != "command-stdout\ncommand-stderr password="+secrets[0]+"\n" {
+		t.Fatalf("unexpected combined command output %q", output)
 	}
 	log, err := os.ReadFile(filepath.Join(dir, "stage-3", "C01.log"))
 	if err != nil {
@@ -82,15 +142,28 @@ func TestModuleEventsAndErrorsHideCredentials(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, line := range []string{"Helm finished", "Copying blob sha256:123", "Last output without newline"} {
+	want := []string{
+		"Helm finished", "images/blobs/sha256/" + digest, "Copying blob sha256:" + digest,
+		"--certificate-key " + digest, "Last output without newline",
+		"command-stdout", "command-stderr password=" + secrets[0],
+	}
+	want = append(want, secrets...)
+	for _, name := range []string{"first.yaml", "second.yaml"} {
+		path := filepath.Join(rt.GetWorkDir(), name)
+		if content, err := os.ReadFile(path); err != nil || string(content) != name {
+			t.Fatalf("extracted %s contains %q, error %v", name, content, err)
+		}
+		want = append(want, path)
+	}
+	for _, line := range want {
 		if !strings.Contains(string(log), line) || !strings.Contains(strings.Join(events, "\n"), line) {
 			t.Fatalf("output missing from step log or events: %s", line)
 		}
 	}
-	combined := string(log) + string(stateBytes) + strings.Join(events, "\n") + runErr.Error()
+	combined := string(stateBytes) + runErr.Error()
 	for _, secret := range secrets {
 		if strings.Contains(combined, secret) {
-			t.Fatal("credential appeared in log, event, state, or error")
+			t.Fatal("credential appeared in state or error")
 		}
 	}
 }

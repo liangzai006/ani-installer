@@ -53,6 +53,7 @@ function get(source, path, fallback) {
 export function ConfigPage({ draft, setDraft, workDir, defaults, templateRegistry, group, setGroup, onStart }) {
   const { message } = App.useApp();
   const reviewing = group === "review";
+  const groupIndex = configGroups.findIndex(({ key }) => key === group);
   const [picker, setPicker] = useState(false);
   const [node, setNode] = useState(null);
   const [batch, setBatch] = useState(false);
@@ -378,16 +379,7 @@ export function ConfigPage({ draft, setDraft, workDir, defaults, templateRegistr
     dns: () => <DNSConfiguration {...groupProps} />,
     registry: () => <RegistryConfiguration {...groupProps} setRegistryAddress={setRegistryAddress} />,
     ani: () => <ANIConfiguration {...groupProps} />,
-    installation: () => (
-      <>
-        {installPane}
-        <div className="wizard-actions">
-          <Button type="primary" size="large" onClick={() => setGroup("review")}>
-            下一步
-          </Button>
-        </div>
-      </>
-    ),
+    installation: () => installPane,
     review: () => (
       <>
         {fieldAlert}
@@ -406,12 +398,6 @@ export function ConfigPage({ draft, setDraft, workDir, defaults, templateRegistr
             }}
           />
         </Section>
-        <div className="wizard-actions">
-          <Button size="large" disabled={busy} onClick={() => setGroup("installation")}>上一步</Button>
-          <Button type="primary" size="large" loading={busy} onClick={next}>
-            开始安装
-          </Button>
-        </div>
       </>
     ),
   };
@@ -438,6 +424,18 @@ export function ConfigPage({ draft, setDraft, workDir, defaults, templateRegistr
         </Card>
         <div className="config-body">
           <Form layout="vertical" component={false}>{(panes[group] || panes.metadata)()}</Form>
+          <div className="wizard-actions">
+            {reviewing ? (
+              <>
+                <Button size="large" disabled={busy} onClick={() => setGroup("installation")}>上一步</Button>
+                <Button type="primary" size="large" loading={busy} onClick={next}>开始安装</Button>
+              </>
+            ) : (
+              <Button type="primary" size="large" onClick={() => setGroup(configGroups[groupIndex + 1].key)}>
+                下一步
+              </Button>
+            )}
+          </div>
         </div>
       </div>
       <ArtifactPicker

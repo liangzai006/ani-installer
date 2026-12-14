@@ -171,7 +171,7 @@ export function ProgressPage({ runID, run, refresh, watchLog, disconnected, erro
       action={error.code === "run_not_found" ? <Button href="/">返回安装配置</Button> : <Button onClick={refresh}>重新加载</Button>} />}
     {run?.active && run.cancellationRequested && <Alert type="warning" showIcon message="已请求停止，远端操作是否结束待确认" className="space-bottom" />}
     {state?.error && <Alert type="error" showIcon message={errorMessage(state.error)} className="space-bottom" />}
-    <Card title="安装阶段" extra={<Space>
+    <Card className="progress-card" title="安装阶段" extra={<Space>
       {run?.active && !run.cancellationRequested && <Button danger loading={action === "stop"} disabled={Boolean(action)} onClick={() => modal.confirm({
         title: "请求停止安装？",
         content: "正在执行的远端操作可能仍会继续。",
@@ -189,7 +189,7 @@ export function ProgressPage({ runID, run, refresh, watchLog, disconnected, erro
           items={stages.map((item) => ({ title: (historical && ["配置校验", "环境预检"][item.number - 1]) || stageNames[item.number - 1], status: stepStatus[item.status] }))} />
       </div>
       {!state ? <div className="loading">{!error && <Spin />}</div> : (
-        <Table size="small" rowKey="id" pagination={false} dataSource={stage.steps} scroll={{ x: 650 }}
+        <Table key={stage.number} size="small" rowKey="id" pagination={false} dataSource={stage.steps} scroll={{ x: 650, y: "100%" }}
           locale={{ emptyText: "该阶段没有步骤日志" }}
           expandable={{
             showExpandColumn: false,

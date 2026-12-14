@@ -314,36 +314,6 @@ export function KubernetesConfiguration(props) {
   );
 }
 
-function ScriptList({ path, label, val, set }) {
-  return (
-    <Section title={`${label}（${path.split(".").pop()}）`}>
-      <ObjectArrayInput
-        label="脚本"
-        value={val(path, [])}
-        onChange={(v) => set(path, v)}
-        renderItem={(name) => (
-          <>
-            <div className="two-cols">
-              <Form.Item name={[name, "name"]} label="名称（name）">
-                <Input />
-              </Form.Item>
-              <Form.Item name={[name, "role"]} label="执行角色（role）">
-                <Input />
-              </Form.Item>
-            </div>
-            <Form.Item name={[name, "bash"]} label="脚本内容（bash）">
-              <Input.TextArea className="mono" rows={4} />
-            </Form.Item>
-            <Form.Item name={[name, "materials"]} label="材料路径（materials）">
-              <StringArrayInput label="材料路径（materials）" />
-            </Form.Item>
-          </>
-        )}
-      />
-    </Section>
-  );
-}
-
 export function SystemConfiguration(props) {
   const f = fields(props);
   const servers = props.val("spec.system.ntpServers", []);
@@ -372,21 +342,6 @@ export function SystemConfiguration(props) {
             {f.array("spec.system.rpms", "RPM 软件包")}
           </div>
         </Section>
-        <ScriptList
-          {...props}
-          path="spec.system.preInstall"
-          label="安装前脚本"
-        />
-        <ScriptList
-          {...props}
-          path="spec.system.postClusterInstall"
-          label="集群安装后脚本"
-        />
-        <ScriptList
-          {...props}
-          path="spec.system.postInstall"
-          label="安装完成后脚本"
-        />
       </AdvancedConfiguration>
     </>
   );

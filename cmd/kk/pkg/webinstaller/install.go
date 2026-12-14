@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	api "github.com/kubesphere/kubekey/v3/cmd/kk/apis/kubekey/v1alpha2"
@@ -51,6 +52,11 @@ func runInstallation(ctx context.Context, req installRequest, send func(installU
 			return err
 		}
 		state := NewRunState(lock)
+		// KK defaults to Docker when the imported YAML omits containerManager.
+		if manager := cfg.Cluster.Spec.Kubernetes.ContainerManager; manager != "" && manager != api.Docker {
+			core := &state.Stages[4]
+			core.Steps = slices.DeleteFunc(core.Steps, func(step StepState) bool { return step.ID == "C14" })
+		}
 		state.Status = Running
 		// No installation module has run yet. Recheck the current inventory on retry.
 		if previous == nil {
@@ -150,7 +156,6 @@ func runInstallation(ctx context.Context, req installRequest, send func(installU
 func runInitialChecks(ctx context.Context, store *Store, cfg *Config, req installRequest, probe Probe, event func(Event)) error {
 	spec := cfg.Cluster.Spec
 	hosts := api.SetDefaultHostsCfg(&spec)
-	redact := newRedactor(cfg)
 	for stage, title := range []string{"测试节点连通性", "检查环境与配置"} {
 		stage++
 		id := fmt.Sprintf("S%02d", stage)
@@ -171,7 +176,6 @@ func runInitialChecks(ctx context.Context, store *Store, cfg *Config, req instal
 			return err
 		}
 		write := func(line string) {
-			line = redact.line(line)
 			fmt.Fprintln(f, line)
 			event(Event{Stage: stage, Step: id, Line: line})
 		}

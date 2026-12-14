@@ -76,7 +76,16 @@ func NewRunState(lock ConfigLock) *RunState {
 		stage       int
 		prefix      string
 		first, last int
-	}{{1, "S", 1, 1}, {2, "S", 2, 2}, {2, "C", 2, 3}, {3, "D", 1, 6}, {4, "R", 1, 7}, {4, "P", 1, 3}, {5, "C", 1, 1}, {5, "C", 4, 29}, {6, "C", 30, 35}, {7, "C", 36, 38}, {7, "C", 40, 69}, {8, "C", 70, 80}} {
+	}{
+		{1, "S", 1, 1},
+		{2, "S", 2, 2}, {2, "C", 2, 3},
+		{3, "D", 1, 5},
+		{4, "R", 1, 1}, {4, "R", 3, 7}, {4, "P", 2, 3},
+		{5, "C", 1, 1}, {5, "C", 5, 6}, {5, "C", 8, 8}, {5, "C", 10, 14}, {5, "C", 16, 29},
+		{6, "C", 30, 35},
+		{7, "C", 36, 37}, {7, "C", 40, 69},
+		{8, "C", 70, 79},
+	} {
 		for i := x.first; i <= x.last; i++ {
 			id := fmt.Sprintf("%s%02d", x.prefix, i)
 			s.Stages[x.stage-1].Steps = append(s.Stages[x.stage-1].Steps, StepState{ID: id, Status: Pending, SafeRetry: safeRetryStep(id), NodeObservation: "unavailable"})

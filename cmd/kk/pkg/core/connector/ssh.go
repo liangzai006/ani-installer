@@ -17,7 +17,7 @@
 package connector
 
 import (
-	"bufio"
+	"bytes"
 	"context"
 	"encoding/base64"
 	"fmt"
@@ -261,8 +261,50 @@ func (c *connection) session() (*ssh.Session, error) {
 	if err := sess.Setenv("LANG", "en_US.UTF-8"); err != nil { // try make sure work with english language environments
 		logger.Log.Debugf("Failed to enforce LANG=en_US.UTF-8. (Error: %v)", err)
 	}
-	
+
 	return sess, nil
+}
+
+// commandLines keeps partial lines private to their stream. An SSH password prompt
+// needs a reply immediately, before sudo produces its first newline.
+type commandLines struct {
+	pending []byte
+	emit    func([]byte) error
+	reply   func() error
+}
+
+func (s *commandLines) Write(p []byte) (int, error) {
+	for i, b := range p {
+		s.pending = append(s.pending, b)
+		if b == '\n' {
+			if err := s.flush(); err != nil {
+				return i + 1, err
+			}
+		} else if s.reply != nil && b == ' ' && sudoPasswordPrompt(s.pending) {
+			s.pending = s.pending[:0]
+			if err := s.reply(); err != nil {
+				return i + 1, err
+			}
+		}
+	}
+	return len(p), nil
+}
+
+func sudoPasswordPrompt(line []byte) bool {
+	return bytes.HasSuffix(line, []byte(": ")) &&
+		(bytes.HasPrefix(line, []byte("[sudo] password for ")) || bytes.HasPrefix(line, []byte("Password")))
+}
+
+func (s *commandLines) flush() error {
+	if len(s.pending) == 0 {
+		return nil
+	}
+	var err error
+	if s.emit != nil {
+		err = s.emit(s.pending)
+	}
+	s.pending = s.pending[:0]
+	return err
 }
 
 func (c *connection) PExec(cmd string, stdin io.Reader, stdout io.Writer, stderr io.Writer, host Host) (int, error) {
@@ -272,61 +314,58 @@ func (c *connection) PExec(cmd string, stdin io.Reader, stdout io.Writer, stderr
 	}
 	defer sess.Close()
 
-	sess.Stdin = stdin
-	sess.Stdout = stdout
-	sess.Stderr = stderr
-
-	exitCode := 0
-
-	in, _ := sess.StdinPipe()
-	out, _ := sess.StdoutPipe()
-
-	err = sess.Start(strings.TrimSpace(cmd))
-	if err != nil {
-		exitCode = -1
-		if exitErr, ok := err.(*ssh.ExitError); ok {
-			exitCode = exitErr.ExitStatus()
-		}
-	}
-
-	var (
-		output []byte
-		line   = ""
-		r      = bufio.NewReader(out)
-	)
-
-	for {
-		b, err := r.ReadByte()
+	sess.Stdin, sess.Stdout, sess.Stderr = stdin, stdout, stderr
+	var streams []*commandLines
+	if stdin == nil {
+		in, err := sess.StdinPipe()
 		if err != nil {
-			break
+			return 1, err
 		}
-
-		output = append(output, b)
-
-		if b == byte('\n') {
-			line = ""
-			continue
-		}
-
-		line += string(b)
-
-		if (strings.HasPrefix(line, "[sudo] password for ") || strings.HasPrefix(line, "Password")) && strings.HasSuffix(line, ": ") {
-			_, err = in.Write([]byte(host.GetPassword() + "\n"))
-			if err != nil {
-				break
+		var inputMu sync.Mutex
+		password := host.GetPassword()
+		sudoOutput := func(dst io.Writer) *commandLines {
+			if dst == nil {
+				dst = io.Discard
+			}
+			prompted := false
+			return &commandLines{
+				emit: func(line []byte) error {
+					if prompted {
+						prompted = false
+						if password != "" && string(bytes.TrimRight(line, "\r\n")) == password {
+							return nil
+						}
+					}
+					_, err := dst.Write(line)
+					return err
+				},
+				reply: func() error {
+					prompted = true
+					inputMu.Lock()
+					defer inputMu.Unlock()
+					_, err := fmt.Fprintln(in, password)
+					return err
+				},
 			}
 		}
-	}
-	err = sess.Wait()
-	if err != nil {
-		exitCode = -1
-		if exitErr, ok := err.(*ssh.ExitError); ok {
-			exitCode = exitErr.ExitStatus()
-		}
+		out, errOut := sudoOutput(stdout), sudoOutput(stderr)
+		sess.Stdout, sess.Stderr = out, errOut
+		streams = []*commandLines{out, errOut}
 	}
 
-	// preserve original error
-	return exitCode, err
+	err = sess.Run(strings.TrimSpace(cmd))
+	for _, stream := range streams {
+		if flushErr := stream.flush(); err == nil {
+			err = flushErr
+		}
+	}
+	if exitErr, ok := err.(*ssh.ExitError); ok {
+		return exitErr.ExitStatus(), err
+	}
+	if err != nil {
+		return -1, err
+	}
+	return 0, nil
 }
 
 func (c *connection) Exec(cmd string, host Host) (stdout string, code int, err error) {
@@ -350,34 +389,12 @@ func (c *connection) Exec(cmd string, host Host) (stdout string, code int, err e
 		return "", exitCode, err
 	}
 
-	var (
-		output []byte
-		line   = ""
-		r      = bufio.NewReader(out)
-	)
-
-	for {
-		b, err := r.ReadByte()
-		if err != nil {
-			break
-		}
-
-		output = append(output, b)
-
-		if b == byte('\n') {
-			line = ""
-			continue
-		}
-
-		line += string(b)
-
-		if (strings.HasPrefix(line, "[sudo] password for ") || strings.HasPrefix(line, "Password")) && strings.HasSuffix(line, ": ") {
-			_, err = in.Write([]byte(host.GetPassword() + "\n"))
-			if err != nil {
-				break
-			}
-		}
-	}
+	var output strings.Builder
+	prompts := commandLines{reply: func() error {
+		_, err := fmt.Fprintln(in, host.GetPassword())
+		return err
+	}}
+	_, _ = io.Copy(io.MultiWriter(&output, &prompts), out)
 	err = sess.Wait()
 	if err != nil {
 		exitCode = -1
@@ -385,7 +402,7 @@ func (c *connection) Exec(cmd string, host Host) (stdout string, code int, err e
 			exitCode = exitErr.ExitStatus()
 		}
 	}
-	outStr := strings.TrimPrefix(string(output), fmt.Sprintf("[sudo] password for %s:", host.GetUser()))
+	outStr := strings.TrimPrefix(output.String(), fmt.Sprintf("[sudo] password for %s:", host.GetUser()))
 
 	// preserve original error
 	return strings.TrimSpace(outStr), exitCode, errors.Wrapf(err, "Failed to exec command: %s \n%s", cmd, strings.TrimSpace(outStr))

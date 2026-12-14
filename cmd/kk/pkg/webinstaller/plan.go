@@ -40,7 +40,6 @@ import (
 	artifact "github.com/kubesphere/kubekey/v3/cmd/kk/pkg/artifact"
 	binaries "github.com/kubesphere/kubekey/v3/cmd/kk/pkg/binaries"
 	confirm "github.com/kubesphere/kubekey/v3/cmd/kk/pkg/bootstrap/confirm"
-	customscripts "github.com/kubesphere/kubekey/v3/cmd/kk/pkg/bootstrap/customscripts"
 	os "github.com/kubesphere/kubekey/v3/cmd/kk/pkg/bootstrap/os"
 	precheck "github.com/kubesphere/kubekey/v3/cmd/kk/pkg/bootstrap/precheck"
 	registry "github.com/kubesphere/kubekey/v3/cmd/kk/pkg/bootstrap/registry"
@@ -59,27 +58,21 @@ import (
 	storage "github.com/kubesphere/kubekey/v3/cmd/kk/pkg/plugins/storage"
 )
 
-// Module factories mirror the four native pipelines, including their skip conditions.
+// Stage 3 prepares the offline repository and stage 4 pushes the images.
 func createModules(runtime *common.KubeRuntime) []module.Module {
-	noArtifact := runtime.Arg.Artifact == ""
-	skipPushImages := runtime.Arg.SkipPushImages || noArtifact || (!noArtifact && runtime.Cluster.Registry.PrivateRegistry == "")
 	useCeph := runtime.Arg.StorageMode == "ceph"
 	m := []module.Module{
 		&precheck.GreetingsModule{},
 		&storage.CephPreflightModule{Skip: !useCeph},
 		&network.KCNPreflightModule{},
-		&customscripts.CustomScriptsModule{Phase: "PreInstall", Scripts: runtime.Cluster.System.PreInstall},
 		&precheck.NodePreCheckModule{},
 		&confirm.InstallConfirmModule{},
-		&artifact.UnArchiveModule{Skip: noArtifact},
 		&anipreflight.Module{},
-		&os.RepositoryModule{Skip: noArtifact || !runtime.Arg.InstallPackages},
 		&binaries.NodeBinariesModule{},
 		&os.ConfigureOSModule{Skip: runtime.Cluster.System.SkipConfigureOS},
 		&kubernetes.StatusModule{},
 		&container.InstallContainerModule{},
 		&container.InstallCriDockerdModule{Skip: runtime.Cluster.Kubernetes.ContainerManager != "docker"},
-		&images.CopyImagesToRegistryModule{Skip: skipPushImages},
 		&images.PullModule{Skip: runtime.Arg.SkipPullImages},
 		&etcd.PreCheckModule{Skip: runtime.Cluster.Etcd.Type != kubekeyapiv1alpha2.KubeKey},
 		&etcd.CertsModule{},
@@ -108,7 +101,6 @@ func createModules(runtime *common.KubeRuntime) []module.Module {
 			&kubernetes.SaveKubeConfigModule{},
 			&nodefeaturediscovery.NodeFeatureDiscoveryModule{},
 			&anikata.Module{},
-			&customscripts.CustomScriptsModule{Phase: "PostClusterInstall", Scripts: runtime.Cluster.System.PostClusterInstall},
 			&storage.CephInstallModule{Skip: !useCeph},
 			&storage.SnapshotModule{},
 			&anicertmanager.Module{},
@@ -149,7 +141,6 @@ func createModules(runtime *common.KubeRuntime) []module.Module {
 			&aniconsole.Module{},
 			&aniboss.Module{},
 			&anigovernance.Module{},
-			&customscripts.CustomScriptsModule{Phase: "PostInstall", Scripts: runtime.Cluster.System.PostInstall},
 		}...)
 	}
 
@@ -164,17 +155,13 @@ func dependenciesModules(runtime *common.KubeRuntime) []module.Module {
 		&os.RepositoryModule{Skip: noArtifact},
 		&os.RepositoryOnlineModule{Skip: !noArtifact},
 		&filesystem.ChownWorkDirModule{},
-		&customscripts.CustomScriptsModule{Phase: "PreInstall", Scripts: runtime.Cluster.System.PreInstall},
 	}
 
 	return m
 }
 func registryModules(runtime *common.KubeRuntime) []module.Module {
-	noArtifact := runtime.Arg.Artifact == ""
-
 	m := []module.Module{
 		&precheck.GreetingsModule{},
-		&artifact.UnArchiveModule{Skip: noArtifact},
 		&binaries.RegistryPackageModule{},
 		&os.ConfigureOSModule{Skip: runtime.Cluster.System.SkipConfigureOS},
 		&registry.RegistryCertsModule{},
@@ -185,10 +172,7 @@ func registryModules(runtime *common.KubeRuntime) []module.Module {
 	return m
 }
 func pushModules(runtime *common.KubeRuntime) []module.Module {
-	noArtifact := runtime.Arg.Artifact == ""
-
 	m := []module.Module{
-		&artifact.UnArchiveModule{Skip: noArtifact},
 		&images.CopyImagesToRegistryModule{ImagePath: runtime.Arg.ImagesDir,
 			ImageTransport: runtime.Arg.ImageTransport},
 		&filesystem.ChownWorkDirModule{},

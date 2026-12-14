@@ -157,7 +157,7 @@ func TestRunStopLogsAndSSE(t *testing.T) {
 		t.Fatal(err)
 	}
 	w = callAPI(t, h, "GET", "/api/v1/runs/"+run.ID+"/steps/C02/logs?offset=1", nil)
-	if w.Code != 200 || strings.Contains(w.Body.String(), "ssh-secret-293") {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "password=ssh-secret-293") {
 		t.Fatalf("logs: %d %s", w.Code, w.Body.String())
 	}
 	var logs struct {
@@ -171,7 +171,6 @@ func TestRunStopLogsAndSSE(t *testing.T) {
 		t.Fatalf("invalid step: %d", w.Code)
 	}
 	s.events.publish("module.started", map[string]string{"step": "C01"})
-	s.events.publish("log", map[string]string{"line": "safe"})
 	ts := httptest.NewServer(h)
 	defer ts.Close()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -185,7 +184,7 @@ func TestRunStopLogsAndSSE(t *testing.T) {
 	defer resp.Body.Close()
 	reader := bufio.NewReader(resp.Body)
 	var got strings.Builder
-	for !strings.Contains(got.String(), "event: log") {
+	for !strings.Contains(got.String(), "event: log") || !strings.HasSuffix(got.String(), "\n\n") {
 		line, e := reader.ReadString('\n')
 		if e != nil {
 			t.Fatal(e)
@@ -193,8 +192,8 @@ func TestRunStopLogsAndSSE(t *testing.T) {
 		got.WriteString(line)
 	}
 	cancel()
-	if strings.Contains(got.String(), "ssh-secret-293") {
-		t.Fatal("credential in SSE")
+	if !strings.Contains(got.String(), "password=ssh-secret-293") {
+		t.Fatal("missing original log line in SSE")
 	}
 	time.Sleep(50 * time.Millisecond)
 	if active, _ := s.installationStatus(); !active {
@@ -207,8 +206,8 @@ func TestRunStopLogsAndSSE(t *testing.T) {
 	for time.Now().Before(deadline) {
 		if active, _ := s.installationStatus(); !active {
 			output, err := os.ReadFile(terminal.Name())
-			if err != nil || !strings.Contains(string(output), "D01 Running") || strings.Contains(string(output), "ssh-secret-293") {
-				t.Fatal("missing or unredacted terminal output")
+			if err != nil || !strings.Contains(string(output), "D01 Running") || !strings.Contains(string(output), "password=ssh-secret-293") {
+				t.Fatal("missing original terminal output")
 			}
 			return
 		}
@@ -273,7 +272,7 @@ func TestUnsafeResumeIsBlocked(t *testing.T) {
 	state.Stages[0].Status = Succeeded
 	state.Stages[1].Status = Succeeded
 	state.Stages[2].Status = Failed
-	state.Stages[2].Steps[5].Status = Failed
+	state.Stages[2].Steps[4].Status = Failed
 	store, err := OpenStore(s.opts.WorkDir)
 	if err != nil {
 		t.Fatal(err)
@@ -283,7 +282,7 @@ func TestUnsafeResumeIsBlocked(t *testing.T) {
 	}
 	s.runID = "existing-run"
 	s.install = func(context.Context, installRequest, func(installUpdate)) error { return ErrResumeBlocked }
-	if w := callAPI(t, h, "POST", "/api/v1/runs/existing-run/steps/D06/retry", nil); w.Code != 409 {
+	if w := callAPI(t, h, "POST", "/api/v1/runs/existing-run/steps/D05/retry", nil); w.Code != 409 {
 		t.Fatalf("unsafe retry: %d", w.Code)
 	}
 	if w := callAPI(t, h, "POST", "/api/v1/runs/existing-run/steps/C99/retry", nil); w.Code != 400 {
@@ -348,7 +347,7 @@ func TestEventBufferUnicastDoesNotHideEvents(t *testing.T) {
 	}
 }
 
-func TestLogPagingLongLineAndSecrets(t *testing.T) {
+func TestLogPagingPreservesLongLines(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "log")
 	original := strings.Repeat("字", 40000) + "\n" + `{"password":"unknown-password"}` + "\n"
 	if err := os.WriteFile(path, []byte(original), 0600); err != nil {
@@ -357,7 +356,7 @@ func TestLogPagingLongLineAndSecrets(t *testing.T) {
 	var offset int64
 	var all strings.Builder
 	for {
-		content, next, done, err := readLog(path, offset, true, newRedactor(nil))
+		content, next, done, err := readLog(path, offset, true)
 		if err != nil || next <= offset || len(content) > 64<<10 || !utf8.ValidString(content) {
 			t.Fatalf("offset=%d next=%d length=%d err=%v", offset, next, len(content), err)
 		}
@@ -367,8 +366,8 @@ func TestLogPagingLongLineAndSecrets(t *testing.T) {
 			break
 		}
 	}
-	if strings.Contains(all.String(), "unknown-password") || !strings.HasPrefix(all.String(), strings.Repeat("字", 40000)) {
-		t.Fatal("invalid paging or leaked credential")
+	if all.String() != original {
+		t.Fatal("paged log differs from original")
 	}
 }
 

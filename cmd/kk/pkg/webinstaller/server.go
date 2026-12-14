@@ -272,12 +272,7 @@ func (s *Server) onInstallUpdate(m installUpdate) {
 		default:
 			e.Status = ""
 		}
-		if e.Line != "" {
-			if redact != nil {
-				e.Line = redact.line(e.Line)
-			} else {
-				e.Line = "[REDACTED]"
-			}
+		if e.Step != "" && m.Event.Status == "" {
 			fmt.Fprintln(s.opts.Output, e.Line)
 			s.events.publish("log", e)
 		} else if e.Step != "" {

@@ -1,5 +1,7 @@
 package webinstaller
 
+import "slices"
+
 func (s *Server) safeState(state *RunState) *RunState {
 	if state == nil {
 		return nil
@@ -26,6 +28,12 @@ func (s *Server) safeState(state *RunState) *RunState {
 	}
 	for i := range state.Stages {
 		stage := &state.Stages[i]
+		if stage.Number == 5 {
+			// Keep historical logs accessible for steps that actually ran.
+			stage.Steps = slices.DeleteFunc(stage.Steps, func(step StepState) bool {
+				return step.Skipped && (step.ID == "C09" || step.ID == "C14" || step.ID == "C15")
+			})
+		}
 		if stage.Error != nil {
 			stage.Error.Code = safe(stage.Error.Code)
 		}

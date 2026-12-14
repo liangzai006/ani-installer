@@ -19,8 +19,11 @@ package connector
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/common"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/logger"
@@ -28,15 +31,19 @@ import (
 )
 
 type Runner struct {
-	Conn  Connection
-	Debug bool
-	Host  Host
-	Index int
+	Conn          Connection
+	Debug         bool
+	Host          Host
+	Index         int
+	InstallOutput io.Writer
 }
 
 func (r *Runner) Exec(cmd string, printOutput bool) (string, int, error) {
 	if r.Conn == nil {
 		return "", 1, errors.New("no ssh connection available")
+	}
+	if printOutput && r.InstallOutput != nil {
+		return r.execWithOutput(cmd)
 	}
 
 	stdout, code, err := r.Conn.Exec(cmd, r.Host)
@@ -54,6 +61,32 @@ func (r *Runner) Exec(cmd string, printOutput bool) (string, int, error) {
 		}
 	}
 	return stdout, code, err
+}
+
+func (r *Runner) execWithOutput(cmd string) (string, int, error) {
+	var mu sync.Mutex
+	password := r.Host.GetPassword()
+	publish := func(line []byte) error {
+		text := strings.TrimSuffix(strings.TrimSuffix(string(line), "\n"), "\r")
+		if password != "" {
+			text = strings.ReplaceAll(text, password, "[REDACTED]")
+		}
+		// A module writer can receive both streams and several hosts concurrently.
+		mu.Lock()
+		defer mu.Unlock()
+		fmt.Fprintf(r.InstallOutput, "[%s] %s\n", r.Host.GetName(), text)
+		return nil
+	}
+	stdout, stderr := commandLines{emit: publish}, commandLines{emit: publish}
+	var captured strings.Builder
+	code, err := r.Conn.PExec(cmd, nil, io.MultiWriter(&captured, &stdout), &stderr, r.Host)
+	stdout.flush()
+	stderr.flush()
+	out := strings.TrimSpace(captured.String())
+	if err != nil {
+		err = fmt.Errorf("Failed to exec command: %s \n%s: %w", cmd, out, err)
+	}
+	return out, code, err
 }
 
 func (r *Runner) Cmd(cmd string, printOutput bool) (string, error) {

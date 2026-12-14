@@ -80,26 +80,15 @@ func (s *Server) getLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	finished := step.Status == Succeeded || step.Status == Failed
-	s.mu.Lock()
-	draft, err := s.draft()
-	s.mu.Unlock()
-	if err != nil {
-		writeError(w, 500, "config_unavailable")
-		return
-	}
-	cfg, err := ParseConfig([]byte(draft.YAML))
-	if err != nil {
-		writeError(w, 500, "config_unavailable")
-		return
-	}
-	text, next, done, err := readLog(s.stepPath(stage, id), offset, finished, newRedactor(cfg))
+	text, next, done, err := readLog(s.stepPath(stage, id), offset, finished)
 	if err != nil {
 		writeError(w, 400, "invalid_offset")
 		return
 	}
 	writeJSON(w, 200, map[string]any{"content": text, "nextOffset": next, "done": done})
 }
-func readLog(path string, offset int64, finished bool, redact *redactor) (string, int64, bool, error) {
+
+func readLog(path string, offset int64, finished bool) (string, int64, bool, error) {
 	f, err := os.Open(path)
 	if os.IsNotExist(err) {
 		if offset > 0 {
@@ -118,57 +107,31 @@ func readLog(path string, offset int64, finished bool, redact *redactor) (string
 	if offset > info.Size() {
 		return "", offset, false, io.EOF
 	}
+	if _, err := f.Seek(offset, io.SeekStart); err != nil {
+		return "", offset, false, err
+	}
 	reader := bufio.NewReader(f)
-	var pos int64
 	next := offset
 	var result strings.Builder
-	for {
+	for result.Len() < 64<<10 {
 		line, readErr := reader.ReadString('\n')
-		start := pos
-		pos += int64(len(line))
-		if len(line) > 0 {
-			safe := redact.line(strings.TrimSuffix(line, "\n"))
-			if strings.HasSuffix(line, "\n") {
-				safe += "\n"
-			}
-			if pos > offset {
-				if readErr == io.EOF && !finished {
-					break
-				}
-				if safe != line {
-					if result.Len()+len("[REDACTED]\n") > 64<<10 {
-						break
-					}
-					result.WriteString("[REDACTED]\n")
-					next = pos
-				} else {
-					idx := 0
-					if start < offset {
-						idx = int(offset - start)
-					}
-					for idx < len(line) && !utf8.RuneStart(line[idx]) {
-						idx++
-					}
-					available := (64 << 10) - result.Len()
-					end := idx + available
-					if end > len(line) {
-						end = len(line)
-					}
-					for end < len(line) && end > idx && !utf8.RuneStart(line[end]) {
-						end--
-					}
-					result.WriteString(strings.ToValidUTF8(line[idx:end], "�"))
-					next = start + int64(end)
-					if end < len(line) {
-						break
-					}
-				}
-			}
+		if readErr != nil && readErr != io.EOF {
+			return "", offset, false, readErr
 		}
-		if readErr != nil {
-			if readErr != io.EOF {
-				return "", offset, false, readErr
-			}
+		if readErr == io.EOF && (!finished || len(line) == 0) {
+			break
+		}
+		start := 0
+		for start < len(line) && !utf8.RuneStart(line[start]) {
+			start++
+		}
+		end := min(len(line), start+(64<<10)-result.Len())
+		for end < len(line) && end > start && !utf8.RuneStart(line[end]) {
+			end--
+		}
+		result.WriteString(strings.ToValidUTF8(line[start:end], "�"))
+		next += int64(end)
+		if end < len(line) || readErr == io.EOF {
 			break
 		}
 	}

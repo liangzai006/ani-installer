@@ -186,6 +186,14 @@ func Tar(src, dst, trimPrefix string) error {
 }
 
 func Untar(src, dst string) error {
+	return UntarWithOutput(src, dst, nil)
+}
+
+// UntarWithOutput prints each extracted file's path to output, defaulting to standard output.
+func UntarWithOutput(src, dst string, output io.Writer) error {
+	if output == nil {
+		output = os.Stdout
+	}
 	fr, err := os.Open(src)
 	if err != nil {
 		return err
@@ -236,7 +244,7 @@ func Untar(src, dst string) error {
 				return err
 			}
 
-			fmt.Println(dstPath)
+			fmt.Fprintln(output, dstPath)
 			file.Close()
 		}
 	}

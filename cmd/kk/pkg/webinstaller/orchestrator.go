@@ -11,7 +11,6 @@ import (
 	"sync"
 	"time"
 
-	api "github.com/kubesphere/kubekey/v3/cmd/kk/apis/kubekey/v1alpha2"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/common"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/cache"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/logger"
@@ -60,7 +59,6 @@ type Executor struct {
 	next      int
 	completed map[string]bool
 	mu        sync.Mutex
-	redactor  *redactor
 }
 type stageSection struct {
 	source     *managedPipeline
@@ -163,10 +161,26 @@ func NewExecutor(r Runtimes, o ExecutorOptions) (*Executor, error) {
 		return &managedPipeline{pipeline: &pipeline.Pipeline{Name: name, Runtime: rt, SkipPrintLogo: true}, modules: modules, prefix: prefix}
 	}
 	dep := create("InitDependenciesPipeline", "D", r.Dependencies, dependenciesModules(r.Dependencies))
-	reg := create("InitRegistryPipeline", "R", r.Registry, registryModules(r.Registry))
-	push := create("ArtifactImagesPushPipeline", "P", r.Images, pushModules(r.Images))
-	// Reserve the former C39 slot so all later step IDs retain their meaning.
-	cluster := create("CreateClusterPipeline", "C", r.Cluster, slices.Insert(createModules(r.Cluster), 38, nil))
+	// Keep native step IDs stable when Web omits a module.
+	reg := create("InitRegistryPipeline", "R", r.Registry, slices.Insert(registryModules(r.Registry), 1, nil))
+	push := create("ArtifactImagesPushPipeline", "P", r.Images, slices.Insert(pushModules(r.Images), 0, nil))
+	modules := slices.Insert(createModules(r.Cluster), 3, nil)
+	modules = slices.Insert(modules, 6, nil)
+	modules = slices.Insert(modules, 8, nil)
+	modules = slices.Insert(modules, 14, nil)
+	modules = slices.Insert(modules, 37, nil, nil)
+	cluster := create("CreateClusterPipeline", "C", r.Cluster, modules)
+	state, err := o.Store.Snapshot()
+	if err != nil {
+		return nil, err
+	}
+	afterChecks, beforeStorage := 4, 37
+	if state != nil && state.stepStage("D06") == 3 {
+		// Older runs still expect the four script steps. Skip them on resume.
+		dep.modules = append(dep.modules, nil)
+		cluster.modules = append(cluster.modules, nil)
+		afterChecks, beforeStorage = 3, 38
+	}
 	end := func(n int) int {
 		if n > len(cluster.modules) {
 			return len(cluster.modules)
@@ -178,13 +192,28 @@ func NewExecutor(r Runtimes, o ExecutorOptions) (*Executor, error) {
 	}
 	stages := map[int][]stageSection{
 		3: {{source: dep, start: 0, end: len(dep.modules)}},
-		4: {{source: reg, start: 0, end: len(reg.modules), skip: !o.InitializeRegistry}, {source: push, start: 0, end: len(push.modules)}},
-		5: {section(0, 29)}, 6: {section(29, 35)}, 7: {section(35, 38), section(39, 69)}, 8: {section(69, 80)},
+		4: {
+			{source: reg, end: 1, skip: !o.InitializeRegistry},
+			{source: reg, start: 2, end: len(reg.modules), skip: !o.InitializeRegistry},
+			{source: push, start: 1, end: len(push.modules)},
+		},
+		5: {section(0, 3), section(afterChecks, 6), section(7, 8), section(9, 14), section(15, 29)},
+		6: {section(29, 35)},
+		7: {section(35, beforeStorage), section(39, 69)},
+		8: {section(69, len(cluster.modules))},
 	}
 	next := 3
-	state, err := o.Store.Snapshot()
-	if err != nil {
-		return nil, err
+	if state != nil && state.stepStage("C09") == 5 {
+		// Older plans include skipped repository and image push steps.
+		stages[5] = append(stages[5][:2], section(7, 29))
+	} else if state != nil && state.stepStage("C14") == 0 {
+		stages[5][3].end = 13
+	}
+	if state != nil && state.stepStage("R02") == 4 {
+		// Older runs recorded R02, P01 and C07 as skipped unpack steps.
+		stages[4][1].start = 1
+		stages[4][2].start = 0
+		stages[5][2].start = 6
 	}
 	if r.Cluster.Arg.StorageMode == "local" {
 		if state == nil {
@@ -200,12 +229,12 @@ func NewExecutor(r Runtimes, o ExecutorOptions) (*Executor, error) {
 	}
 	if state != nil && state.stepStage("C02") == 2 {
 		stages[2] = []stageSection{section(1, 3)}
-		stages[5] = []stageSection{section(0, 1), section(3, 29)}
+		stages[5][0].end = 1
 		if state.Stages[1].Status == Running {
 			next = 2
 		}
 	}
-	return &Executor{options: o, runtimes: r, next: next, completed: make(map[string]bool), redactor: newRedactor(&Config{Cluster: api.Cluster{Spec: *r.Cluster.Cluster}}), stages: stages}, nil
+	return &Executor{options: o, runtimes: r, next: next, completed: make(map[string]bool), stages: stages}, nil
 }
 
 // RunStage executes one stage at a time; a failure leaves it available to retry.
@@ -261,7 +290,7 @@ func (e *Executor) RunStage(ctx context.Context, stage int) ([]StepResult, error
 				continue
 			}
 			m := section.source.modules[i]
-			skip := section.skip || id == "C04" || m == nil || m.IsSkip()
+			skip := section.skip || m == nil || m.IsSkip()
 			r := StepResult{ID: id, Started: time.Now(), NodeObservation: "unavailable"}
 			if e.options.Store != nil {
 				if err := e.options.Store.Update(func(s *RunState) error { return s.BeginStep(stage, id) }); err != nil {
@@ -271,12 +300,9 @@ func (e *Executor) RunStage(ctx context.Context, stage int) ([]StepResult, error
 			if skip {
 				r.Status = "Succeeded"
 				r.Skipped = true
-				switch {
-				case section.skip:
+				if section.skip {
 					r.SkipReason = "registry_not_initialized"
-				case id == "C04":
-					r.SkipReason = "preinstall_completed_in_stage_3"
-				default:
+				} else {
 					r.SkipReason = "native_skip_condition"
 				}
 			} else {
@@ -295,9 +321,6 @@ func (e *Executor) RunStage(ctx context.Context, stage int) ([]StepResult, error
 					defer mu.Unlock()
 					if closed {
 						return
-					}
-					if e.redactor != nil {
-						line = e.redactor.line(line)
 					}
 					fmt.Fprintln(f, line)
 					e.emit(Event{Stage: stage, Step: id, Line: line})
