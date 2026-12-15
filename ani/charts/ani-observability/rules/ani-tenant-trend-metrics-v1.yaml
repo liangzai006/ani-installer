@@ -1,0 +1,79 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ani-tenant-trend-metrics-v1
+  namespace: ani-observability
+  labels:
+    release: ani-metrics
+spec:
+  groups:
+    - name: ani-tenant-trend-metrics-v1
+      interval: 30s
+      rules:
+        - record: ani:tenant_trend:direct_pod_tenant
+          expr: |-
+            max by (namespace, pod, ani_tenant_id) (
+              label_replace(
+                kube_pod_labels{label_ani_io_tenant_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",label_ani_io_tenant_id!="00000000-0000-0000-0000-000000000000"},
+                "ani_tenant_id", "$1", "label_ani_io_tenant_id", "(.+)"
+              )
+              or
+              label_replace(
+                kube_pod_labels{label_ani_kubercloud_com_tenant_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",label_ani_kubercloud_com_tenant_id!="00000000-0000-0000-0000-000000000000"},
+                "ani_tenant_id", "$1", "label_ani_kubercloud_com_tenant_id", "(.+)"
+              )
+            )
+        - record: ani:tenant_trend:namespace_tenant
+          expr: |-
+            max by (namespace, ani_tenant_id) (
+              label_replace(
+                kube_namespace_labels{label_ani_io_resource_tenant_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",label_ani_io_resource_tenant_id!="00000000-0000-0000-0000-000000000000"},
+                "ani_tenant_id", "$1", "label_ani_io_resource_tenant_id", "(.+)"
+              )
+            )
+        - record: ani:tenant_trend:pod_cpu_usage_cores
+          expr: |-
+            sum by (namespace, pod) (
+              rate(container_cpu_usage_seconds_total{container!="",container!="POD",namespace!="",pod!=""}[5m])
+              and (time() - timestamp(container_cpu_usage_seconds_total{container!="",container!="POD",namespace!="",pod!=""}) <= 45)
+            )
+            and on (namespace, pod) kube_pod_labels
+        - record: ani:tenant_trend:pod_memory_working_set_bytes
+          expr: |-
+            sum by (namespace, pod) (
+              container_memory_working_set_bytes{container!="",container!="POD",namespace!="",pod!=""}
+              and (time() - timestamp(container_memory_working_set_bytes{container!="",container!="POD",namespace!="",pod!=""}) <= 45)
+            )
+            and on (namespace, pod) kube_pod_labels
+        - record: ani_tenant_trend_cpu_usage_cores
+          expr: |-
+            sum by (ani_tenant_id) (
+              (
+                sum by (namespace) ((ani:tenant_trend:pod_cpu_usage_cores and (timestamp(ani:tenant_trend:pod_cpu_usage_cores) == time())))
+                * on (namespace) group_right () (ani:tenant_trend:namespace_tenant and (timestamp(ani:tenant_trend:namespace_tenant) == time()))
+              )
+              or
+              (
+                (
+                  (ani:tenant_trend:pod_cpu_usage_cores and (timestamp(ani:tenant_trend:pod_cpu_usage_cores) == time()))
+                  * on (namespace, pod) group_right () (ani:tenant_trend:direct_pod_tenant and (timestamp(ani:tenant_trend:direct_pod_tenant) == time()))
+                )
+                unless on (namespace, ani_tenant_id) (ani:tenant_trend:namespace_tenant and (timestamp(ani:tenant_trend:namespace_tenant) == time()))
+              )
+            )
+        - record: ani_tenant_trend_memory_working_set_bytes
+          expr: |-
+            sum by (ani_tenant_id) (
+              (
+                sum by (namespace) ((ani:tenant_trend:pod_memory_working_set_bytes and (timestamp(ani:tenant_trend:pod_memory_working_set_bytes) == time())))
+                * on (namespace) group_right () (ani:tenant_trend:namespace_tenant and (timestamp(ani:tenant_trend:namespace_tenant) == time()))
+              )
+              or
+              (
+                (
+                  (ani:tenant_trend:pod_memory_working_set_bytes and (timestamp(ani:tenant_trend:pod_memory_working_set_bytes) == time()))
+                  * on (namespace, pod) group_right () (ani:tenant_trend:direct_pod_tenant and (timestamp(ani:tenant_trend:direct_pod_tenant) == time()))
+                )
+                unless on (namespace, ani_tenant_id) (ani:tenant_trend:namespace_tenant and (timestamp(ani:tenant_trend:namespace_tenant) == time()))
+              )
+            )

@@ -135,7 +135,7 @@ spec:
     - docker.changqingyun.cn/prometheus/node-exporter:v1.11.1-distroless
     - docker.changqingyun.cn/jkroepke/kube-webhook-certgen:1.8.3
     - docker.changqingyun.cn/fluent/fluent-bit:5.1.2
-    - docker.changqingyun.cn/ani/ani-observability-service:main-a90739d
+    - docker.changqingyun.cn/ani/ani-observability-service:main-4242d43
     # NVIDIA NVML 加速器指标导出器（供 ani-observability 部署，节点存在 ani.io/gpu-enabled=true 标签时自动调度）。
     - docker.changqingyun.cn/utkuozdemir/nvidia_gpu_exporter:1.16.0-nvml
     # 海光 HCU 加速器指标导出器（官方 harbor.sourcefind.cn:5443/hcu/admin/base/hcu-exporter:v3.0.1 镜像同步至自有源，节点存在 hygon.com/hcu=true 标签时自动调度）。

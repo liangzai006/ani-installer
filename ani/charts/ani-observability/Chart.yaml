@@ -3,4 +3,4 @@ name: ani-observability
 description: ANI observability query service
 type: application
 version: 0.1.0
-appVersion: main-a90739d
+appVersion: main-4242d43
