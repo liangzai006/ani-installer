@@ -49,7 +49,25 @@ higress-core:
           targetPort: 443
           nodePort: 30443
     metrics:
-      enabled: false
+      enabled: true
+      podMonitorSelector:
+        release: ani-metrics
+      interval: 15s
+      metricRelabelings:
+        - action: keep
+          sourceLabels: [__name__]
+          regex: 'envoy_cluster_upstream_rq(_completed|_time_sum|_time_count)?|route_upstream_model_consumer_metric_(input_token|output_token|total_token|llm_first_token_duration|llm_stream_duration_count)'
+        # Envoy 用 cluster_name，AI Statistics 用 ai_cluster。仅保留实际的 Service 上游。
+        - action: drop
+          sourceLabels: [cluster_name]
+          regex: '.*[.]internal'
+        - sourceLabels: [cluster_name, ai_cluster]
+          regex: ';?outbound[|][0-9]+[|][|]([^.]+[.]tenant-[^.]+)[.]svc[.][^;]+;?'
+          targetLabel: backend
+          replacement: '$1'
+        - action: keep
+          sourceLabels: [backend]
+          regex: '.+'
   controller:
     replicas: 1
     image: higress
@@ -123,6 +141,7 @@ ani:
       defaultConfig:
         enable_path_suffixes:
           - /completions
+          - /embeddings
         use_default_response_attributes: true
     ani-request-rate-limit:
       url: file:///opt/plugins/key-rate-limit.wasm

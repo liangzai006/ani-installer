@@ -4,9 +4,7 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-    allow:
-      - dependency-type: "security"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     pull-request-branch-name:
       separator: "-"
   
@@ -14,8 +12,6 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-    allow:
-      - dependency-type: "security"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     pull-request-branch-name:
       separator: "-"

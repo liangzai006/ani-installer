@@ -5,7 +5,10 @@ config=${KFP_NGINX_CONFIG:-/etc/ani-kfp/nginx.conf}
 tls_dir=${KFP_TLS_DIR:-/etc/kfp-tls}
 interval=${KFP_TLS_CHECK_SECONDS:-30}
 case "$interval" in ''|*[!0-9]*) echo 'Invalid TLS check interval' >&2; exit 1 ;; esac
-[ "$interval" -ge 1 ] && [ "$interval" -le 300 ] || { echo 'Invalid TLS check interval' >&2; exit 1; }
+if [ "$interval" -lt 1 ] || [ "$interval" -gt 300 ]; then
+  echo 'Invalid TLS check interval' >&2
+  exit 1
+fi
 
 tls_digest() {
   cert=$(sha256sum "$tls_dir/tls.crt") || return 1
@@ -18,13 +21,12 @@ nginx -t -c "$config"
 nginx -c "$config" -g 'daemon off;' &
 nginx_pid=$!
 sleeper=''
-shutdown() {
+trap '
   [ -z "$sleeper" ] || kill "$sleeper" 2>/dev/null || true
   kill -QUIT "$nginx_pid" 2>/dev/null || true
   wait "$nginx_pid" 2>/dev/null || true
   exit 0
-}
-trap shutdown TERM INT
+' TERM INT
 
 while kill -0 "$nginx_pid" 2>/dev/null; do
   sleep "$interval" &

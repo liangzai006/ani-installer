@@ -24,3 +24,4 @@ README.template.md
 OWNERS
 cert-manager*.tgz
 tests/
+README.md

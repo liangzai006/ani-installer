@@ -35,7 +35,7 @@ spec:
       {{- end }}
       initContainers:
         - name: private-runtime-config
-          image: {{ include "ani-accelerator.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-accelerator.image" .Values.bootstrapImage))) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-accelerator.image" .Values.bootstrapImage))) | quote }}
           imagePullPolicy: {{ .Values.bootstrapImage.pullPolicy }}
           command: ["/bin/sh", "-ec"]
           args:
@@ -64,7 +64,7 @@ spec:
               mountPath: /private
       containers:
         - name: accelerator
-          image: {{ include "ani-accelerator.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-accelerator.image" .Values.image))) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-accelerator.image" .Values.image))) | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           # Use the image ENTRYPOINT so the business repository's Dockerfile
           # and the existing installer-built image can both supply their binary.

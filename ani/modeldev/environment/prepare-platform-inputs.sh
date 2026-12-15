@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Assemble platform settings from the deployed services and the 1.6.0 profile.
+# Assemble platform settings from the deployed services and compiled workspace profile.
 set -euo pipefail
 source "${1:?parameters.sh}"
 source "$ANI_COMMON_WORK_DIR/common.sh"
@@ -36,11 +36,11 @@ jq -n --arg cluster "$ANI_CLUSTER_ID" --arg endpoint "$endpoint" --arg revision 
    input_scope:{storage_connection_id:$s.connection_id,bucket:$s.input_bucket,approved_prefix:"",credential_reference:$s.credential_reference},
    publication_scope:{storage_connection_id:$s.connection_id,bucket:$s.publication_bucket,approved_prefix:"",credential_reference:$s.credential_reference},
    model_scope:{storage_connection_id:$s.connection_id,bucket:$s.model_bucket,approved_prefix:"",credential_reference:$s.credential_reference},
-   workspace:{mode:"EXECUTION_PVC",storage_class:$baseline[0].storage_class,capacity_bytes:"68719476736",
+   workspace:{mode:"EXECUTION_PVC",storage_class:$baseline[0].storage_class,access_mode:$baseline[0].workspace_access_mode,capacity_bytes:"68719476736",
      input_subpath:"inputs",training_subpath:"training",reports_subpath:"reports",publication_subpath:"publication",work_subpath:"work"},
    timing:{execution_timeout_default_seconds:10800,execution_timeout_max_seconds:14400,step_timeout_seconds:14400},
    input_file_path:"/inputs/dataset-manifest.json",output_directory_path:"/workspace/training",target_platform:{os:"linux",architecture:"amd64"},
    dispatch_owner:{reference:"ani-modeldev-service",revision_sha256:$revision,pipeline_root:""},
-   controller_principals:([$native[0].principals.argo,$native[0].principals.job_controller] | unique | sort),
+   controller_principals:($native[0].principals | [.kfp_api,.argo,.trainer,.jobset,.job_controller] | unique | sort),
    kfp_api_service_account:{kind:"ServiceAccount",namespace:$api[2],name:$api[3]},anonymous_images:$build[0].anonymous_images}
 ' > "$ANI_WORK_DIR/platform-template.json"

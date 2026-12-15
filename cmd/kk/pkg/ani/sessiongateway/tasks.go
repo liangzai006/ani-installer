@@ -20,6 +20,7 @@ func (a *InstallNativeSessionGateway) Execute(rt connector.Runtime) (result erro
 	if err != nil {
 		return err
 	}
+	options += anishared.HelmStringOption("dnsAddress", a.KubeConf.Cluster.ClusterDNS())
 	if identity := anishared.CachedClusterIdentity(a.PipelineCache); identity != nil {
 		options += anishared.HelmStringOption("clusterID", identity.ClusterID)
 	}

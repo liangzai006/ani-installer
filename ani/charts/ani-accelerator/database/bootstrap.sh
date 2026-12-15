@@ -1,5 +1,5 @@
-#!/bin/sh
-set -eu
+#!/bin/bash
+set -euo pipefail
 umask 077
 ATLAS_BIN=${ATLAS_BIN:-/tools/atlas}
 DATABASE_FILES=${DATABASE_FILES:-/database}
@@ -22,4 +22,4 @@ fi
   --revisions-schema ani_accelerator_bootstrap --allow-dirty --tx-mode none
 "$ATLAS_BIN" migrate apply --url "$access" --dir "file://$DATABASE_FILES/access" \
   --revisions-schema ani_accelerator_access --allow-dirty
-exec /bin/sh "$DATABASE_FILES/migrate.sh"
+exec /bin/bash "$DATABASE_FILES/migrate.sh"

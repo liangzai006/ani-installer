@@ -103,7 +103,7 @@ spec:
       nodeSelector: {{ .Values.kataNodeSelector | toJson }}
       containers:
         - name: kata-monitor
-          image: {{ include "ani-observability.registryImage" (dict "root" $ "image" (printf "%v" (printf "%s:%s" .Values.kataMonitorImage.repository .Values.kataMonitorImage.tag))) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" $ "image" (printf "%v" (printf "%s:%s" .Values.kataMonitorImage.repository .Values.kataMonitorImage.tag))) | quote }}
           args:
             - -listen-address=127.0.0.1:8091
             - -runtime-endpoint=unix:///run/containerd/containerd.sock
@@ -126,7 +126,7 @@ spec:
               mountPath: /run/kata
               readOnly: true
         - name: auth-proxy
-          image: {{ include "ani-observability.registryImage" (dict "root" $ "image" (printf "%v" (printf "%s:%s" .Values.kataProxyImage.repository .Values.kataProxyImage.tag))) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" $ "image" (printf "%v" (printf "%s:%s" .Values.kataProxyImage.repository .Values.kataProxyImage.tag))) | quote }}
           args:
             - --secure-listen-address=0.0.0.0:8443
             - --upstream=http://127.0.0.1:8091/

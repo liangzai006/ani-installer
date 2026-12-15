@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Assemble the v1.6.0 webhook configuration from installed cluster and bundle data.
+# Assemble the webhook configuration from installed cluster and bundle data.
 set -euo pipefail
 source "${1:?parameters.sh}"
 source "$ANI_COMMON_WORK_DIR/common.sh"
@@ -19,9 +19,9 @@ jq --arg cluster "$ANI_CLUSTER_ID" --arg digest "$digest" \
    argo_creator:$p[0].principals.argo,
    training:{service_account:"trainer-workload",creator:$p[0].principals.job_controller},
    driver:{image:.support_images.driver,command:["driver"],allowed_support_images:[$images[0].argoexec]},
-   controller_principals:([$p[0].principals.argo,$p[0].principals.job_controller] | unique | sort),
+   controller_principals:($p[0].principals | [.kfp_api,.argo,.trainer,.jobset,.job_controller] | unique | sort),
    profiles:[.profiles[] | {id,kind:(if .implementation_id=="builtin.mlp" then "GENERAL_TRAINING" else "FINETUNING" end),
-     material_file,material_sha256,component_image,allowed_support_images:[$images[0].argoexec],
+     material_file,material_sha256,component_image,allowed_support_images:[$images[0].argoexec,$images[0].launcher],
      run_as_user:10001,run_as_group:10001,fs_group:10001}]}
 ' "$bundle" > "$temporary/config.json"
 config_digest=$(sha256sum "$temporary/config.json" | cut -d' ' -f1)

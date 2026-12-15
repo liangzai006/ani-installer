@@ -6,9 +6,9 @@ Chart 不安装 PostgreSQL、S3，也不依赖 Inference。
 
 公共 cert-manager 和 `ClusterIssuer/ani-ca` 要先就绪。Chart 默认申请 Model 服务端证书。
 PostgreSQL 实例及其管理员 Secret、S3 凭据需要先就绪。直接 S3 在二进制里用 `ANI_MINIO_*`
-读取。`inference.grpcAddress` 默认为空；配置它时必须同时提供 mTLS Secret。
+读取。部署默认通过 `inference.grpcAddress` 指向集群内 Inference gRPC，并使用本 Chart 签发的客户端证书。
 
-安装命令见 [Model 安装说明](../../docs/deploy/helm/ani-model.md)。
+安装命令见 [ANI 安装说明](../../README.md)。
 
 ## 离线平台接入
 
@@ -18,8 +18,8 @@ Chart 0.1.2 为服务、迁移和导入镜像分别提供 `image.digest`、
 镜像及迁移客户端都须提前放入目标集群可用的离线仓库。
 
 本 Chart 的 `pre-install,pre-upgrade` Hook 先运行 `database/` 中的建库、账号及默认授权迁移（客户端复用 PostgreSQL 和 nats-box 镜像），
-随后由业务迁移 Job 通过业务新镜像的 `initContainer: export-migrations` 将内置 `migrations/*.sql` 与 `atlas.sum` 导出到内存卷 `/work/migrations`，
-再由统一的 `arigaio/atlas` 主容器按上游 `database/atlas.hcl` 渲染实际运行角色后执行 `/atlas migrate apply`（仅用 ConfigMap 保存上游 HCL，不复制业务 SQL）；KK 不再执行 Model 建库 Task。
+业务迁移 Job 运行服务镜像的 `export-migrations /work`，将 `atlas.hcl` 和包含 SQL、`atlas.sum` 的 `migrations/` 目录导出到同一个内存卷。
+Atlas 在 `/work` 校验迁移，再按 `/work/atlas.hcl` 和 Hook 注入的运行角色执行迁移。
 通过 KK 使用本版需要重新编译包含 Task 删除的 KK；直接 Helm 安装使用本 Chart 即可。
 
 建库 Job 在 `database.server.namespace` 中运行，挂载该命名空间原有的管理员 Secret。
@@ -31,16 +31,34 @@ SQL 不包含密码；Job 从 Secret 中的 DSN 取出密码，通过数据库�
 `ani-model` 或 `ani-model-migration`。同版本重跑及升级复用原来的密码。全新环境从第一份 SQL 开始，由 Atlas 记录执行进度；后续升级只执行新增迁移，失败续装沿用 Atlas 已有进度。不转换或接管旧安装方式的迁移记录。
 修改业务表结构时追加新的版本化 SQL，更新对应 `atlas.sum`，不重写已发布迁移。
 
+**从旧版升级前**，先暂停新导入，排空在途任务，停止旧写入进程并备份数据库。Helm 前置 Hook 会在更新 Deployment 之前执行，无法代替停写。用只读连接检查已绑定模型版本的旧任务。
+
+```sql
+SELECT tenant_id, id, model_version_id, status, lease_epoch, attempt_count
+FROM public.model_import_tasks
+WHERE model_version_id IS NOT NULL
+  AND (status = 'importing'
+    OR (status = 'pending' AND (lease_epoch > 0 OR attempt_count > 0)));
+```
+
+如果已应用 `20261212022820`，在上述条件中加上 `AND execution_generation = 0`。有结果时，迁移 `20261214032500` 会中止并保留任务。按[上游升级说明](https://cnb.cool/ani-stack/ani-model-service/-/blob/ba7a4671c0805c08ec6aba8ac1a09bcfba08ff3c/deploy/README.md)核对原任务、Job、卷和产物，确认排空后再续装。不要直接改任务状态或删除迁移记录。
+
 `database.existingSecret` / `secretKey` 只供服务读取运行 DSN。可用
 `database.migrationSecret` / `migrationSecretKey` 为迁移 Job 提供独立 DDL 账号；
 `migrationSecretKey` 为空时使用 `secretKey`。
 
-复用 ANI installer 的 PostgreSQL 17、RustFS、`ani-block` 和 `ClusterIssuer/ani-ca`
-时，通过现场覆盖 values 选择地址、已有凭据 Secret、
-`tls.certificate.issuer.name=ani-ca`、`import.storageClass=ani-block`。
+ANI 安装使用 PostgreSQL 17、RustFS 和 `ClusterIssuer/ani-ca`。导入临时 PVC 的
+`import.storageClass` 默认留空，由集群默认 StorageClass 供应。
 RustFS 开启原生 HTTPS，需要 `storage.direct.secure=true` 和可信 CA；endpoint
 只填写 `host:port`。`inference.grpcAddress` 保持空即可单独运行 Model。
 这些参数映射不表示新环境的数据库迁移、S3 兼容性或 Governance 接入已经通过验收。
+
+目录检索默认使用 Hugging Face 和 ModelScope 的官方 API。现场使用兼容镜像站时，
+可在 `spec.ani.model.import` 设置 `huggingfaceBaseURL` 或 `modelscopeBaseURL`。
+
+租户关闭时，Model 通过客户端证书身份 `ani-modeldev-service` 接受 ModelDev
+收尾原有训练登记。Model 按业务自身的上传时限判断能否清退。默认安装下，PURGE 和
+零资产 RETAIN 的预检都会在停写前返回 `UPLOADS_NOT_QUIESCED`。
 
 当前 Model 使用直接 S3 存储时，`storage.finetuningMaxContentBytes` 默认
 为 4 GiB（4294967296 字节），可覆盖为介于 1 和 9223372036835377151

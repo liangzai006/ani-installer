@@ -119,7 +119,7 @@ spec:
       {{- end }}
       containers:
         - name: configure
-          image: {{ include "ani-resource.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-resource.image" .Values.objectStorage.hookImage))) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-resource.image" .Values.objectStorage.hookImage))) | quote }}
           imagePullPolicy: {{ .Values.objectStorage.hookImage.pullPolicy }}
           command: ["/bin/sh", "/scripts/configure.sh"]
           env:

@@ -135,6 +135,15 @@ subjects:
 {{- $root := . }}
 {{- range .Values.governance.tenantNamespaces }}
 {{- if $root.Values.governance.instanceEnabled }}
+{{/* Resource owns workload. Preserve existing Helm-owned accounts used by older Pods. */}}
+{{- $keepAccount := eq $root.Values.runtime.instance.Service.ServiceAccount "ani-instance-workload" }}
+{{- if and $root.Release.IsUpgrade (not $keepAccount) }}
+{{- with (lookup "v1" "ServiceAccount" . "ani-instance-workload") }}
+{{- $owner := .metadata.annotations | default dict }}
+{{- $keepAccount = and (eq (index $owner "meta.helm.sh/release-name") $root.Release.Name) (eq (index $owner "meta.helm.sh/release-namespace") $root.Release.Namespace) }}
+{{- end }}
+{{- end }}
+{{- if $keepAccount }}
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -144,6 +153,7 @@ metadata:
   labels:
     {{- include "ani-resource.labels" $root | nindent 4 }}
 automountServiceAccountToken: false
+{{- end }}
 {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1

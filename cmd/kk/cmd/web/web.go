@@ -13,38 +13,33 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/webui"
-	"github.com/kubesphere/kubekey/v3/version"
+	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/common"
+	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/webinstaller"
 )
 
 func NewCmdWeb() *cobra.Command {
-	var listen, workDir, kubeconfig string
+	var listen, workDir string
 	cmd := &cobra.Command{
-		Use: "web", Short: "Open the local ANI installation interface",
+		Use: "web", Short: "Open the ANI installation interface",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			binary, err := os.Executable()
+			installDir, err := filepath.Abs(filepath.Dir(os.Args[0]))
 			if err != nil {
 				return err
 			}
-			workDir, err = filepath.Abs(workDir)
-			if err != nil {
-				return err
-			}
-			if kubeconfig != "" && !filepath.IsAbs(kubeconfig) {
-				absKubeconfig, err := filepath.Abs(kubeconfig)
+			if workDir != "" {
+				requested, err := filepath.Abs(workDir)
 				if err != nil {
 					return err
 				}
-				if _, err := os.Stat(absKubeconfig); err == nil {
-					kubeconfig = absKubeconfig
-				} else if candidate := filepath.Join(workDir, kubeconfig); func() bool { _, err := os.Stat(candidate); return err == nil }() {
-					kubeconfig = candidate
-				} else {
-					kubeconfig = absKubeconfig
+				if requested != installDir {
+					return fmt.Errorf("--work-dir must match the native KK installation directory %s", installDir)
 				}
 			}
-			ui, err := webui.New(webui.Options{WorkDir: workDir, Binary: binary, Version: version.Get().GitVersion, Kubeconfig: kubeconfig})
+			out := cmd.OutOrStdout()
+			ui, err := webinstaller.NewServer(webinstaller.ServerOptions{
+				WorkDir: filepath.Join(installDir, common.KubeKey), Output: out,
+			})
 			if err != nil {
 				return err
 			}
@@ -53,28 +48,31 @@ func NewCmdWeb() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			server := &http.Server{Handler: ui.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
+			server := &http.Server{Handler: ui.Handler(), BaseContext: func(net.Listener) context.Context { return ctx }, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
 			go func() {
 				<-ctx.Done()
 				shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 				defer cancel()
 				_ = server.Shutdown(shutdown)
 			}()
-			host, port, _ := net.SplitHostPort(listener.Addr().String())
+			address := listener.Addr().String()
+			host, port, _ := net.SplitHostPort(address)
+			fmt.Fprintln(out, "ANI Web 安装器已启动")
 			if host == "0.0.0.0" || host == "::" {
-				host = "127.0.0.1"
+				fmt.Fprintf(out, "本机访问  http://127.0.0.1:%s/\n其他机器  http://<安装机IP>:%s/\n", port, port)
+			} else {
+				fmt.Fprintf(out, "访问地址  http://%s/\n", address)
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "ANI Web: http://%s/\nWork directory: %s\n", net.JoinHostPort(host, port), workDir)
+			fmt.Fprintf(out, "安装目录  %s\n按 Ctrl+C 停止。\n", installDir)
 			if err := server.Serve(listener); err != http.ErrServerClosed {
 				return err
 			}
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&listen, "listen", "127.0.0.1:8080", "Web listen address")
-	cmd.Flags().StringVar(&workDir, "work-dir", ".", "Existing installation directory containing the artifact and materials")
-	cmd.Flags().StringVar(&kubeconfig, "kubeconfig", "", "Kubeconfig for the managed cluster; defaults to native KK output and the local kubeconfig")
+	cmd.Flags().StringVar(&listen, "listen", "0.0.0.0:8080", "Web listen address")
+	cmd.Flags().StringVar(&workDir, "work-dir", "", "Installation directory (must match the directory used to invoke kk)")
 	return cmd
 }

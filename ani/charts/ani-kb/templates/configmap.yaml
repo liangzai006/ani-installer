@@ -33,7 +33,7 @@ data:
   NATS_REBUILD_SUBJECT: ani.tasks.kb.rebuild.v1
   NATS_PARSE_DURABLE: kb-parse-consumer
   NATS_REBUILD_DURABLE: kb-rebuild-consumer
-  KB_REBUILD_CONSUMER_ENABLED: "false"
+  KB_REBUILD_CONSUMER_ENABLED: "true"
 ---
 apiVersion: v1
 kind: ConfigMap

@@ -1,5 +1,5 @@
-#!/bin/sh
-set -eu
+#!/bin/bash
+set -euo pipefail
 admin=$(cat /work/admin.dsn)
 exists=$(psql -X -qAt "$admin" -c "SELECT EXISTS (SELECT FROM pg_database WHERE datname='ani_kb')")
 history=$(psql -X -qAt "$admin" -c "SELECT to_regclass('ani_kb_bootstrap.atlas_schema_revisions') IS NOT NULL")

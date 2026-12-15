@@ -1,5 +1,7 @@
 #!/bin/sh
-set -eu
+# BusyBox ash in the existing Hook image supports pipefail.
+# shellcheck disable=SC3040
+set -euo pipefail
 admin=$(cat /work/admin.dsn)
 access=$(cat /work/access.dsn)
 bootstrap=file:///database/bootstrap

@@ -1,0 +1,160 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ani-tenant-usage-metrics-v1
+  namespace: ani-observability
+  labels:
+    release: ani-metrics
+spec:
+  groups:
+    - name: ani-tenant-usage-metrics-v1
+      interval: 30s
+      query_offset: 30s
+      rules:
+        - record: ani:tenant_usage:namespace_tenant_candidate
+          expr: |
+            max by (namespace, usage_tenant) (
+              label_replace(
+                (kube_namespace_labels{label_ani_io_resource_tenant_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",label_ani_io_resource_tenant_id!="00000000-0000-0000-0000-000000000000"} and (time() - timestamp(kube_namespace_labels{label_ani_io_resource_tenant_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",label_ani_io_resource_tenant_id!="00000000-0000-0000-0000-000000000000"}) <= 45)),
+                "usage_tenant", "$1", "label_ani_io_resource_tenant_id", "(.+)"
+              )
+            )
+
+        - record: ani:tenant_usage:namespace_conflict
+          expr: |
+            count by (namespace) ((ani:tenant_usage:namespace_tenant_candidate and (timestamp(ani:tenant_usage:namespace_tenant_candidate) == time()))) > 1
+
+        - record: ani:tenant_usage:pod_tenant_candidate
+          expr: |
+            max by (namespace, pod, usage_tenant) (
+              label_replace(
+                (kube_pod_labels{label_ani_io_tenant_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",label_ani_io_tenant_id!="00000000-0000-0000-0000-000000000000"} and (time() - timestamp(kube_pod_labels{label_ani_io_tenant_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",label_ani_io_tenant_id!="00000000-0000-0000-0000-000000000000"}) <= 45)),
+                "usage_tenant", "$1", "label_ani_io_tenant_id", "(.+)"
+              )
+              or
+              label_replace(
+                (kube_pod_labels{label_ani_kubercloud_com_tenant_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",label_ani_kubercloud_com_tenant_id!="00000000-0000-0000-0000-000000000000"} and (time() - timestamp(kube_pod_labels{label_ani_kubercloud_com_tenant_id=~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",label_ani_kubercloud_com_tenant_id!="00000000-0000-0000-0000-000000000000"}) <= 45)),
+                "usage_tenant", "$1", "label_ani_kubercloud_com_tenant_id", "(.+)"
+              )
+              or (
+                (kube_pod_labels and (time() - timestamp(kube_pod_labels) <= 45))
+                * on (namespace) group_left (usage_tenant) (
+                  (ani:tenant_usage:namespace_tenant_candidate and (timestamp(ani:tenant_usage:namespace_tenant_candidate) == time()))
+                  unless on (namespace) (ani:tenant_usage:namespace_conflict and (timestamp(ani:tenant_usage:namespace_conflict) == time()))
+                )
+              )
+            )
+
+        - record: ani:tenant_usage:ambiguous_namespace_owned_pods
+          expr: |
+            count by (namespace) (
+              group by (namespace, pod) ((kube_pod_labels and (time() - timestamp(kube_pod_labels) <= 45)))
+            )
+            * on (namespace) group_right () (
+              group by (namespace, usage_tenant) (
+                (ani:tenant_usage:namespace_tenant_candidate and (timestamp(ani:tenant_usage:namespace_tenant_candidate) == time()))
+                and on (namespace) (ani:tenant_usage:namespace_conflict and (timestamp(ani:tenant_usage:namespace_conflict) == time()))
+              )
+            )
+
+        - record: ani:tenant_usage:running_container_tenant
+          expr: |
+            max by (namespace, pod, container) (
+              (kube_pod_container_status_running == 1)
+              and (time() - timestamp(kube_pod_container_status_running) <= 45)
+            )
+            * on (namespace, pod) group_left (usage_tenant) (
+              (ani:tenant_usage:pod_tenant_candidate and (timestamp(ani:tenant_usage:pod_tenant_candidate) == time()))
+              and on (namespace, pod) (
+                count by (namespace, pod) ((ani:tenant_usage:pod_tenant_candidate and (timestamp(ani:tenant_usage:pod_tenant_candidate) == time()))) == 1
+              )
+              unless on (namespace) (ani:tenant_usage:namespace_conflict and (timestamp(ani:tenant_usage:namespace_conflict) == time()))
+            )
+
+        - record: ani:tenant_usage:cpu_container_cores
+          expr: |
+            max by (namespace, pod, container) (
+              rate(container_cpu_usage_seconds_total{container!="",container!="POD",namespace!="",pod!=""}[5m])
+              and (time() - timestamp(container_cpu_usage_seconds_total{container!="",container!="POD",namespace!="",pod!=""}) <= 45)
+            )
+            * on (namespace, pod, container) group_left (usage_tenant) (ani:tenant_usage:running_container_tenant and (timestamp(ani:tenant_usage:running_container_tenant) == time()))
+
+        - record: ani:tenant_usage:memory_container_working_set_bytes
+          expr: |
+            max by (namespace, pod, container) (
+              container_memory_working_set_bytes{container!="",container!="POD",namespace!="",pod!=""}
+              and (time() - timestamp(container_memory_working_set_bytes{container!="",container!="POD",namespace!="",pod!=""}) <= 45)
+            )
+            * on (namespace, pod, container) group_left (usage_tenant) (ani:tenant_usage:running_container_tenant and (timestamp(ani:tenant_usage:running_container_tenant) == time()))
+
+        - record: ani_tenant_usage_inventory_ready
+          expr: |
+            group ((kube_pod_info and (time() - timestamp(kube_pod_info) <= 45)))
+            and group ((kube_pod_labels and (time() - timestamp(kube_pod_labels) <= 45)))
+            and group ((kube_pod_container_status_running and (time() - timestamp(kube_pod_container_status_running) <= 45)))
+
+        - record: ani_tenant_usage_owned_pods
+          expr: |
+            sum by (usage_tenant) (
+              label_replace(
+                count by (usage_tenant) (
+                  (ani:tenant_usage:pod_tenant_candidate and (timestamp(ani:tenant_usage:pod_tenant_candidate) == time()))
+                  unless on (namespace, usage_tenant) (ani:tenant_usage:ambiguous_namespace_owned_pods and (timestamp(ani:tenant_usage:ambiguous_namespace_owned_pods) == time()))
+                ),
+                "usage_source", "pod", "usage_tenant", "(.+)"
+              )
+              or
+              label_replace(
+                sum by (usage_tenant) ((ani:tenant_usage:ambiguous_namespace_owned_pods and (timestamp(ani:tenant_usage:ambiguous_namespace_owned_pods) == time()))),
+                "usage_source", "namespace", "usage_tenant", "(.+)"
+              )
+            )
+
+        - record: ani_tenant_usage_running_containers
+          expr: |
+            count by (usage_tenant) ((ani:tenant_usage:running_container_tenant and (timestamp(ani:tenant_usage:running_container_tenant) == time())))
+            or on (usage_tenant) (0 * (ani_tenant_usage_owned_pods and (timestamp(ani_tenant_usage_owned_pods) == time())) and on () (ani_tenant_usage_inventory_ready and (timestamp(ani_tenant_usage_inventory_ready) == time())))
+
+        - record: ani_tenant_usage_conflicting_pods
+          expr: |
+            sum by (usage_tenant) (
+              label_replace(
+                count by (usage_tenant) (
+                  (
+                    (ani:tenant_usage:pod_tenant_candidate and (timestamp(ani:tenant_usage:pod_tenant_candidate) == time()))
+                    and on (namespace, pod) (
+                      count by (namespace, pod) ((ani:tenant_usage:pod_tenant_candidate and (timestamp(ani:tenant_usage:pod_tenant_candidate) == time()))) > 1
+                    )
+                    unless on (namespace) (ani:tenant_usage:namespace_conflict and (timestamp(ani:tenant_usage:namespace_conflict) == time()))
+                  )
+                  or (
+                    (ani:tenant_usage:pod_tenant_candidate and (timestamp(ani:tenant_usage:pod_tenant_candidate) == time()))
+                    and on (namespace) (ani:tenant_usage:namespace_conflict and (timestamp(ani:tenant_usage:namespace_conflict) == time()))
+                    unless on (namespace, usage_tenant) (ani:tenant_usage:ambiguous_namespace_owned_pods and (timestamp(ani:tenant_usage:ambiguous_namespace_owned_pods) == time()))
+                  )
+                ),
+                "usage_source", "pod", "usage_tenant", "(.+)"
+              )
+              or
+              label_replace(
+                sum by (usage_tenant) ((ani:tenant_usage:ambiguous_namespace_owned_pods and (timestamp(ani:tenant_usage:ambiguous_namespace_owned_pods) == time()))),
+                "usage_source", "namespace", "usage_tenant", "(.+)"
+              )
+            )
+            or on (usage_tenant) (0 * (ani_tenant_usage_owned_pods and (timestamp(ani_tenant_usage_owned_pods) == time())) and on () (ani_tenant_usage_inventory_ready and (timestamp(ani_tenant_usage_inventory_ready) == time())))
+
+        - record: ani_tenant_cpu_usage_cores
+          expr: |
+            sum by (usage_tenant) ((ani:tenant_usage:cpu_container_cores and (timestamp(ani:tenant_usage:cpu_container_cores) == time())))
+
+        - record: ani_tenant_usage_cpu_observed_containers
+          expr: |
+            count by (usage_tenant) ((ani:tenant_usage:cpu_container_cores and (timestamp(ani:tenant_usage:cpu_container_cores) == time())))
+
+        - record: ani_tenant_memory_working_set_bytes
+          expr: |
+            sum by (usage_tenant) ((ani:tenant_usage:memory_container_working_set_bytes and (timestamp(ani:tenant_usage:memory_container_working_set_bytes) == time())))
+
+        - record: ani_tenant_usage_memory_observed_containers
+          expr: |
+            count by (usage_tenant) ((ani:tenant_usage:memory_container_working_set_bytes and (timestamp(ani:tenant_usage:memory_container_working_set_bytes) == time())))

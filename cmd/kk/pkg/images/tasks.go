@@ -276,6 +276,10 @@ type CopyImagesToRegistry struct {
 }
 
 func (c *CopyImagesToRegistry) Execute(runtime connector.Runtime) error {
+	report := runtime.(*common.KubeRuntime).InstallOutput
+	if report == nil {
+		report = os.Stdout
+	}
 	var imagesPath string
 	if c.ImagesPath != "" {
 		imagesPath = c.ImagesPath
@@ -361,6 +365,7 @@ func (c *CopyImagesToRegistry) Execute(runtime connector.Runtime) error {
 		logger.Log.Infof("Destination: %s", destName)
 
 		o := &CopyImageOptions{
+			reportWriter: report,
 			srcImage: &srcImageOptions{
 				imageName: srcName,
 				dockerImage: dockerImageOptions{
@@ -388,7 +393,7 @@ func (c *CopyImagesToRegistry) Execute(runtime connector.Runtime) error {
 			if err := o.Copy(); err == nil {
 				break
 			} else {
-				fmt.Println(errors.WithStack(err))
+				fmt.Fprintln(report, errors.WithStack(err))
 			}
 		}
 		if retry >= maxRetry {

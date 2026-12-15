@@ -139,7 +139,8 @@ type UnArchive struct {
 }
 
 func (u *UnArchive) Execute(runtime connector.Runtime) error {
-	if err := coreutil.Untar(u.KubeConf.Arg.Artifact, runtime.GetWorkDir()); err != nil {
+	output := runtime.(*common.KubeRuntime).InstallOutput
+	if err := coreutil.UntarWithOutput(u.KubeConf.Arg.Artifact, runtime.GetWorkDir(), output); err != nil {
 		return errors.Wrapf(errors.WithStack(err), "unArchive %s failed", u.KubeConf.Arg.Artifact)
 	}
 	return nil

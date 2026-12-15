@@ -1,4 +1,4 @@
-{{- if and .Values.quotaInternal.enabled .Values.quotaInternal.certificate.create }}
+{{- if and (include "ani-governance.quotaEnabled" .) .Values.quotaInternal.certificate.create }}
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:

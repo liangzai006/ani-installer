@@ -2,9 +2,6 @@ dependencies:
 - name: etcd
   repository: https://raw.githubusercontent.com/bitnami/charts/archive-full-index/bitnami
   version: 8.12.0
-- name: minio
-  repository: https://zilliztech.github.io/milvus-helm
-  version: 8.0.17
 - name: pulsarv2
   repository: https://zilliztech.github.io/milvus-helm
   version: 2.7.8
@@ -17,5 +14,5 @@ dependencies:
 - name: tei
   repository: https://zilliztech.github.io/milvus-helm
   version: 1.6.0
-digest: sha256:64baf6c3e3f5c0b45c050681dd2b66f27e189fd5fdb6171450d18a523342d51c
+digest: sha256:0b9bb0dca682fcf445252fd062075f1b66c23cf512ecf7d0c5dbeec0476473b1
 generated: "2025-10-10T16:34:30.094368+08:00"

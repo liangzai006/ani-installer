@@ -11,8 +11,8 @@ metadata:
     helm.sh/hook-weight: "-11"
     helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
 data:
-  atlas.hcl: |
-{{ .Files.Get "database/atlas.hcl" | indent 4 }}
+  quota-catalog.sql: |
+{{ .Files.Get "database/20261103_quota_catalog_cpu_mem_storage.sql" | indent 4 }}
 ---
 apiVersion: batch/v1
 kind: Job
@@ -42,12 +42,12 @@ spec:
       {{- end }}
       initContainers:
         - name: export-migrations
-          image: {{ include "ani-governance.registryImage" (dict "root" . "image" (printf "%v" (include "ani-governance.image" .Values.image))) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" . "image" (printf "%v" (include "ani-governance.image" .Values.image))) | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command:
             - /app/bin/server
             - export-migrations
-            - /work/migrations
+            - /work
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -56,9 +56,8 @@ spec:
           volumeMounts:
             - name: migrations
               mountPath: /work
-      containers:
         - name: migrate
-          image: {{ include "ani-governance.registryImage" (dict "root" . "image" $atlas) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" . "image" $atlas) | quote }}
           imagePullPolicy: {{ .Values.atlasImage.pullPolicy }}
           workingDir: /work
           command:
@@ -72,7 +71,7 @@ spec:
           args:
             - |
               /atlas migrate validate --dir file://migrations
-              exec /atlas migrate apply --config file:///atlas-config/atlas.hcl --env app --tx-mode file --allow-dirty
+              exec /atlas migrate apply --config file:///work/atlas.hcl --env app --tx-mode file --allow-dirty
           env:
             - name: ATLAS_DATABASE_URL
               valueFrom:
@@ -88,14 +87,31 @@ spec:
             - name: ATLAS_NO_UPDATE_NOTIFIER
               value: "1"
           volumeMounts:
-            - name: atlas-config
-              mountPath: /atlas-config
-              readOnly: true
             - name: migrations
               mountPath: /work
               readOnly: true
             - name: tmp
               mountPath: /tmp
+      containers:
+        - name: quota-catalog
+          image: {{ include "ani-common.registryImage" (dict "root" . "image" (include "ani-governance.image" .Values.bootstrapImage)) | quote }}
+          imagePullPolicy: {{ .Values.bootstrapImage.pullPolicy }}
+          command: ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-d", "$(DATABASE_URL)", "-f", "/atlas-config/quota-catalog.sql"]
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.migrationSecret }}
+                  key: {{ $dsnKey }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: atlas-config
+              mountPath: /atlas-config
+              readOnly: true
       volumes:
         - name: atlas-config
           configMap:

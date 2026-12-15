@@ -45,7 +45,7 @@ spec:
           {{- end }}
           containers:
             - name: admin
-              image: {{ include "ani-governance.registryImage" (dict "root" $ "image" (include "ani-governance.image" .Values.adminImage)) | quote }}
+              image: {{ include "ani-common.registryImage" (dict "root" $ "image" (include "ani-governance.image" .Values.adminImage)) | quote }}
               imagePullPolicy: {{ .Values.adminImage.pullPolicy }}
               command: ["/app/bin/admin"]
               args:

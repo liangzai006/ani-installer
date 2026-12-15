@@ -18,13 +18,13 @@
 | 指标 | metrics-server、kubelet CA | 沿用 kubelet 服务端证书准备及原 Chart 安装；扩容复用节点证书步骤。 |
 | 业务仓库 | Harbor、Trivy 普通库和 Java 库 | 原 Module/Task 处理 Chart、节点信任及项目；Trivy 数据库随原生镜像清单收集，安装时写入缓存卷。 |
 | 虚拟化与调度 | KubeVirt、CDI、Volcano、NVIDIA 插件、Kata | 复用各自 Module/Task 与 Chart；按配置启用 GPU，不在安装时提交 GPU 或 VM 验收工作负载。 |
-| 监控日志 | Prometheus、OpenSearch、Fluent Bit、Observability | OpenSearch 的安全、首次重启及索引初始化已归入其 Chart Hook；Fluent Bit 管理映射和 pipeline，Observability 管理日志读取身份与来源配置。 |
+| 监控日志 | Prometheus、OpenSearch、Fluent Bit、Observability | OpenSearch 的安全、首次重启及索引初始化已归入其 Chart Hook；Fluent Bit 管理映射和 pipeline，Observability 管理日志读取身份、来源配置和业务指标记录规则，包括租户 CPU、内存及 GPU 用量。 |
 | Notebook 与训练依赖 | Notebook Controller、Trainer、JobSet、KFP | 按既有阶段安装 Chart；KFP 控制桶由共享存储准备 Chart 管理，安装期间不执行训练。 |
 | 推理依赖 | Gateway API 推理扩展、LWS、Higress、KServe、LLM 控制器 | CRD、控制器、Gateway 和 WASM 插件随对应 Chart 安装；插件和业务镜像使用现场 Registry。 |
-| ANI 业务 | Resource、Session Gateway、Accelerator、Model、ModelDev、Inference、Console、Boss | 按原 Module 顺序调用 Chart；数据库迁移、证书和可归入 Helm 的初始化随 Chart 执行。ModelDev 安装期编译，四流程部署后手动发布。 |
+| ANI 业务 | Resource、Session Gateway、Accelerator、Model、ModelDev、Inference、Console、Boss | 按原 Module 顺序调用 Chart；数据库迁移、证书和可归入 Helm 的初始化随 Chart 执行。ModelDev 的集群内 Job 编译四套模板后直接发布到 KFP。 |
 | 最后业务服务 | Governance | 仍最后安装；Chart 先迁移，再运行原生管理员初始化和 Deployment。接口、权限及初始管理员由新版 Gov 自身 seed 提供，末尾保留原集群登记。 |
 | 离线材料 | 镜像、Chart、SQL、ModelDev 编译材料、系统 ISO | 继续由原生 Manifest 和 `aniassets` 收集，不另加资源格式或单独工具镜像 tar。 |
 
-新增卷引用所需的 Resource StorageRuntime、Inference 配置与 CRD 已接入安装器，但配套业务仓库改动尚未进入当前正式 1.7.4 镜像和离线包，交付时需要一起更新，详见[安装说明](README.md)。
+Resource StorageRuntime、Inference 卷引用 CRD 及客户端配置随各自组件安装。镜像版本以[离线镜像清单](manifest.example.yaml)为准。
 
 `acc-bootstrap` 保持独立手动执行。真实增删节点、RGW、训练、推理、GPU、VM、持久性及故障恢复不作为新增安装检查或 Task 加入主流程。

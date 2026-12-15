@@ -30,6 +30,10 @@ type BaseTaskModule struct {
 	Tasks []task.Interface
 }
 
+func (b *BaseTaskModule) GetTasks() []task.Interface {
+	return b.Tasks
+}
+
 func (b *BaseTaskModule) Init() {
 	if b.Name == "" {
 		b.Name = DefaultTaskModuleName

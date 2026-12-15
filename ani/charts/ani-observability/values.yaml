@@ -3,8 +3,8 @@ global:
   namespaceRewrite: {}
 
 image:
-  repository: registry.example.invalid/ani/ani-observability-service
-  tag: main-7c968cd
+  repository: docker.changqingyun.cn/ani/ani-observability-service
+  tag: main-4242d43
   pullPolicy: IfNotPresent
 clusterID: 7ee169fd-f432-4dfa-a65c-ec17d9507378
 prometheusURL: http://ani-metrics-prometheus.ani-observability.svc:9090

@@ -30,7 +30,7 @@ spec:
       {{- end }}
       containers:
         - name: admin
-          image: {{ include "ani-governance.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-governance.image" .Values.adminImage))) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-governance.image" .Values.adminImage))) | quote }}
           imagePullPolicy: {{ .Values.adminImage.pullPolicy }}
           securityContext:
             {{- toYaml .Values.securityContext | nindent 12 }}

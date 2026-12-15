@@ -53,7 +53,7 @@ func (a *InstallInference) Execute(rt connector.Runtime) (result error) {
 	runner := anishared.NewLocalRunner(rt)
 
 	// Helm installs CRDs only once; apply the current schema before upgrades too.
-	if _, err := runner.Cmd("kubectl apply -f "+anishared.ShellQuote(chart+"/crds"), true); err != nil {
+	if _, err := runner.Cmd("kubectl apply --server-side --force-conflicts -f "+anishared.ShellQuote(chart+"/crds"), true); err != nil {
 		return fmt.Errorf("apply ANI inference CRDs: %w", err)
 	}
 	cmd := "helm upgrade --install ani-inference " + chart + " --namespace ani-system" + options + " --timeout 20m"

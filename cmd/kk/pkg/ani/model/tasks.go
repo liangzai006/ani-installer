@@ -20,6 +20,13 @@ func (a *InstallModel) Execute(rt connector.Runtime) (result error) {
 	if err != nil {
 		return err
 	}
+	model := a.KubeConf.Cluster.ANI.Model
+	if model.Import.HuggingFaceBaseURL != "" {
+		options += anishared.HelmStringOption("import.huggingfaceBaseURL", model.Import.HuggingFaceBaseURL)
+	}
+	if model.Import.ModelScopeBaseURL != "" {
+		options += anishared.HelmStringOption("import.modelscopeBaseURL", model.Import.ModelScopeBaseURL)
+	}
 	runner := anishared.NewLocalRunner(rt)
 
 	cmd := "helm upgrade --install ani-model " + chart + " --namespace ani-system" + options + " --timeout 20m"

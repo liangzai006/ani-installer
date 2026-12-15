@@ -2,18 +2,6 @@
 {{- $name := include "ani-model.fullname" . -}}
 {{- $atlas := printf "%s:%s" .Values.atlasImage.repository .Values.atlasImage.tag -}}
 {{- $dsnKey := (default .Values.database.secretKey .Values.database.migrationSecretKey) -}}
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: {{ $name }}-atlas
-  annotations:
-    helm.sh/hook: pre-install,pre-upgrade
-    helm.sh/hook-weight: "-11"
-    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
-data:
-  atlas.hcl: |
-{{ .Files.Get "database/atlas.hcl" | indent 4 }}
----
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -45,12 +33,12 @@ spec:
       {{- end }}
       initContainers:
         - name: export-migrations
-          image: {{ include "ani-model.registryImage" (dict "root" . "image" (include "ani-model.image" .)) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" . "image" (include "ani-model.image" .)) | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command:
             - /ani-model-service
             - export-migrations
-            - /work/migrations
+            - /work
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -61,7 +49,7 @@ spec:
               mountPath: /work
       containers:
         - name: migrate
-          image: {{ include "ani-model.registryImage" (dict "root" . "image" $atlas) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" . "image" $atlas) | quote }}
           imagePullPolicy: {{ .Values.atlasImage.pullPolicy }}
           {{- with .Values.migration.resources }}
           resources:
@@ -79,7 +67,7 @@ spec:
           args:
             - |
               /atlas migrate validate --dir file://migrations
-              exec /atlas migrate apply --config file:///atlas-config/atlas.hcl --env app --tx-mode file --allow-dirty
+              exec /atlas migrate apply --config file:///work/atlas.hcl --env app --tx-mode file --allow-dirty
           env:
             - name: ATLAS_DATABASE_URL
               valueFrom:
@@ -91,18 +79,12 @@ spec:
             - name: ATLAS_NO_UPDATE_NOTIFIER
               value: "1"
           volumeMounts:
-            - name: atlas-config
-              mountPath: /atlas-config
-              readOnly: true
             - name: migrations
               mountPath: /work
               readOnly: true
             - name: tmp
               mountPath: /tmp
       volumes:
-        - name: atlas-config
-          configMap:
-            name: {{ $name }}-atlas
         - name: migrations
           emptyDir:
             medium: Memory

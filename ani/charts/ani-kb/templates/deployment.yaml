@@ -11,6 +11,8 @@ spec:
     metadata:
       labels:
         app: kb-service
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
       automountServiceAccountToken: false
       securityContext:
@@ -22,7 +24,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: kb-service
-          image: {{ include "ani-kb.registryImage" (dict "root" . "image" (include "ani-kb.image" .Values.image)) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" . "image" (include "ani-kb.image" .Values.image)) | quote }}
           imagePullPolicy: IfNotPresent
           env:
             - name: DATABASE_URL
@@ -121,17 +123,21 @@ spec:
           type: RuntimeDefault
       containers:
         - name: rag-engine
-          image: {{ include "ani-kb.registryImage" (dict "root" . "image" (include "ani-kb.image" .Values.ragImage)) | quote }}
+          image: {{ include "ani-common.registryImage" (dict "root" . "image" (include "ani-kb.image" .Values.ragImage)) | quote }}
           imagePullPolicy: IfNotPresent
           env:
             - name: SSL_CERT_FILE
               value: /etc/ani-ca/ca.crt
             - name: HOME
               value: /tmp
+            - name: TMPDIR
+              value: /tmp
             - name: XDG_CACHE_HOME
               value: /tmp/.cache
             - name: HF_HOME
               value: /tmp/.cache/hf
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
           envFrom:
             - configMapRef:
                 name: ani-rag-engine-config

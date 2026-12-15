@@ -1,0 +1,5 @@
+README.md
+*.example.yaml
+secrets.example.yaml
+database/*.tmp
+database/*.bak

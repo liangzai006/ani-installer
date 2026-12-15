@@ -118,7 +118,7 @@ persistence:
     swift:
       authurl: https://storage.myprovider.com/v3/auth
       username: username
-      password: password
+      password: ''
       container: containername
       existingSecret: ''
     oss:
@@ -129,7 +129,7 @@ persistence:
       existingSecret: ''
 existingSecretAdminPassword: ani-harbor-bootstrap
 existingSecretAdminPasswordKey: HARBOR_ADMIN_PASSWORD
-harborAdminPassword: Harbor12345
+harborAdminPassword: ''
 internalTLS:
   enabled: false
   strong_ssl_ciphers: false
@@ -168,7 +168,7 @@ updateStrategy:
   type: Recreate
 logLevel: info
 caSecretName: ani-harbor-tls
-secretKey: not-a-secure-key
+secretKey: ''
 existingSecretSecretKey: ani-harbor-internal
 proxy:
   httpProxy: null
@@ -561,7 +561,7 @@ database:
     host: 192.168.0.1
     port: '5432'
     username: user
-    password: password
+    password: ''
     coreDatabase: registry
     existingSecret: ''
     sslmode: disable

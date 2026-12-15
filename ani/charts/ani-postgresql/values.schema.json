@@ -1,0 +1,63 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ani-postgresql values",
+  "type": "object",
+  "properties": {
+    "global": {
+      "type": "object",
+      "properties": {
+        "imageRegistry": {
+          "type": "string"
+        }
+      }
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "image": {
+      "type": "object",
+      "properties": {
+        "repository": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tag": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "repository",
+        "tag"
+      ]
+    },
+    "auth": {
+      "type": "object",
+      "required": [
+        "existingSecret",
+        "passwordKey"
+      ],
+      "properties": {
+        "existingSecret": {},
+        "passwordKey": {}
+      }
+    },
+    "persistence": {
+      "type": "object",
+      "required": [
+        "size"
+      ],
+      "properties": {
+        "size": {}
+      }
+    }
+  },
+  "required": [
+    "global",
+    "name",
+    "auth",
+    "persistence",
+    "image"
+  ]
+}

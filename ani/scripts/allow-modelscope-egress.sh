@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # 在控制节点执行：为指定域名追加经节点出网的 KCN /32 路由。
-# 用法：bash allow-modelscope-egress.sh [额外下载域名 ...]
+# 用法：bash allow-modelscope-egress.sh [额外下载域名或现场观测到的 IPv4 ...]
+# 同时读取集群 DNS 时，指定已有且带 getent 的 Pod 或 Deployment：
+# MODELSCOPE_DNS_NAMESPACE=ani-system MODELSCOPE_DNS_POD=deploy/kb-service bash allow-modelscope-egress.sh
 set -euo pipefail
 
 export KUBECONFIG="${KUBECONFIG:-/etc/kubernetes/admin.conf}"
@@ -8,12 +10,21 @@ KCN_NAMESPACE="${KCN_NAMESPACE:-kcn-system}"
 KCN_CONFIG="${KCN_CONFIG:-kcn-config}"
 POD_SUBNET="${POD_SUBNET:-kcn-default}"
 BACKUP_ROOT="${BACKUP_ROOT:-$PWD/kcn-modelscope-backups}"
+MODELSCOPE_DNS_NAMESPACE="${MODELSCOPE_DNS_NAMESPACE:-ani-system}"
+MODELSCOPE_DNS_POD="${MODELSCOPE_DNS_POD:-}"
 domains=(www.modelscope.cn modelscope.cn cdn-lfs-cn-1.modelscope.cn cdn-lfs-cn-2.modelscope.cn "$@")
 
-# 使用目标机器的 DNS；不要将开发机的代理 DNS 地址带到目标集群。
+# CDN 可能为节点和 Pod 返回不同的地址，合并两边当前解析到的 IPv4。
+resolve_ipv4() {
+  getent ahostsv4 "$1" || return
+  if [[ -n "$MODELSCOPE_DNS_POD" ]]; then
+    kubectl -n "$MODELSCOPE_DNS_NAMESPACE" exec "$MODELSCOPE_DNS_POD" -- getent ahostsv4 "$1"
+  fi
+}
+
 cidrs=()
 for domain in "${domains[@]}"; do
-  addresses=$(getent ahostsv4 "$domain" | awk '{print $1 "/32"}' | sort -u) || {
+  addresses=$(resolve_ipv4 "$domain" | awk '{print $1 "/32"}' | sort -u) || {
     printf '无法解析域名：%s\n' "$domain" >&2
     exit 1
   }
@@ -60,4 +71,4 @@ if [[ "$reload" == true ]]; then
 fi
 
 printf 'KCN 配置已更新。请在页面重新提交 ModelScope 导入。\n'
-printf '域名 IP 变化后可再次执行；下载跳转到其他域名时，将该域名作为额外参数。\n'
+printf 'CDN 地址轮换后请重新执行，可将下载时观测到的域名或 IPv4 作为额外参数。\n'

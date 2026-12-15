@@ -45,7 +45,7 @@ spec:
           type: RuntimeDefault
       initContainers:
       - name: private-config
-        image: {{ include "ani-resource.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-resource.image" .Values.bootstrapImage))) | quote }}
+        image: {{ include "ani-common.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-resource.image" .Values.bootstrapImage))) | quote }}
         command: ["/bin/sh", "-ec"]
         args:
         - |
@@ -74,7 +74,7 @@ spec:
           mountPath: /private
       containers:
       - name: init-platform
-        image: {{ include "ani-resource.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-resource.image" .Values.image))) | quote }}
+        image: {{ include "ani-common.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-resource.image" .Values.image))) | quote }}
         args:
         - -conf
         - /run/ani-resource/config.yaml

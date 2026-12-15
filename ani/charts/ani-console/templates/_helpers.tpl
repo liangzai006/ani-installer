@@ -32,7 +32,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service | quote }}
 {{- end -}}
 
 {{- define "ani-console.image" -}}
-{{- $repository := required "image.repository is required" (include "ani-console.registryImage" (dict "root" . "image" .Values.image.repository)) -}}
+{{- $repository := required "image.repository is required" (include "ani-common.registryImage" (dict "root" . "image" .Values.image.repository)) -}}
 {{- if .Values.image.digest -}}
 {{- printf "%s@%s" $repository .Values.image.digest -}}
 {{- else -}}

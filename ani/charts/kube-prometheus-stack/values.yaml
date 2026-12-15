@@ -872,7 +872,7 @@ kube-state-metrics:
   metricLabelsAllowlist:
   - pods=[ani.io/tenant-id,ani.io/instance-id,ani.io/workload-kind,ani.kubercloud.com/tenant-id,vm.ani.io/vm-id,accelerator.ani.io/resource-tenant-id,accelerator.ani.io/resource-id,accelerator.ani.io/owner-service,accelerator.ani.io/create-operation-id]
   - namespaces=[ani.io/resource-tenant-id]
-  - namespaces=[ani.io/resource-tenant-id]
+  - endpointslices=[kubernetes.io/service-name]
   image:
     registry: registry.example.invalid
     repository: kube-state-metrics/kube-state-metrics

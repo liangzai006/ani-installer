@@ -1,0 +1,85 @@
+{{- $api := lookup "v1" "Service" "default" "kubernetes" -}}
+{{- $endpoints := lookup "v1" "Endpoints" "default" "kubernetes" -}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ani-session-gateway
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: ani-session-gateway
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - {protocol: TCP, port: 8080}
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ani-governance
+              app.kubernetes.io/component: server
+      ports:
+        - {protocol: TCP, port: 9090}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+        {{- with .Values.dnsAddress }}
+        - ipBlock:
+            cidr: {{ printf "%s/%s" . (ternary "128" "32" (contains ":" .)) | quote }}
+        {{- end }}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.credentials.valkeyNamespace | quote }}
+          podSelector:
+            matchLabels:
+              app: valkey
+      ports:
+        - {protocol: TCP, port: 6379}
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ani-resource
+              app.kubernetes.io/component: compute
+      ports:
+        - {protocol: TCP, port: terminal}
+    {{- with $api }}
+    - to:
+        {{- range .spec.clusterIPs }}
+        - ipBlock:
+            cidr: {{ printf "%s/%s" . (ternary "128" "32" (contains ":" .)) | quote }}
+        {{- end }}
+      ports:
+        {{- range .spec.ports }}
+        - {protocol: TCP, port: {{ .port }}}
+        {{- end }}
+    {{- end }}
+    {{- range $endpoints.subsets }}
+    {{- if and .addresses .ports }}
+    - to:
+        {{- range .addresses }}
+        - ipBlock:
+            cidr: {{ printf "%s/%s" .ip (ternary "128" "32" (contains ":" .ip)) | quote }}
+        {{- end }}
+      ports:
+        {{- range .ports }}
+        - {protocol: TCP, port: {{ .port }}}
+        {{- end }}
+    {{- end }}
+    {{- end }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kubevirt
+          podSelector:
+            matchLabels:
+              kubevirt.io: virt-api
+      ports:
+        - {protocol: TCP, port: 8443}

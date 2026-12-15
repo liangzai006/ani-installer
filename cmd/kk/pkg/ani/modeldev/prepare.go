@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -49,6 +50,47 @@ var ResolveImageDigest = func(ctx context.Context, image string, auth *registry.
 	return digest.FromBytes(manifest).String(), nil
 }
 
+func resolveModelDevRegistryImage(conf *common.KubeConf, source string) (image anishared.ModelDevImage, err error) {
+	reg := conf.Cluster.Registry
+	image.Source = source
+	image.Tag, err = BootstrapModelDevImage(reg.PrivateRegistry, source, reg.NamespaceRewrite)
+	if err != nil {
+		return image, err
+	}
+	if reg.NamespaceOverride != "" {
+		image.Tag = reg.PrivateRegistry + "/" + reg.NamespaceOverride + "/" + path.Base(image.Tag)
+	}
+	auth := registry.DockerRegistryAuthEntries(reg.Auths)[reg.GetHost()]
+	if auth == nil {
+		auth = &registry.DockerRegistryEntry{}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	actual, err := ResolveImageDigest(ctx, image.Tag, auth)
+	if err != nil {
+		return image, err
+	}
+	name, err := reference.ParseNormalizedNamed(image.Tag)
+	if err != nil {
+		return image, err
+	}
+	image.Target = reference.TrimNamed(name).String() + "@" + actual
+	return image, nil
+}
+
+// Argo and the ModelDev admission webhook must use the same pinned executor.
+func ResolveArgoExecutor(rt connector.Runtime, conf *common.KubeConf) (string, error) {
+	_, _, executor, err := anishared.ReadKFPImages(rt)
+	if err != nil {
+		return "", err
+	}
+	argo, err := resolveModelDevRegistryImage(conf, executor)
+	if err != nil {
+		return "", fmt.Errorf("resolve KFP argoexec: %w", err)
+	}
+	return argo.Target, nil
+}
+
 func ModelDevShell(value string) string { return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'" }
 
 func WriteModelDevData(name string, data []byte) error {
@@ -70,8 +112,6 @@ func RunModelDevTools(rt connector.Runtime, tools ...string) error {
 	for _, tool := range tools {
 		command := "bash " + ModelDevShell(filepath.Join(ModelDevWorkDir, tool)) + " " + ModelDevShell(filepath.Join(ModelDevWorkDir, "parameters.sh"))
 		switch tool {
-		case "environment/install-compiler-dependencies.sh":
-			command += " " + ModelDevShell(filepath.Join(ModelDevWorkDir, "compiler/kfp-python-2.16.0-amd64.tar.gz"))
 		case "install-native-policies.sh":
 			command += " " + ModelDevShell(filepath.Join(ModelDevWorkDir, "native-policy-input.json"))
 		}
@@ -111,7 +151,7 @@ func (a *PrepareModelDevRuntime) Execute(rt connector.Runtime) error {
 		return err
 	}
 	// Regenerate this site's immutable compiler outputs.
-	outputs := []string{"prepared", "sealed", "materials", "material-fedora/modeldev/output"}
+	outputs := []string{"sealed", "compile", "build.json"}
 	cleanup := "rm -rf --"
 	for _, output := range outputs {
 		cleanup += " " + ModelDevShell(filepath.Join(ModelDevWorkDir, output))
@@ -146,29 +186,10 @@ func (a *PrepareModelDevRuntime) Execute(rt connector.Runtime) error {
 		}
 		mirrors[strings.ReplaceAll(key, "-", "_")] = map[string]string{"source": image.Source, "reference": image.Target, "manifest_digest": name.(reference.Canonical).Digest().String()}
 	}
-	_, _, executor, err := anishared.ReadKFPImages(rt)
+	images["argoexec"], err = ResolveArgoExecutor(rt, a.KubeConf)
 	if err != nil {
 		return err
 	}
-	images["argoexec"], err = BootstrapModelDevImage(a.KubeConf.Cluster.Registry.PrivateRegistry, executor, a.KubeConf.Cluster.Registry.NamespaceRewrite)
-	if err != nil {
-		return err
-	}
-	auth := registry.DockerRegistryAuthEntries(a.KubeConf.Cluster.Registry.Auths)[a.KubeConf.Cluster.Registry.PrivateRegistry]
-	if auth == nil {
-		auth = &registry.DockerRegistryEntry{}
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	argoDigest, err := ResolveImageDigest(ctx, images["argoexec"], auth)
-	if err != nil {
-		return err
-	}
-	argoName, err := reference.ParseNormalizedNamed(images["argoexec"])
-	if err != nil {
-		return err
-	}
-	images["argoexec"] = reference.TrimNamed(argoName).String() + "@" + argoDigest
 	values["kfp"].(map[string]interface{})["argoexecImage"] = images["argoexec"]
 	prerequisites := map[string]interface{}{}
 	for _, path := range [][]string{
@@ -222,15 +243,20 @@ func (a *PrepareModelDevRuntime) Execute(rt connector.Runtime) error {
 	if err != nil {
 		return err
 	}
+	a.ModuleCache.Set("modeldev-compiler-env", map[string]string{
+		"ANI_HARBOR_ADDRESS": plan.Authority, "ANI_HARBOR_PROJECT": plan.Project,
+		"ANI_MODELDEV_SOURCE_COMMIT": source.Commit, "ANI_MODELDEV_SOURCE_TREE": source.Tree,
+		"ANI_WORKSPACE_STORAGE_CLASS": fmt.Sprint(values["workspace"].(map[string]interface{})["storageClass"]),
+		"ANI_WORKSPACE_ACCESS_MODE":   fmt.Sprint(values["workspace"].(map[string]interface{})["accessMode"]),
+		"ANI_KFP_ENDPOINT":            fmt.Sprint(values["kfp"].(map[string]interface{})["endpoint"]),
+	})
 	env := map[string]string{
 		"ANI_WORK_DIR": ModelDevWorkDir, "ANI_COMMON_WORK_DIR": ModelDevWorkDir, "ANI_NAMESPACE": "ani-system",
 		"ANI_NETWORK_STACK": a.KubeConf.Cluster.Network.Plugin, "ANI_CLUSTER_ID": fmt.Sprint(values["clusterID"]),
-		"ANI_WORKSPACE_STORAGE_CLASS": fmt.Sprint(values["workspace"].(map[string]interface{})["storageClass"]),
-		"ANI_MAX_CONTENT_BYTES":       fmt.Sprint(values["model"].(map[string]interface{})["maxContentBytes"]),
-		"ANI_RUSTFS_NAMESPACE":        "ani-platform", "ANI_RUSTFS_SERVICE": "ani-rustfs-svc", "ANI_RUSTFS_CA": "ani-rustfs-ca",
+		"ANI_MAX_CONTENT_BYTES": fmt.Sprint(values["model"].(map[string]interface{})["maxContentBytes"]),
+		"ANI_RUSTFS_NAMESPACE":  "ani-platform", "ANI_RUSTFS_SERVICE": "ani-rustfs-svc", "ANI_RUSTFS_CA": "ani-rustfs-ca",
 		"ANI_MODEL_S3_ENDPOINT": fmt.Sprint(values["storage"].(map[string]interface{})["endpoint"]),
-		"ANI_HARBOR_ADDRESS":    plan.Authority, "ANI_HARBOR_PROJECT": plan.Project, "ANI_ISSUER": "ani-ca",
-		"ANI_DATASET_IMPORT_CONFIG": string(dataset), "ANI_MODELDEV_SOURCE_COMMIT": source.Commit, "ANI_MODELDEV_SOURCE_TREE": source.Tree,
+		"ANI_ISSUER":            "ani-ca", "ANI_DATASET_IMPORT_CONFIG": string(dataset),
 	}
 	keys := make([]string, 0, len(env))
 	for key := range env {
@@ -263,13 +289,20 @@ func (a *PrepareModelDevPolicies) Execute(rt connector.Runtime) error {
 type CompileModelDevPipelines struct{ common.KubeAction }
 
 func (a *CompileModelDevPipelines) Execute(rt connector.Runtime) error {
-	return RunModelDevTools(rt, "prepare-runtime-capabilities.sh", "environment/install-compiler-dependencies.sh", "environment/prepare-build-inputs.sh", "environment/compile-in-fedora.sh")
+	if err := RunModelDevTools(rt, "prepare-runtime-capabilities.sh"); err != nil {
+		return err
+	}
+	value, ok := a.ModuleCache.Get("modeldev-compiler-env")
+	if !ok {
+		return fmt.Errorf("ModelDev compiler inputs were not prepared")
+	}
+	return compileModelDevMaterials(rt, a.KubeConf, value.(map[string]string))
 }
 
 type PrepareModelDevMaterials struct{ common.KubeAction }
 
 func (a *PrepareModelDevMaterials) Execute(rt connector.Runtime) error {
-	return RunModelDevTools(rt, "environment/seal-materials.sh", "environment/install-materials-configmap.sh", "environment/prepare-webhook.sh")
+	return RunModelDevTools(rt, "environment/install-materials-configmap.sh", "environment/prepare-webhook.sh")
 }
 
 type InstallModelDevWebhook struct{ common.KubeAction }
@@ -303,8 +336,8 @@ type PrepareModelDevPlatform struct{ common.KubeAction }
 
 func (a *PrepareModelDevPlatform) Execute(rt connector.Runtime) error {
 	resources := "clusterrole/modeldev-runtime-v1 clusterrole/modeldev-step-v1 clusterrole/modeldev-webhook-read-v1 clusterrole/modeldev-kfp-api-v1 clusterrole/modeldev-kfp-access-v1 " +
-		"validatingadmissionpolicy/modeldev-bootstrap-v1 validatingadmissionpolicy/modeldev-environment-config-v1 validatingadmissionpolicy/modeldev-workload-guard-v1 " +
-		"validatingadmissionpolicybinding/modeldev-bootstrap-v1-binding validatingadmissionpolicybinding/modeldev-environment-config-v1-binding validatingadmissionpolicybinding/modeldev-workload-guard-v1-binding mutatingwebhookconfiguration/ani-modeldev-webhook"
+		"validatingadmissionpolicy/modeldev-bootstrap-v1 validatingadmissionpolicy/modeldev-environment-config-v1 validatingadmissionpolicy/modeldev-workload-guard-v1 validatingadmissionpolicy/modeldev-workspace-v1 " +
+		"validatingadmissionpolicybinding/modeldev-bootstrap-v1-binding validatingadmissionpolicybinding/modeldev-environment-config-v1-binding validatingadmissionpolicybinding/modeldev-workload-guard-v1-binding validatingadmissionpolicybinding/modeldev-workspace-v1-binding mutatingwebhookconfiguration/ani-modeldev-webhook"
 	objects, err := anishared.NewLocalRunner(rt).Cmd("kubectl get "+resources+" -o json", false)
 	if err != nil {
 		return err

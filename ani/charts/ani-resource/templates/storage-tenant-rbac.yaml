@@ -1,0 +1,45 @@
+{{- if and .Values.governance.enabled .Values.governance.rbac.create }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ani-storage-tenant
+  labels:
+    {{- include "ani-resource.labels" . | nindent 4 }}
+    app.kubernetes.io/component: storage
+rules:
+  - apiGroups: [""]
+    resources: ["persistentvolumeclaims"]
+    verbs: ["get", "list", "create", "update", "delete"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["list"]
+  - apiGroups: ["kubeflow.org"]
+    resources: ["notebooks"]
+    verbs:
+      - list
+      {{- if .Values.governance.instanceEnabled }}
+      - patch
+      {{- end }}
+{{- range .Values.governance.tenantNamespaces }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ani-storage-tenant
+  namespace: {{ . }}
+  labels:
+    {{- include "ani-resource.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: storage
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: ani-storage-tenant
+subjects:
+  - kind: ServiceAccount
+    name: {{ $.Values.governance.serviceAccountName }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- end }}

@@ -50,7 +50,7 @@ class KFPClient:
             raise SystemExit(
                 f"{method} {path} 失败（HTTP {status}）：{detail}\n"
                 "提示：KFP 以调用者身份做 SubjectAccessReview，"
-                "该身份需要对 ani-system 下的 pipelines / pipeline_versions 具备 list + create 权限。"
+                "发布身份需要 ani-system 内 pipelines 的 list、create 及四个固定流程名的 get 权限。"
             )
         if not raw:
             return {}

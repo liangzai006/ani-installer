@@ -5,12 +5,6 @@ dependencies:
   condition: etcd.enabled
   tags:
     - etcd
-- name: minio
-  version: 8.0.17
-  repository: https://zilliztech.github.io/milvus-helm
-  condition: minio.enabled
-  tags:
-    - minio
 - name: pulsarv2
   alias: pulsar
   version: 2.7.8

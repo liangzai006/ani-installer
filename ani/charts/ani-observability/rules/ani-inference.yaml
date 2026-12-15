@@ -1,0 +1,29 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ani-inference
+  labels:
+    release: ani-metrics
+spec:
+  groups:
+    - name: ani-inference
+      interval: 15s
+      rules:
+        # 一个 Service 可有多个副本。保留 Pod UID 供 Gov 按当前实例筛选。
+        - record: ani:inference:backend_pod_info
+          expr: |
+            max by (backend, uid) (
+              label_replace(
+                kube_endpointslice_endpoints{namespace=~"tenant-.+",targetref_kind="Pod",targetref_name!=""},
+                "pod", "$1", "targetref_name", "(.+)"
+              )
+              * on (namespace, endpointslice) group_left (backend)
+                max by (namespace, endpointslice, backend) (
+                  label_join(
+                    kube_endpointslice_labels{namespace=~"tenant-.+",label_kubernetes_io_service_name!=""},
+                    "backend", ".", "label_kubernetes_io_service_name", "namespace"
+                  )
+                )
+              * on (namespace, pod) group_left (uid)
+                max by (namespace, pod, uid) (kube_pod_info{namespace=~"tenant-.+"})
+            )

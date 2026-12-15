@@ -5,8 +5,8 @@ replicaCount: 1
 
 # Set the published image explicitly. digest takes precedence over tag.
 image:
-  repository: registry.example.invalid/ani/console
-  tag: main-c962aaec
+  repository: docker.changqingyun.cn/ani/console
+  tag: main-b667c117
   digest: ""
   pullPolicy: IfNotPresent
 

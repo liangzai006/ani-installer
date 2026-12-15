@@ -1,8 +1,7 @@
 # ANI 的 KK3.1 原生 Manifest，当前材料面向 linux/amd64。
 # 基础项由 kk create manifest --with-kubernetes v1.35.11 --with-registry 生成；
 # 追加当前安装流程的基础组件、WASM、扫描数据库和业务镜像。
-# Resource/Inference/Governance 使用 101–103 已实测的临时卷挂载镜像。
-# 临时镜像与其他业务镜像共用原有 docker.changqingyun.cn/ani 源仓库。
+# 业务镜像来自 docker.changqingyun.cn/ani，版本与各组件 Chart 对应。
 # 镜像由 KK 原生流程收集；系统依赖使用本机 Ubuntu 22.04/24.04 Toolkit ISO。
 # 此前 1.7.3 已通过离线导入和安装；本批重构包不代表已完成现场验证。
 # 现场配置仍需填写实际 Registry、节点及磁盘。
@@ -102,12 +101,13 @@ spec:
     - docker.changqingyun.cn/higress/pilot:2.2.4
     - docker.changqingyun.cn/higress/gateway:2.2.4
     # ModelDev amd64 镜像。tag 与仓库里的普通 tag 对齐。
-    - docker.changqingyun.cn/ani/ani-modeldev-service:main-ac7d034-atlas
-    - docker.changqingyun.cn/ani/ani-modeldev-webhook:main-ac7d034
-    - docker.changqingyun.cn/ani/ani-modeldev-step:main-ac7d034
-    - docker.changqingyun.cn/ani/ani-modeldev-importer:main-ac7d034
-    - docker.changqingyun.cn/ani/ani-modeldev-training-cpu:main-ac7d034
-    - docker.changqingyun.cn/ani/ani-modeldev-training-gpu:main-ac7d034
+    - docker.changqingyun.cn/ani/ani-modeldev-service:atlas-e9e07571-39f59a0078
+    - docker.changqingyun.cn/ani/ani-modeldev-webhook:main-658066c
+    - docker.changqingyun.cn/ani/ani-modeldev-step:main-658066c
+    - docker.changqingyun.cn/ani/ani-modeldev-importer:main-658066c
+    - docker.changqingyun.cn/ani/modeldev-compiler:main-658066c-kfp2.16.0
+    - docker.changqingyun.cn/ani/ani-modeldev-training-cpu:main-658066c
+    - docker.changqingyun.cn/ani/ani-modeldev-training-gpu:main-658066c
     - docker.changqingyun.cn/kubeflow/kfp-driver:2.16.0
     - docker.changqingyun.cn/kubeflow/kfp-launcher:2.16.0
     - docker.changqingyun.cn/kubeflow/argoexec:v3.7.3
@@ -135,7 +135,7 @@ spec:
     - docker.changqingyun.cn/prometheus/node-exporter:v1.11.1-distroless
     - docker.changqingyun.cn/jkroepke/kube-webhook-certgen:1.8.3
     - docker.changqingyun.cn/fluent/fluent-bit:5.1.2
-    - docker.changqingyun.cn/ani/ani-observability-service:main-7c968cd
+    - docker.changqingyun.cn/ani/ani-observability-service:main-4242d43
     # NVIDIA NVML 加速器指标导出器（供 ani-observability 部署，节点存在 ani.io/gpu-enabled=true 标签时自动调度）。
     - docker.changqingyun.cn/utkuozdemir/nvidia_gpu_exporter:1.16.0-nvml
     # 海光 HCU 加速器指标导出器（官方 harbor.sourcefind.cn:5443/hcu/admin/base/hcu-exporter:v3.0.1 镜像同步至自有源，节点存在 hygon.com/hcu=true 标签时自动调度）。
@@ -156,19 +156,19 @@ spec:
     - docker.changqingyun.cn/lws/lws:v0.6.2
     - docker.changqingyun.cn/library/postgres:17.11-bookworm
     - docker.changqingyun.cn/arigaio/atlas:1.3.0-community-alpine
-    - docker.changqingyun.cn/ani/ani-resource-service:merge-8ceb6dd8-atlas
-    - docker.changqingyun.cn/ani/ani-accelerator-service:main-10b0221-atlas
-    - docker.changqingyun.cn/ani/model-service:main-32c3a8e-atlas
-    - docker.changqingyun.cn/ani/model-import-worker:main-32c3a8e
-    - docker.changqingyun.cn/ani/inference-service:merge-cbd646a-atlas
+    - docker.changqingyun.cn/ani/ani-resource-service:preview-close-194ef89c-eca267e6-atlas
+    - docker.changqingyun.cn/ani/ani-accelerator-service:atlas-10b02211-012a59931a
+    - docker.changqingyun.cn/ani/model-service:atlas-ba7a4671-31f2c1690a
+    - docker.changqingyun.cn/ani/model-import-worker:main-ba7a4671-7e009fcdfc
+    - docker.changqingyun.cn/ani/inference-service:atlas-1173cdb9-e3d7fac873
     - docker.changqingyun.cn/ani/inference-gateway-authz:merge-cbd646a
     # KB/RAG：同一主干提交，包含入站 mTLS 和配套数据库迁移。
-    - docker.changqingyun.cn/ani/kb-service:main-3c23588-readyz-20261210-2019
-    - docker.changqingyun.cn/ani/rag-engine:main-3c23588
-    - docker.changqingyun.cn/ani/console:main-c962aaec
-    - docker.changqingyun.cn/ani/boss-console:main-dcb0ce6
-    - docker.changqingyun.cn/ani/governance:merge-9f90e89e-atlas
-    - docker.changqingyun.cn/ani/governance-admin:merge-9f90e89e
+    - docker.changqingyun.cn/ani/kb-service:main-b0c556d-readyz
+    - docker.changqingyun.cn/ani/rag-engine:main-b0c556d
+    - docker.changqingyun.cn/ani/console:main-b667c117
+    - docker.changqingyun.cn/ani/boss-console:main-599124c
+    - docker.changqingyun.cn/ani/governance:atlas-b2f38585-34c577b8cc
+    - docker.changqingyun.cn/ani/governance-admin:main-b2f38585-34c577b8cc
     # KCN 镜像由仓库提交 7199cf2 构建，已推送至源 Registry。
     - docker.changqingyun.cn/kubercloud/kc-networking:main-7199cf2
     # KCN Gateway 镜像；本次 artifact 索引保存 gateway-dev:latest 实际收集的内容。

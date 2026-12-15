@@ -1,10 +1,10 @@
-# ModelDev 1.6.0 KFP authorization
+# ModelDev KFP authorization
 
-These nine objects reproduce the fixed objects emitted by the supplied
-ModelDev source commit `15356273949a577ba4f06bf1abe85e104e049ffc`:
-`deploy/modeldev-tenant-policy/render.py` (`sha256:50d46fc30d74a235e296facf3af98ae81e4a61cb622c8fedd6f3cc3013f4108d`),
-and `docs/execution/records/MODELDEV-TENANT-ENV-20261101/contracts/kfp-rbac.md`
-(`sha256:37ac764c9878250ca73bfe6a2f933c2fa78e4cbc6d32814a883340cc6c48f03b`).
+These nine objects come from `deploy/modeldev-tenant-policy/render.py` in
+ModelDev commit `658066c04fe19bdefe81f928b6a1a14020bd858c`
+(`sha256:8afed9345e64c403d9a9af3fc2ed62ea3c9f8d03e50d35a5b30a21ac7a7a95dc`).
+The same renderer supplies the eight admission policy and binding templates
+and the privileged roles in `../bootstrap-rbac.json`.
 
 The tenant-scoped RoleBindings are deliberately absent: the pinned ModelDev
 environment owner creates them per validated tenant namespace.

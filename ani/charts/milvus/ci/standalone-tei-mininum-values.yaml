@@ -18,12 +18,5 @@ volumeMounts:
   mountPath: /custom
 etcd:
   replicaCount: 1
-minio:
-  mode: standalone
-  resources:
-    requests:
-      memory: 100Mi
-  persistence:
-    size: 40Gi
 pulsarv3:
   enabled: false

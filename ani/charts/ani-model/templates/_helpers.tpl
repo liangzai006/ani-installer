@@ -31,7 +31,7 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | 
 {{- include "ani-model.imageReference" .Values.image -}}
 {{- end -}}
 {{- define "ani-model.importImage" -}}
-{{- include "ani-model.registryImage" (dict "root" . "image" (include "ani-model.imageReference" .Values.import.jobImage)) -}}
+{{- include "ani-common.registryImage" (dict "root" . "image" (include "ani-model.imageReference" .Values.import.jobImage)) -}}
 {{- end -}}
 {{- define "ani-model.migrationImage" -}}
 {{- include "ani-model.imageReference" .Values.migration.image -}}

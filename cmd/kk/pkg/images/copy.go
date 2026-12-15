@@ -18,6 +18,7 @@ package images
 
 import (
 	"context"
+	"io"
 	"os"
 
 	"github.com/containers/image/v5/copy"
@@ -29,6 +30,7 @@ type CopyImageOptions struct {
 	srcImage           *srcImageOptions
 	destImage          *destImageOptions
 	imageListSelection copy.ImageListSelection
+	reportWriter       io.Writer
 }
 
 func (c *CopyImageOptions) Copy() error {
@@ -50,8 +52,12 @@ func (c *CopyImageOptions) Copy() error {
 	srcContext := c.srcImage.systemContext()
 	destContext := c.destImage.systemContext()
 
+	report := c.reportWriter
+	if report == nil {
+		report = os.Stdout
+	}
 	_, err = copy.Image(context.Background(), policyContext, destRef, srcRef, &copy.Options{
-		ReportWriter:       os.Stdout,
+		ReportWriter:       report,
 		SourceCtx:          srcContext,
 		DestinationCtx:     destContext,
 		ImageListSelection: c.imageListSelection,

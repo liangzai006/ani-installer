@@ -15,8 +15,8 @@ until mysql --protocol=socket --user=root -Nse 'SELECT 1' >/dev/null 2>&1; do
   sleep 2
 done
 {
-  printf 'CREATE DATABASE IF NOT EXISTS `mlpipeline` CHARACTER SET utf8mb4;\n'
-  printf 'CREATE DATABASE IF NOT EXISTS `metadb` CHARACTER SET utf8mb4;\n'
+  printf "CREATE DATABASE IF NOT EXISTS \`mlpipeline\` CHARACTER SET utf8mb4;\n"
+  printf "CREATE DATABASE IF NOT EXISTS \`metadb\` CHARACTER SET utf8mb4;\n"
   printf "CREATE USER IF NOT EXISTS 'ani_kfp'@'%%' IDENTIFIED WITH mysql_native_password BY '%s';\n" "$KFP_MYSQL_PASSWORD"
   printf "GRANT ALL PRIVILEGES ON \`mlpipeline\`.* TO 'ani_kfp'@'%%';\n"
   printf "GRANT ALL PRIVILEGES ON \`metadb\`.* TO 'ani_kfp'@'%%';\n"

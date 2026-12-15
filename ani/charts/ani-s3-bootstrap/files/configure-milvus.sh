@@ -1,5 +1,10 @@
 #!/bin/sh
+# BusyBox ash in the existing Hook image supports pipefail.
+# shellcheck disable=SC3040
+set -euo pipefail
 # Sourced by configure.sh: retain the original Milvus service-account binding.
+# target and private are supplied by the calling configure.sh.
+# shellcheck disable=SC2154
 status=$(request --output existing-secret.json --write-out '%{http_code}' "$target/secrets/$MILVUS_SECRET")
 legacy=false
 if [ "$status" = 200 ]; then
@@ -26,7 +31,7 @@ head -c "$((64 - key_length))" /dev/zero >> hmac-key
 hmac_pad() {
   od -An -v -tu1 hmac-key | tr -s '[:space:]' '\n' |
     while IFS= read -r byte; do
-      [ -z "$byte" ] || printf "\\$(printf '%03o' "$((byte ^ $1))")"
+      [ -z "$byte" ] || printf '%b' "\\0$(printf '%03o' "$((byte ^ $1))")"
     done
 }
 { hmac_pad 54; printf 'ani-rustfs-milvus-v1:%s' "$MILVUS_OWNER"; } |
@@ -58,6 +63,7 @@ case "$status" in
   *) echo "Read Milvus Secret failed (HTTP $status)." >&2; exit 1 ;;
 esac
 secret_status=$status
+# shellcheck disable=SC2154
 jq -nr --arg endpoint "$S3_ENDPOINT" --arg ca "$private/ca.crt" --arg access "$access" --arg password "$password" '
   "\n[[aliases]]\nname = \"app\"\nendpoint = " + ($endpoint|@json) +
   "\naccess_key = " + ($access|@json) + "\nsecret_key = " + ($password|@json) +

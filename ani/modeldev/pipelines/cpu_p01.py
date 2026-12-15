@@ -1,4 +1,4 @@
-"""The single CPU-P01 KFP assembly entry; compile on Fedora only."""
+"""The single CPU-P01 KFP assembly entry."""
 import argparse
 import hashlib
 import json
@@ -94,10 +94,8 @@ def compile_pipeline(configuration, output):
         )
 
     @dsl.container_component
-    def workspace_name(execution_id: str, name: dsl.OutputPath(str)):
-        return dsl.ContainerSpec(image=configuration["component_image"],
-                                 command=["/ani-modeldev-step", "workspace-name"],
-                                 args=["--execution-id", execution_id, "--output", name])
+    def workspace_name(execution_id: str, spec_hash: str, run_id: str, name: dsl.OutputPath(str)):
+        return container("workspace-name", execution_id, spec_hash, run_id, ["--output", name])
 
     @dsl.container_component
     def prepare(execution_id: str, spec_hash: str, run_id: str, pvc_name: str):
@@ -167,13 +165,7 @@ def compile_pipeline(configuration, output):
         run_id = dsl.PIPELINE_JOB_ID_PLACEHOLDER
         finalizer = configure(finalize_close(execution_id=execution_id, spec_hash=spec_hash, run_id=run_id)).set_display_name("close-finalizer")
         with dsl.ExitHandler(exit_task=finalizer, name="managed-execution"):
-            # This official KFP resource primitive is interpreted by its backend;
-            # argostub/createpvc is not an image that this application runs.
-            named = configure(workspace_name(execution_id=execution_id))
-            workspace = kubernetes.CreatePVC(
-                pvc_name=named.output, access_modes=[configuration["workspace_access_mode"]],
-                size=configuration["workspace_size"], storage_class_name=configuration["storage_class"],
-            ).set_caching_options(False).set_retry(0)
+            workspace = configure(workspace_name(execution_id=execution_id, spec_hash=spec_hash, run_id=run_id))
             prepared = configure(prepare(execution_id=execution_id, spec_hash=spec_hash, run_id=run_id, pvc_name=workspace.output))
             trained = configure(train_wait(execution_id=execution_id, spec_hash=spec_hash, run_id=run_id).after(prepared))
             predecessor = trained

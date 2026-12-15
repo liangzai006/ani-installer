@@ -5,7 +5,7 @@ metadata:
   labels:
     {{- include "ani-governance.labels" . | nindent 4 }}
 data:
-  {{- if or .Values.downstream.resource.enabled .Values.quotaInternal.enabled }}
+  {{- if include "ani-governance.rpcDiscoveryEnabled" . }}
   registry.yaml: |-
     registry:
       type: kubernetes

@@ -18,6 +18,7 @@ package common
 
 import (
 	"fmt"
+	"io"
 
 	kubekeyapiv1alpha2 "github.com/kubesphere/kubekey/v3/cmd/kk/apis/kubekey/v1alpha2"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/connector"
@@ -29,6 +30,8 @@ type KubeRuntime struct {
 	Cluster     *kubekeyapiv1alpha2.ClusterSpec
 	Kubeconfig  string
 	Arg         Argument
+	// InstallOutput receives printable output from hosts and the current installation module.
+	InstallOutput io.Writer
 }
 
 type Argument struct {
@@ -127,4 +130,11 @@ func NewKubeRuntime(flag string, arg Argument) (*KubeRuntime, error) {
 func (k *KubeRuntime) Copy() connector.Runtime {
 	runtime := *k
 	return &runtime
+}
+
+func (k *KubeRuntime) SetRunner(r *connector.Runner) {
+	if r != nil {
+		r.InstallOutput = k.InstallOutput
+	}
+	k.BaseRuntime.SetRunner(r)
 }
