@@ -115,6 +115,14 @@ func TestWebChecksLeaveCephToNativePreflight(t *testing.T) {
 		t.Fatal("environment stage did not reach the native preflight steps", err)
 	}
 
+	// Continuing a failed native check must not repeat successful Web probes.
+	if err := store.Update(func(s *RunState) error { return s.EndStage(2, true) }); err != nil {
+		t.Fatal(err)
+	}
+	cmds = nil
+	if err := runInitialChecks(context.Background(), store, &Config{Cluster: *cluster}, req, probe, func(Event) {}); err != nil || len(cmds) != 0 {
+		t.Fatalf("unexpected preflight rerun: %v, %v", cmds, err)
+	}
 }
 func TestConfigNormalization(t *testing.T) {
 	raw := []byte("apiVersion: kubekey.kubesphere.io/v1alpha2\nkind: Cluster\nmetadata:\n  name: ani\nspec:\n  hosts: []\n")

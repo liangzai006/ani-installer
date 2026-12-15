@@ -51,14 +51,19 @@ func runInstallation(ctx context.Context, req installRequest, send func(installU
 		if err != nil {
 			return err
 		}
-		state := NewRunState(lock)
-		// KK defaults to Docker when the imported YAML omits containerManager.
-		if manager := cfg.Cluster.Spec.Kubernetes.ContainerManager; manager != "" && manager != api.Docker {
-			core := &state.Stages[4]
-			core.Steps = slices.DeleteFunc(core.Steps, func(step StepState) bool { return step.ID == "C14" })
+		// A changed inventory starts fresh. Otherwise keep completed checks.
+		state := previous
+		if state == nil || state.Config != lock || state.stepStage("S02") != 2 {
+			state = NewRunState(lock)
+			// KK defaults to Docker when the imported YAML omits containerManager.
+			if manager := cfg.Cluster.Spec.Kubernetes.ContainerManager; manager != "" && manager != api.Docker {
+				core := &state.Stages[4]
+				core.Steps = slices.DeleteFunc(core.Steps, func(step StepState) bool { return step.ID == "C14" })
+			}
 		}
+		state.Resume.RequiresReconcile = false
+		state.Error = nil
 		state.Status = Running
-		// No installation module has run yet. Recheck the current inventory on retry.
 		if previous == nil {
 			err = store.Create(state)
 		} else {
@@ -102,22 +107,7 @@ func runInstallation(ctx context.Context, req installRequest, send func(installU
 		if err != nil {
 			return fmt.Errorf("%w: cluster state unknown", ErrResumeBlocked)
 		}
-		verified := map[string]bool{}
-		for _, id := range []string{"D01", "R01", "P01", "C01", "C02", "C03", "C05", "C06", "C08", "C16", "C17", "C61", "C62"} {
-			verified[id] = true
-		}
-		if obs.Exists && obs.UID != "" && obs.UID == previous.Config.ClusterUID {
-			verified["C26"] = true
-		}
-		// A partial etcd installation needs its own verification before C17 can be replayed.
-		for _, stage := range previous.Stages {
-			for _, step := range stage.Steps {
-				if step.Status != Pending && (step.ID == "C18" || step.ID == "C19" || step.ID == "C20" || step.ID == "C21") {
-					delete(verified, "C17")
-				}
-			}
-		}
-		plan, err := PlanResume(previous, cfg, req.Artifact, req.StorageMode, ResumeEvidence{Cluster: obs, VerifiedBoundaries: verified})
+		plan, err := PlanResume(previous, cfg, req.Artifact, req.StorageMode, obs)
 		if err != nil {
 			return err
 		}
@@ -156,9 +146,24 @@ func runInstallation(ctx context.Context, req installRequest, send func(installU
 func runInitialChecks(ctx context.Context, store *Store, cfg *Config, req installRequest, probe Probe, event func(Event)) error {
 	spec := cfg.Cluster.Spec
 	hosts := api.SetDefaultHostsCfg(&spec)
+	state, err := store.Snapshot()
+	if err != nil {
+		return err
+	}
 	for stage, title := range []string{"测试节点连通性", "检查环境与配置"} {
 		stage++
+		if state.Stages[stage-1].Status == Succeeded {
+			continue
+		}
 		id := fmt.Sprintf("S%02d", stage)
+		_, step, err := state.findStep(stage, id)
+		if err != nil {
+			return err
+		}
+		if step.Status == Succeeded {
+			// S02 passed before a native Ceph or network check failed.
+			return store.Update(func(s *RunState) error { return s.BeginStage(stage) })
+		}
 		if err := store.Update(func(s *RunState) error {
 			if err := s.BeginStage(stage); err != nil {
 				return err

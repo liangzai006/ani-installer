@@ -115,7 +115,9 @@ func Hydrate(_ context.Context, o HydrateOptions) error {
 		status := kkube.NewKubernetesStatus()
 		status.Version = o.Observation.Version
 		status.KubeConfig = o.Observation.KubeConfig
-		status.NodesInfo = o.Observation.NodesInfo
+		if o.Observation.NodesInfo != nil {
+			status.NodesInfo = o.Observation.NodesInfo
+		}
 		if o.Observation.Exists {
 			status.ClusterInfo = "observed"
 		}

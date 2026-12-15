@@ -88,13 +88,25 @@ func NewRunState(lock ConfigLock) *RunState {
 	} {
 		for i := x.first; i <= x.last; i++ {
 			id := fmt.Sprintf("%s%02d", x.prefix, i)
-			s.Stages[x.stage-1].Steps = append(s.Stages[x.stage-1].Steps, StepState{ID: id, Status: Pending, SafeRetry: safeRetryStep(id), NodeObservation: "unavailable"})
+			s.Stages[x.stage-1].Steps = append(s.Stages[x.stage-1].Steps, StepState{ID: id, Status: Pending, SafeRetry: safeRetryStep(x.stage, id), NodeObservation: "unavailable"})
 		}
 	}
 	return s
 }
 func (s *RunState) checksFailed() bool {
 	return s.Status == Failed && len(s.Stages) >= 3 && s.Stages[2].Status == Pending && s.Stages[1].Status != Succeeded
+}
+
+func (s *RunState) completedSteps() map[string]bool {
+	completed := make(map[string]bool)
+	for _, stage := range s.Stages {
+		for _, step := range stage.Steps {
+			if step.Status == Succeeded {
+				completed[step.ID] = true
+			}
+		}
+	}
+	return completed
 }
 
 func (s *RunState) stepStage(id string) int {

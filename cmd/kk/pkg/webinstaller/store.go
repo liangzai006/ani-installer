@@ -35,11 +35,23 @@ func ReadState(workDir string) (*RunState, error) {
 // schemaVersion means the file predates the field and is the version 1 layout.
 // It reports whether the in-memory state now differs from what was read.
 func normalizeState(state *RunState) bool {
+	changed := false
 	if state.SchemaVersion == 0 {
 		state.SchemaVersion = StateSchemaVersion
-		return true
+		changed = true
 	}
-	return false
+	// Retry support depends on the running Web version, not the worker that
+	// originally wrote the installation record.
+	for _, stage := range state.Stages {
+		for i := range stage.Steps {
+			step := &stage.Steps[i]
+			if retry := safeRetryStep(stage.Number, step.ID); step.SafeRetry != retry {
+				step.SafeRetry = retry
+				changed = true
+			}
+		}
+	}
+	return changed
 }
 
 // OpenStore must be called while the caller holds the work-directory lock.

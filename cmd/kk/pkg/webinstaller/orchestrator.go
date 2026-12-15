@@ -227,14 +227,16 @@ func NewExecutor(r Runtimes, o ExecutorOptions) (*Executor, error) {
 	if state != nil && state.stepStage("C39") == 7 {
 		stages[7] = []stageSection{section(35, 69)}
 	}
+	completed := make(map[string]bool)
 	if state != nil && state.stepStage("C02") == 2 {
 		stages[2] = []stageSection{section(1, 3)}
 		stages[5][0].end = 1
 		if state.Stages[1].Status == Running {
 			next = 2
+			completed = state.completedSteps()
 		}
 	}
-	return &Executor{options: o, runtimes: r, next: next, completed: make(map[string]bool), stages: stages}, nil
+	return &Executor{options: o, runtimes: r, next: next, completed: completed, stages: stages}, nil
 }
 
 // RunStage executes one stage at a time; a failure leaves it available to retry.
