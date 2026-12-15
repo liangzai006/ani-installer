@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Alert, App, Button, Card, Space, Spin, Steps, Table, Tag } from "antd";
 import { api, errorMessage } from "./api.js";
 import { stageNames, stepLabel, stepModule } from "./steps.js";
@@ -90,14 +90,12 @@ function StepLog({ id, step, watchLog, follow }) {
   const [error, setError] = useState("");
 
   const viewport = useRef(null);
-  useEffect(() => {
-    if (follow) viewport.current?.scrollIntoView({ block: "nearest" });
-  }, [follow, step.id, step.startedAt]);
-  useEffect(() => {
-    if (viewport.current && follow) {
-      viewport.current.scrollTop = viewport.current.scrollHeight;
-    }
-  }, [content, follow]);
+  useLayoutEffect(() => {
+    if (!follow) return;
+    const log = viewport.current;
+    if (step.status !== "Succeeded") log.scrollTop = log.scrollHeight;
+    log.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [content, follow, step.startedAt, step.status]);
 
   useEffect(() => {
     let closed = false;
@@ -200,7 +198,7 @@ export function ProgressPage({ runID, run, refresh, watchLog, disconnected, erro
               {item.nodes?.length > 0 && <Space wrap>{item.nodes.map((node) =>
                 <span key={node.name}>{node.name} <Status value={node.status} skipped={node.skipped} /></span>
               )}</Space>}
-              <StepLog key={runID + item.id} id={runID} step={item} watchLog={watchLog} follow={item.id === activeStep?.id} />
+              <StepLog key={runID + item.id} id={runID} step={item} watchLog={watchLog} follow={item.id === (historyID || activeStep?.id)} />
             </>,
           }}
           columns={[
