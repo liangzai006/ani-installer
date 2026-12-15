@@ -3,6 +3,6 @@ name: ani-governance
 description: ANI Gov BFF with explicit database migration and initialization hooks
 type: application
 version: 0.1.3
-appVersion: main-4b0cf640-atlas
+appVersion: atlas-b2f38585-34c577b8cc
 maintainers:
   - name: ANI

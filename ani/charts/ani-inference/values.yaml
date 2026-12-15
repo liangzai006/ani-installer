@@ -25,7 +25,7 @@ migration:
       memory: 256Mi
 image:
   repository: docker.changqingyun.cn/ani/inference-service
-  tag: main-ba8e183-atlas
+  tag: atlas-1173cdb9-e3d7fac873
   digest: ''
   pullPolicy: IfNotPresent
 imagePullSecrets: []
@@ -76,7 +76,7 @@ governanceQuota:
   waitForService: true
 model:
   grpcAddress: ani-model-grpc.ani-system.svc.cluster.local:19090
-  materializerImage: docker.changqingyun.cn/ani/model-import-worker:main-32c3a8e
+  materializerImage: docker.changqingyun.cn/ani/model-import-worker:main-ba7a4671-7e009fcdfc
   storageClass: ''
   downloadCA:
     configMap: ani-model-public-ca

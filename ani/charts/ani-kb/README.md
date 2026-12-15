@@ -23,7 +23,7 @@ KB 使用 KK3.1 原生安装流程，在 Inference 之后、Governance 之前安
 
 专属数据库为 `ani_kb`。Hook 权重顺序为 `-40` DSN Secret、`-30` 数据库准备、`-20` 运行凭据、`-10` 业务迁移。DSN Secret 已存在时复用，不轮换密码。
 
-业务迁移从 KB 镜像的 `/app/migrations/` 复制，Atlas 使用 `atlas_kb` 记录并按线性顺序执行。当前共 19 份业务迁移，包括 `001`–`017` 和两份时间戳迁移。
+前置 Hook 从 KB 镜像将 `/app/atlas.hcl` 和 `/app/migrations/` 复制到 `/work`，使用 `ATLAS_DATABASE_URL` 注入迁移连接。Atlas 校验后按 `app` 环境执行迁移，使用 `atlas_kb` 记录并按线性顺序执行。当前共 19 份业务迁移，包括 `001`–`017` 和两份时间戳迁移。
 
 RustFS 桶为 `ani-kb-docs`，账号凭据存于 `ani-kb-rustfs`。原存储 Hook 创建或更新同名最小权限策略，续装复用账号和密码，不开启桶版本功能。
 

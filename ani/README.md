@@ -86,9 +86,15 @@ Milvus 默认仍使用 RustFS；可选 RGW 分支由原存储准备 Task 安装 
 
 Governance 依次执行数据库迁移、原生 `/app/bin/admin init`、Deployment。接口登记、VM 镜像权限、平台管理员网络权限及管理员账号由 Gov 自身首次初始化提供；已移除安装器的补充授权 Job、四份 SQL、对应参数和按 Release revision 强制滚动的注解。已有初始化完成标记时，Gov 原生初始化保留原数据。 本批直接使用包含这些原生 seed 的新版 Gov/Admin 镜像；未恢复安装器补充授权。Gov/Resource 的 Kubernetes RPC 发现和多副本 Pod 身份、Inference 的原生挂载配置、Ceph 容量采集随所属 Chart 同步。
 
-Model、Inference、Governance、ACC 和 ModelDev 的表结构由各自 Chart 的 Atlas Hook 管理，共用同一个 `arigaio/atlas:1.3.0-community-alpine` 镜像。五者使用同名 `templates/hooks/database-migration.yaml`、无迁移 ConfigMap：先由业务新镜像的 `initContainer: export-migrations` 将内置的 `migrations/*.sql` 与 `atlas.sum` 导出到内存卷 `/migrations`，再由统一的 `arigaio/atlas` 主容器直接执行 `/atlas migrate apply`（凭据统一由 `DATABASE_DSN` 注入）。全新安装从第一份 SQL 开始，后续重跑、升级、跨版本升级和失败续装均由 Atlas 根据 `public.atlas_schema_revisions` 自动处理，不依赖 `kk` 即可独立 `helm upgrade`。ModelDev 原 `ani-modeldev-schema` Release 已合入业务 Chart，ACC 与 ModelDev 建库阶段统一使用 `ALTER DEFAULT PRIVILEGES` 授权。Resource 的迁移 Hook 从业务镜像导出材料，对 compute、network、image 和 central 四套目录分别执行 Atlas 校验与迁移。已有凭据保留；Hook 更新运行配置后通过 Chart 的 Pod 模板更新生效，不额外增加重启 Task。
+7 个服务的业务镜像各自提供 `atlas.hcl`、迁移 SQL 和 `atlas.sum`。Chart Hook 负责挂载材料、注入数据库连接和角色，并使用 `arigaio/atlas:1.3.0-community-alpine` 校验和执行迁移。迁移记录的位置和执行顺序由各服务的 HCL 定义。升级时须配套更新业务镜像和 Chart，旧版只导出 SQL 和校验和的镜像无法提供 HCL。
 
-PostgreSQL Chart 只部署实例、持久卷和管理员 Secret。六个业务的专用库、账号、DSN 凭据及建库授权均由各自 Chart 前置 Hook 调用公共 Atlas 准备，已移除 Go 建库 Module/Task、数据库端口转发及重复准备实现。首次安装只在缺少 Secret 时生成 DSN；重跑、升级沿用原密码和其他 Secret 字段，仅将连接名称改为所属组件（迁移连接加 `-migration`）。Resource、Governance 的非数据库准备保留，数据库 Hook 在自身凭据生成后合入运行配置，不再要求 Go 先读数据库 Secret。Governance 管理员仍由独立的原生 `admin init` Hook 在业务迁移后执行。已移除 ACC 为旧版升级准备的停写 Hook 和专用 RBAC。
+- Model、Inference、Governance 和 ModelDev 通过 `export-migrations /work` 导出 `/work/atlas.hcl` 和 `/work/migrations/`。KB 从镜像的 `/app` 复制同样的材料到 `/work`。
+- Accelerator 的数据库准备 Hook 在 `/materials/phase2` 中读取完整迁移目录，使用 `/materials/atlas.hcl` 以及原有 GPU、集群身份输入。
+- Resource 从 `/materials/atlas.hcl` 选择 compute、network、image 和 central 四个环境，各自校验和迁移。
+
+ModelDev 原 `ani-modeldev-schema` Release 已合入业务 Chart。ACC 与 ModelDev 建库阶段使用 `ALTER DEFAULT PRIVILEGES` 授权。已有凭据保留，Hook 更新运行配置后通过 Chart 的 Pod 模板生效。
+
+PostgreSQL Chart 只部署实例、持久卷和管理员 Secret。上述 7 个服务的专用库、账号、DSN 凭据及建库授权均由各自 Chart 前置 Hook 调用公共 Atlas 准备，已移除 Go 建库 Module/Task、数据库端口转发及重复准备实现。首次安装只在缺少 Secret 时生成 DSN；重跑、升级沿用原密码和其他 Secret 字段，仅将连接名称改为所属组件（迁移连接加 `-migration`）。Resource、Governance 的非数据库准备保留，数据库 Hook 在自身凭据生成后合入运行配置，不再要求 Go 先读数据库 Secret。Governance 管理员仍由独立的原生 `admin init` Hook 在业务迁移后执行。已移除 ACC 为旧版升级准备的停写 Hook 和专用 RBAC。
 
 NATS 使用原官方 Chart，Token 来自持久 Secret，启用 JetStream 文件存储；已移除额外安装验证 Job。Milvus、Volcano 的附加归属检查 Task 及组件重复 StorageClass 查询已移除。默认 StorageClass 的读取仍用于生成 Resource 等组件的实际配置。
 
@@ -96,7 +102,7 @@ NATS 使用原官方 Chart，Token 来自持久 Secret，启用 JetStream 文件
 
 业务镜像的来源仓库为 `docker.changqingyun.cn/ani`。各组件及其配套镜像的当前标签见[原生镜像清单](manifest.example.yaml)。安装时由 `spec.registry.privateRegistry` 选择现场 Registry，保留镜像仓库路径和标签；ModelDev 的平台项目登记按实际导入后的摘要引用镜像。
 
-ModelDev 来源为 CNB 提交 `658066c04fe19bdefe81f928b6a1a14020bd858c`，编译器、来源记录、CPU/GPU 能力报告与本批镜像配套。原生清单收集 ModelDev 编译镜像，安装时由同一集群内 Job 编译四套 KFP 模板，随后使用随包脚本发布现场 IR 并回读校验。平台配置的 Pipeline/Version ID 留空。Gov 的租户开通入口需要包含 `8f03490d` 修复的 ModelDev 镜像。安装期间不启动训练镜像检查或训练任务。
+ModelDev 主服务基于 CNB 提交 `e9e07571`，含本地 Atlas 材料导出改动。编译器、训练镜像及 CPU/GPU 能力报告沿用 `658066c` 批次。原生清单收集 ModelDev 编译镜像，安装时由同一集群内 Job 编译四套 KFP 模板，随后使用随包脚本发布现场 IR 并回读校验。平台配置的 Pipeline/Version ID 留空。Gov 的租户开通入口需要包含 `8f03490d` 修复的 ModelDev 镜像。安装期间不启动训练镜像检查或训练任务。
 
 Chart（含默认 values）和 ModelDev 材料通过原有 artifact 收集；离线镜像使用镜像名称，不单独维护工具镜像 tar。系统包继续通过 `system.debs`、依赖 ISO 和 `--with-packages` 安装。
 

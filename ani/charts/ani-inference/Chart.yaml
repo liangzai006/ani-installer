@@ -3,4 +3,4 @@ name: ani-inference
 description: ANI inference control-plane service
 type: application
 version: 0.1.3
-appVersion: main-ba8e183-atlas
+appVersion: atlas-1173cdb9-e3d7fac873

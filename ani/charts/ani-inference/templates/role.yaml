@@ -7,3 +7,6 @@ metadata:
     {{- include "ani-inference.labels" . | nindent 4 }}
 rules:
   {{- include "ani-inference.runtimeRules" . | nindent 2 }}
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["patch"]

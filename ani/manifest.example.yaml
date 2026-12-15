@@ -101,7 +101,7 @@ spec:
     - docker.changqingyun.cn/higress/pilot:2.2.4
     - docker.changqingyun.cn/higress/gateway:2.2.4
     # ModelDev amd64 镜像。tag 与仓库里的普通 tag 对齐。
-    - docker.changqingyun.cn/ani/ani-modeldev-service:main-658066c-atlas
+    - docker.changqingyun.cn/ani/ani-modeldev-service:atlas-e9e07571-39f59a0078
     - docker.changqingyun.cn/ani/ani-modeldev-webhook:main-658066c
     - docker.changqingyun.cn/ani/ani-modeldev-step:main-658066c
     - docker.changqingyun.cn/ani/ani-modeldev-importer:main-658066c
@@ -157,18 +157,18 @@ spec:
     - docker.changqingyun.cn/library/postgres:17.11-bookworm
     - docker.changqingyun.cn/arigaio/atlas:1.3.0-community-alpine
     - docker.changqingyun.cn/ani/ani-resource-service:preview-close-194ef89c-eca267e6-atlas
-    - docker.changqingyun.cn/ani/ani-accelerator-service:main-10b0221-atlas
-    - docker.changqingyun.cn/ani/model-service:main-9a1f17a-retain-atlas
-    - docker.changqingyun.cn/ani/model-import-worker:main-32c3a8e
-    - docker.changqingyun.cn/ani/inference-service:main-ba8e183-atlas
+    - docker.changqingyun.cn/ani/ani-accelerator-service:atlas-10b02211-012a59931a
+    - docker.changqingyun.cn/ani/model-service:atlas-ba7a4671-31f2c1690a
+    - docker.changqingyun.cn/ani/model-import-worker:main-ba7a4671-7e009fcdfc
+    - docker.changqingyun.cn/ani/inference-service:atlas-1173cdb9-e3d7fac873
     - docker.changqingyun.cn/ani/inference-gateway-authz:merge-cbd646a
     # KB/RAG：同一主干提交，包含入站 mTLS 和配套数据库迁移。
     - docker.changqingyun.cn/ani/kb-service:main-b0c556d-readyz
     - docker.changqingyun.cn/ani/rag-engine:main-b0c556d
     - docker.changqingyun.cn/ani/console:main-b667c117
     - docker.changqingyun.cn/ani/boss-console:main-599124c
-    - docker.changqingyun.cn/ani/governance:main-4b0cf640-atlas
-    - docker.changqingyun.cn/ani/governance-admin:main-4b0cf640
+    - docker.changqingyun.cn/ani/governance:atlas-b2f38585-34c577b8cc
+    - docker.changqingyun.cn/ani/governance-admin:main-b2f38585-34c577b8cc
     # KCN 镜像由仓库提交 7199cf2 构建，已推送至源 Registry。
     - docker.changqingyun.cn/kubercloud/kc-networking:main-7199cf2
     # KCN Gateway 镜像；本次 artifact 索引保存 gateway-dev:latest 实际收集的内容。

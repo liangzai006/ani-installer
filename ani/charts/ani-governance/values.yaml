@@ -3,12 +3,12 @@ global:
   namespaceRewrite: {}
 image:
   repository: docker.changqingyun.cn/ani/governance
-  tag: main-4b0cf640-atlas
+  tag: atlas-b2f38585-34c577b8cc
   digest: ''
   pullPolicy: IfNotPresent
 adminImage:
   repository: docker.changqingyun.cn/ani/governance-admin
-  tag: main-4b0cf640
+  tag: main-b2f38585-34c577b8cc
   digest: ''
   pullPolicy: IfNotPresent
 atlasImage:
@@ -146,8 +146,6 @@ downstream:
   inference:
     # 留空时复用 platformComponents.prometheusURL。
     prometheusURL: ''
-    # 旧镜像 main-4b0cf640-atlas 启用监控时仍要求此值，新版按推理 Pod UID 查询。
-    runtimeNamespace: ani-system
     invocationEndpoint: http://REPLACE_WITH_GATEWAY:30090/v1/completions
     enabled: true
     address: ani-inference-grpc.ani-system.svc.cluster.local:19090

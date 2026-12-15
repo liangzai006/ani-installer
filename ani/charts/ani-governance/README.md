@@ -20,6 +20,8 @@ Secret 要先就绪。新凭据 Secret 只保存 DSN，已有密码、其他字�
 原有非数据库身份准备仍由 KK 完成，直接 Helm 使用时需先提供这些非数据库配置。
 原生管理员 `admin init` 保持独立，在表结构迁移后执行，不属于 Atlas 建库逻辑。
 
+新库首次初始化包含 `vm:image:capture`。已有初始化标记时，`admin init` 会保留账号、密码和授权。旧库若缺少此权限，先用新版 `admin sync-apis --dry-run` 审核接口差异，确认后执行 `admin sync-apis`，再按上游[登记脚本](https://cnb.cool/ani-stack/ani-governance/-/blob/b2f38585e5f93d69c82677ef9f877ece0cbf1ca3/scripts/ops/sql/register-vm-image-permissions.sql)补接口和权限关联。单独审查[租户授权脚本](https://cnb.cool/ani-stack/ani-governance/-/blob/b2f38585e5f93d69c82677ef9f877ece0cbf1ca3/scripts/ops/sql/grant-vm-image-tenant-permissions.sql)的影响范围，它同时涉及管理员模板和已有租户管理员。Chart 不自动变更存量租户授权。
+
 迁移账号持有本库 DDL 和首次初始化权限；运行账号只持有业务表/序列的必要 DML 权限，
 后续迁移新增表的授权也需明确。不可把超级用户或迁移账号放进 Deployment。
 数据库权限和 Atlas 显式迁移规则见 [部署说明](../../docs/deployment.md)。
@@ -108,8 +110,7 @@ Model 启用该身份和 RPC 的要求见
 
 server/admin 的编译版本以 `go.mod` 和 Dockerfile 为准；服务及 admin runtime 使用
 distroless，无 shell。数据库迁移 Job 与其他业务统一：先由 Gov server 镜像的 `initContainer: export-migrations`
-将内置 SQL 和 `atlas.sum` 导出到内存卷 `/work/migrations`，再由公共 `arigaio/atlas` 主容器按上游 `database/atlas.hcl` 渲染实际运行角色后运行 `/atlas migrate apply`
-（仅用 ConfigMap 保存上游 HCL，实际角色参数通过环境变量传入，不复制业务 SQL，不再要求 Gov 专用 Atlas 镜像）。
+将 `atlas.hcl` 和包含 SQL、`atlas.sum` 的 `migrations/` 目录导出到 `/work`。Atlas 使用镜像中的配置和 Hook 注入的角色执行迁移。迁移完成后，原配额初始化容器继续读取 ConfigMap 中的 `quota-catalog.sql`。
 全新安装从第一份 SQL 开始，Atlas 执行记录统一位于 `public`；后续重跑、升级及失败续装使用同一入口，不转换旧记录或补做历史乱序迁移。
 
 离线材料包含业务镜像、公共 Atlas、PostgreSQL 客户端及平台 Valkey 镜像，并配置节点到离线仓库的信任。

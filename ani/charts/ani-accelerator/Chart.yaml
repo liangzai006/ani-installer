@@ -3,4 +3,4 @@ name: ani-accelerator
 description: ANI Accelerator API with Atlas database migrations and optional GPU provider
 type: application
 version: 0.1.1
-appVersion: main-10b0221-atlas
+appVersion: atlas-10b02211-012a59931a

@@ -17,7 +17,9 @@
   adapter 使用 `ani-inference-gateway.ani.internal` 客户端证书通过 Inference gRPC
   `CheckInferenceAccess` 做动态 AK 校验。Higress Chart 已安装配套的 `ani-inference-ext-auth` 插件。
 
-当前流程由本 Chart 的前置 Hook 执行迁移 Job：业务新镜像通过 `initContainer: export-migrations` 将内置 `migrations/*.sql` 与 `atlas.sum` 导出到内存卷 `/work/migrations`，再由统一的 `arigaio/atlas` 主容器按上游 `database/atlas.hcl` 渲染实际运行角色后运行 `/atlas migrate apply`（仅用 ConfigMap 保存上游 HCL，实际角色参数通过环境变量传入，不复制业务 SQL），凭据从 `ATLAS_DATABASE_URL` 注入。全新安装从第一份 SQL 开始，重跑、升级、跨版本升级和失败续装由 Atlas 根据自身记录处理，不转换旧迁移记录，不另建安装 Task。KK 从已安装的 Resource 服务、命名空间和节点回填镜像运行接口参数。
+前置 Hook 运行业务镜像的 `export-migrations /work`，导出 `/work/atlas.hcl` 以及包含 SQL 和 `atlas.sum` 的 `/work/migrations/`。Atlas 校验迁移后按镜像提供的配置执行，连接和运行角色由 Hook 注入。全新安装从第一份 SQL 开始，重跑、升级、跨版本升级和失败续装由 Atlas 根据自身记录处理，不转换旧迁移记录，不另建安装 Task。KK 从已安装的 Resource 服务、命名空间和节点回填镜像运行接口参数。
+
+迁移 `20261212022811` 新增操作交接记录和运行时绑定退役时间。对结果快照能确认已停止、更新成功且尚未设置过期时间的同步更新回执，按完成和创建时间中的较晚值计算 24 小时保留期。运行中及状态不明的回执保持不变。
 
 平台已有卷挂载使用 Resource 的 StorageRuntime。KK 从实际
 `Service/ani-resource-grpc` 的 `storage-runtime` 端口生成

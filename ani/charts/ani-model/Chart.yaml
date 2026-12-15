@@ -3,4 +3,4 @@ name: ani-model
 description: ANI model catalog, storage URL and Kubernetes import controller
 type: application
 version: 0.1.3
-appVersion: main-9a1f17a-retain-atlas
+appVersion: atlas-ba7a4671-31f2c1690a

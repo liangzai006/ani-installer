@@ -66,7 +66,7 @@ if [ "$result" -eq 0 ]; then
     -f /database/migration-preflight.sql > /dev/null 2>> "$diagnostic" || result=$?
 fi
 if [ "$result" -eq 0 ]; then
-  /tools/atlas migrate apply --config file:///database/atlas.hcl --env app --tx-mode file --allow-dirty \
+  /tools/atlas migrate apply --config file:///materials/atlas.hcl --env app --tx-mode file --allow-dirty \
     --format '{{ printf "from=%s target=%s\n" .Current .Target }}{{ range .Applied }}{{ printf "version=%s\n" .Version }}{{ end }}{{ if .Error }}{{ printf "result=failed reason=DATABASE_EXECUTION_FAILED\n" }}{{ else }}{{ printf "result=completed\n" }}{{ end }}' \
     2>> "$diagnostic" || result=$?
 fi

@@ -23,7 +23,7 @@ spec:
       initContainers:
         - name: export-migrations
           image: {{ include "ani-common.registryImage" (dict "root" . "image" (include "ani-kb.image" .Values.image)) | quote }}
-          command: ["sh", "-ec", "cp -R /app/migrations/. /migrations/"]
+          command: ["sh", "-ec", "cp -R /app/atlas.hcl /app/migrations /work/"]
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -31,16 +31,20 @@ spec:
               drop: [ALL]
           volumeMounts:
             - name: migrations
-              mountPath: /migrations
+              mountPath: /work
             - name: tmp
               mountPath: /tmp
       containers:
         - name: migrate
           image: {{ include "ani-common.registryImage" (dict "root" . "image" (include "ani-kb.image" .Values.atlasImage)) | quote }}
-          command: ["/atlas"]
-          args: ["migrate", "apply", "--dir", "file:///migrations", "--url", "$(DATABASE_DSN)", "--revisions-schema", "atlas_kb", "--exec-order", "linear", "--tx-mode", "file", "--lock-timeout", "120s", "--allow-dirty"]
+          workingDir: /work
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              /atlas migrate validate --dir file://migrations
+              exec /atlas migrate apply --config file:///work/atlas.hcl --env app --tx-mode file --allow-dirty
           env:
-            - name: DATABASE_DSN
+            - name: ATLAS_DATABASE_URL
               valueFrom:
                 secretKeyRef:
                   name: ani-kb-migration
@@ -54,7 +58,7 @@ spec:
               drop: [ALL]
           volumeMounts:
             - name: migrations
-              mountPath: /migrations
+              mountPath: /work
               readOnly: true
             - name: tmp
               mountPath: /tmp

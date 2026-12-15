@@ -3,7 +3,7 @@ global:
   namespaceRewrite: {}
 clusterID: ''
 images:
-  service: docker.changqingyun.cn/ani/ani-modeldev-service:main-658066c-atlas
+  service: docker.changqingyun.cn/ani/ani-modeldev-service:atlas-e9e07571-39f59a0078
   webhook: docker.changqingyun.cn/ani/ani-modeldev-webhook:main-658066c
   step: docker.changqingyun.cn/ani/ani-modeldev-step:main-658066c
   pullPolicy: IfNotPresent

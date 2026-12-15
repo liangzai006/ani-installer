@@ -42,7 +42,7 @@ app.kubernetes.io/component: server
 {{- end -}}
 
 {{- define "ani-governance.rpcDiscoveryEnabled" -}}
-{{- if or (include "ani-governance.quotaEnabled" .) (and .Values.downstream.observability.enabled (hasPrefix "discovery:" .Values.downstream.observability.address)) (and .Values.downstream.accelerator.enabled (hasPrefix "discovery:" .Values.downstream.accelerator.address)) -}}true{{- end -}}
+{{- if or (include "ani-governance.quotaEnabled" .) (and .Values.downstream.model.enabled (hasPrefix "discovery:" .Values.downstream.model.address)) (and .Values.downstream.observability.enabled (hasPrefix "discovery:" .Values.downstream.observability.address)) (and .Values.downstream.accelerator.enabled (hasPrefix "discovery:" .Values.downstream.accelerator.address)) -}}true{{- end -}}
 {{- end -}}
 
 {{- define "ani-governance.runtimeEnv" -}}
@@ -172,8 +172,6 @@ app.kubernetes.io/component: server
 {{- if .Values.downstream.inference.enabled }}
 - name: ANI_INFERENCE_PROMETHEUS_URL
   value: {{ .Values.downstream.inference.prometheusURL | default .Values.platformComponents.prometheusURL | quote }}
-- name: ANI_INFERENCE_RUNTIME_NAMESPACE
-  value: {{ .Values.downstream.inference.runtimeNamespace | quote }}
 - name: ANI_INFERENCE_INVOCATION_ENDPOINT
   value: {{ .Values.downstream.inference.invocationEndpoint | quote }}
 - name: ANI_INFERENCE_ADDR

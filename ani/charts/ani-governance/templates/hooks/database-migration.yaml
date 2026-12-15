@@ -11,8 +11,6 @@ metadata:
     helm.sh/hook-weight: "-11"
     helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
 data:
-  atlas.hcl: |
-{{ .Files.Get "database/atlas.hcl" | indent 4 }}
   quota-catalog.sql: |
 {{ .Files.Get "database/20261103_quota_catalog_cpu_mem_storage.sql" | indent 4 }}
 ---
@@ -49,7 +47,7 @@ spec:
           command:
             - /app/bin/server
             - export-migrations
-            - /work/migrations
+            - /work
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -73,7 +71,7 @@ spec:
           args:
             - |
               /atlas migrate validate --dir file://migrations
-              exec /atlas migrate apply --config file:///atlas-config/atlas.hcl --env app --tx-mode file --allow-dirty
+              exec /atlas migrate apply --config file:///work/atlas.hcl --env app --tx-mode file --allow-dirty
           env:
             - name: ATLAS_DATABASE_URL
               valueFrom:
@@ -89,9 +87,6 @@ spec:
             - name: ATLAS_NO_UPDATE_NOTIFIER
               value: "1"
           volumeMounts:
-            - name: atlas-config
-              mountPath: /atlas-config
-              readOnly: true
             - name: migrations
               mountPath: /work
               readOnly: true

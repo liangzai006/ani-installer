@@ -1,6 +1,6 @@
 # ANI Accelerator Chart
 
-本 Chart 沿用 KK3.1 Accelerator Module/Task 安装。源码对应 CNB `ani-stack/ani-accelerator-service` 的 `10b02211ff75d0e3180a3e49e9049a18a8bf86a8`，业务镜像为 `docker.changqingyun.cn/ani/ani-accelerator-service:main-10b0221-atlas`。固定默认值保存在 Chart，现场 Registry 由 KK 原有配置传入。
+本 Chart 沿用 KK3.1 Accelerator Module/Task 安装。业务镜像需支持将 `atlas.hcl` 和迁移目录同时导出。固定默认值保存在 Chart，现场 Registry 由 KK 原有配置传入。
 
 ## 安装和迁移
 
@@ -15,7 +15,7 @@ Hook 顺序：
 
 全新安装读取现有业务镜像 `export-migrations` 导出的完整目录 `phase2/migrations`：10 份上游原始 SQL 和上游原 `atlas.sum`。业务迁移只调用一次 `atlas migrate apply`，从 B0 顺序执行到 F（`20261208024724`），每份 SQL 分别提交并记录进度。
 
-安装只导出和执行固定材料，不临时 hash、裁剪 SQL 或按数量迁移。HCL 和会话预检 SQL 从同一上游提交同步到 `database/`，通过只读 ConfigMap 挂载；业务 SQL 仍来自业务镜像。
+安装只导出和执行固定材料，不临时 hash、裁剪 SQL 或按数量迁移。业务镜像将 `atlas.hcl` 导出到 `/materials/atlas.hcl`。会话预检 SQL 和输入文件继续由只读 ConfigMap 挂载。
 
 `database/inputs` 中两份 ASCII 输入由上游 GPU/集群身份工具在独立的真实空库准备：同名数据库、PostgreSQL 17.11、B0 与 D13 真实状态。没有使用上游 `testdata` 样例。输入只描述全新空库；D10/D14 仍由上游 SQL 对实际源行、版本与结构进行核对。已有历史数据的旧序列接管须按上游运维流程另行准备，安装器不猜测映射或跳过转换。
 

@@ -127,6 +127,20 @@ app.kubernetes.io/component: migration
 {{- end -}}
 
 {{- define "ani-inference.runtimeEnv" -}}
+- name: POD_NAMESPACE
+  valueFrom:
+    fieldRef:
+      fieldPath: metadata.namespace
+- name: POD_UID
+  valueFrom:
+    fieldRef:
+      fieldPath: metadata.uid
+- name: POD_IP
+  valueFrom:
+    fieldRef:
+      fieldPath: status.podIP
+- name: ANI_SERVER_SHUTDOWN_TIMEOUT
+  value: 10s
 - name: ANI_SERVER_GRPC_ADDR
   value: {{ printf "0.0.0.0:%d" (int .Values.service.grpcPort) | quote }}
 - name: ANI_SERVER_GRPC_TIMEOUT

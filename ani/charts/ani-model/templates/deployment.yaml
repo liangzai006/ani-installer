@@ -14,7 +14,9 @@ spec:
       labels:
         {{- include "ani-model.labels" . | nindent 8 }}
     spec:
+      terminationGracePeriodSeconds: 45
       serviceAccountName: ani-model-service
+      automountServiceAccountToken: true
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       {{- with .Values.image.pullSecrets }}
@@ -26,6 +28,20 @@ spec:
           image: {{ include "ani-common.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-model.image" .))) | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: POD_UID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.uid
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: ANI_SERVER_SHUTDOWN_TIMEOUT
+              value: 10s
             - name: ANI_SERVER_GRPC_ADDR
               value: 0.0.0.0:19090
             - name: ANI_SERVER_GRPC_TIMEOUT
@@ -149,6 +165,13 @@ spec:
               mountPath: /var/run/ani-storage-ca
               readOnly: true
           {{- end }}
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: admin
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 12
           readinessProbe:
             httpGet:
               path: /readyz

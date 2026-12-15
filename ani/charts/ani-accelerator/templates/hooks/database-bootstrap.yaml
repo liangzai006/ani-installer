@@ -61,8 +61,6 @@ data:
 {{ .Files.Get "database/bootstrap.sh" | indent 4 }}
   migrate.sh: |
 {{ .Files.Get "database/migrate.sh" | indent 4 }}
-  atlas.hcl: |
-{{ .Files.Get "database/atlas.hcl" | indent 4 }}
   migration-preflight.sql: |
 {{ .Files.Get "database/migration-preflight.sql" | indent 4 }}
   gpu-input.json: |
@@ -191,8 +189,6 @@ spec:
                 path: bootstrap.sh
               - key: migrate.sh
                 path: migrate.sh
-              - key: atlas.hcl
-                path: atlas.hcl
               - key: migration-preflight.sql
                 path: migration-preflight.sql
               - key: gpu-input.json

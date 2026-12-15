@@ -17,8 +17,9 @@ spec:
         {{- include "ani-inference.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: runtime
     spec:
+      terminationGracePeriodSeconds: 45
       serviceAccountName: {{ include "ani-inference.serviceAccountName" . }}
-      automountServiceAccountToken: true
+      automountServiceAccountToken: false
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       {{- with .Values.imagePullSecrets }}
@@ -96,6 +97,9 @@ spec:
             {{- toYaml . | nindent 12 }}
           {{- end }}
           volumeMounts:
+            - name: control-api
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
             - name: lws-webhook-tls
               mountPath: /var/run/secrets/inference-lws-webhook
               readOnly: true
@@ -166,6 +170,22 @@ spec:
               readOnly: true
         {{- end }}
       volumes:
+        - name: control-api
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3600
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+              - downwardAPI:
+                  items:
+                    - path: namespace
+                      fieldRef:
+                        fieldPath: metadata.namespace
         - name: lws-webhook-tls
           secret:
             secretName: {{ include "ani-inference.fullname" . }}-lws-webhook-tls
