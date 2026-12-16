@@ -101,7 +101,8 @@ spec:
   storage:
     # 使用 --with-local-storage ceph 时，填写实际空数据盘。
     ceph:
-      replicaSize: 1
+      # 留空时按存储节点数自动确定，最多 3 副本。
+      # replicaSize: 3
       makeDefaultStorageClass: true
       nodes:
       - name: node1
