@@ -24,6 +24,7 @@ type ServerOptions struct {
 	Output  io.Writer
 }
 type Server struct {
+	scale         *scaleOutController
 	opts          ServerOptions
 	probeMu       sync.Mutex
 	mu            sync.Mutex
@@ -63,6 +64,7 @@ func NewServer(opts ServerOptions) (*Server, error) {
 			return nil, err
 		}
 	}
+	s.scale = newScaleOutController(s)
 	return s, nil
 }
 
@@ -188,6 +190,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/nodes/parse", parseNodeAddresses)
 	mux.HandleFunc("POST /api/v1/storage/disks", s.probeHosts(storageDisks))
 	mux.HandleFunc("POST /api/v1/network/interfaces", s.probeHosts(networkInterfaces))
+	s.scale.routes(mux)
 	if ui, err := uiHandler(); err == nil {
 		mux.Handle("GET /", ui)
 	}

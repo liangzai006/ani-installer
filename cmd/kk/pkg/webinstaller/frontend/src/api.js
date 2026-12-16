@@ -112,3 +112,40 @@ export function errorMessage(error) {
   const base = errors[error.code] || error.code;
   return error.reason ? `${base}（${error.reason}）` : base;
 }
+
+const scaleRunPath = (id) => "/scale-out/runs/" + encodeURIComponent(id);
+
+Object.assign(api, {
+  clusterStatus: () => request("GET", "/cluster/status"),
+  saveScaleOutBaseline: (payload) => request("POST", "/scale-out/baseline", payload),
+  validateScaleOut: (payload) => request("POST", "/scale-out/validate", payload),
+  startScaleOut: (payload) => request("POST", "/scale-out/runs", payload),
+  getScaleOutRun: (id) => request("GET", scaleRunPath(id)),
+  resumeScaleOut: (id) => request("POST", scaleRunPath(id) + "/resume"),
+  stopScaleOut: (id) => request("POST", scaleRunPath(id) + "/stop"),
+  scaleOutLogs: (id, step, offset, signal) => request("GET",
+    scaleRunPath(id) + "/steps/" + encodeURIComponent(step) + "/logs?offset=" + (offset || 0), undefined, signal),
+  scaleOutEvents: (id) => new EventSource(base + scaleRunPath(id) + "/events"),
+});
+
+Object.assign(messages, {
+  scale_identity: "集群名称、UID 或 Kubernetes 版本与基线不一致",
+  scale_inventory: "存量节点、角色或内网地址与集群不一致，请核对基线",
+  scale_duplicate: "节点名或 IP 无效，或与已有节点重复",
+  scale_gpu: "请选择支持的加速卡类型",
+  scale_roles: "新增节点仅支持 Worker、Control Plane 和 Etcd，GPU 需要 Kubernetes 节点",
+  scale_labels: "节点标签无效，请通过角色选项指定节点角色",
+  scale_etcd_external: "当前集群未使用 KubeKey 管理 Etcd",
+  scale_even_etcd: "新增 Etcd 后的成员总数必须为奇数",
+  scale_ceph_changed: "基线存储与线上 Ceph 不一致，禁止删除或替换存量盘",
+  scale_ceph: "仅可追加未纳管的整盘，请核对存量拓扑、节点和设备路径",
+  scale_empty: "请至少新增一台节点或一块 Ceph 裸盘",
+});
+Object.assign(errors, {
+  scale_identity: messages.scale_identity,
+  scale_locked: "执行阶段已经开始，请从上次失败的步骤继续扩容",
+  scale_baseline: "请先导入与当前集群一致的 cluster.yaml",
+  scale_resume: "无法续跑，请核对原始请求、集群身份及离线材料",
+  scale_inactive: "当前没有可停止的扩容任务",
+  scale_failed: "扩容执行失败，请查看步骤日志",
+});

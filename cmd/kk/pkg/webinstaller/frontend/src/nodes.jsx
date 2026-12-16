@@ -36,7 +36,7 @@ export function roleNodeNames(entries) {
   });
 }
 
-export function NodeEditor({ node, copyFrom, open, names, onCancel, onSave }) {
+export function NodeEditor({ node, copyFrom, open, names, title, onCancel, onSave }) {
   const [form] = Form.useForm();
   useEffect(() => {
     if (open) {
@@ -57,7 +57,7 @@ export function NodeEditor({ node, copyFrom, open, names, onCancel, onSave }) {
   }, [open, node, copyFrom]);
   return (
     <Modal
-      title={node ? "编辑节点（Edit Node）" : copyFrom ? "复制节点（Copy Node）" : "添加节点（Add Node）"}
+      title={title || (node ? "编辑节点（Edit Node）" : copyFrom ? "复制节点（Copy Node）" : "添加节点（Add Node）")}
       open={open}
       width={650}
       okText="保存节点"
