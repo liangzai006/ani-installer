@@ -1,6 +1,6 @@
 # ANI ModelDev Chart
 
-由 KubeKey 3.1 的 ModelDev Module/Task 安装。主服务基于 CNB `ani-stack/ani-modeldev-service` 的 `e9e07571aa34d749cc70e33822d76a6607ad5f10`，包含本地 Atlas 材料导出改动。KK 将现场 Harbor 中同一份 `images.service` 摘要传给迁移 Job 和 Deployment。Webhook、step、importer、训练镜像及编译材料沿用 `658066c` 批次。完整顺序与材料说明见 [ModelDev 接入说明](../../modeldev-integration.md)。
+由 KubeKey 3.1 的 ModelDev Module/Task 安装。主服务和 Webhook 基于 CNB `ani-stack/ani-modeldev-service` 的 `601df5400596d583ff4cb0638edd7cbecea00ada`，与原生准入策略一起读取租户 Namespace 的 `ani.io/resource-tenant-id`。KK 将现场 Harbor 中同一份 `images.service` 摘要传给迁移 Job 和 Deployment。step、importer、训练镜像及编译材料沿用 `658066c` 批次。完整顺序与材料说明见 [ModelDev 接入说明](../../modeldev-integration.md)。
 
 本 Chart 管理服务、服务端和客户端 Certificate。专用库、账号、凭据和表结构迁移已收进本 Chart，由前置 Hook 复用公共 Atlas 镜像；原独立 `ani-modeldev-schema` Release 不再执行。KK 在安装本 Chart 前，由同一个 Job 编译并发布四套 KFP 模板。发布脚本会校验 KFP 中的版本，重跑时复用与本次 IR 匹配的登记。KK 随后生成平台与服务配置，将 ConfigMap 引用传入 Chart。部署配置的 Pipeline/Version ID 留空。Webhook 和它的证书由相邻的 `ani-modeldev-webhook` Chart 管理。
 

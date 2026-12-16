@@ -1,0 +1,66 @@
+{{- if .Values.hasDenglinNodes }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ani-dl-gpu-exporter
+  namespace: {{ .Values.metricsNamespace }}
+  labels:
+    release: ani-metrics
+spec:
+  namespaceSelector:
+    matchNames:
+      - {{ .Release.Namespace }}
+  selector:
+    matchLabels:
+      {{- include "dl-gpu-exporter.selectorLabels" (index .Subcharts "dl-gpu-exporter") | nindent 6 }}
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+      scrapeTimeout: 10s
+      honorLabels: true
+      relabelings:
+        - action: replace
+          sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: ani_node_name
+        - action: replace
+          targetLabel: ani_cluster_id
+          replacement: {{ .Values.clusterID | quote }}
+      metricRelabelings:
+        - action: keep
+          sourceLabels:
+            - __name__
+          regex: dl_(gpu_total_mem|gpu_used_mem|gpu_container_allocated|mig_total_mem|mig_used_mem|mig_mem_container_allocated)
+        - action: replace
+          sourceLabels:
+            - __name__
+            - gpu_id
+          regex: 'dl_(gpu_total_mem|gpu_used_mem|gpu_container_allocated|mig_total_mem|mig_used_mem|mig_mem_container_allocated);(.+)'
+          targetLabel: device_uid
+          replacement: '$2'
+        - action: replace
+          targetLabel: adapter_id
+          replacement: denglin-ks38-v1
+        - action: replace
+          sourceLabels:
+            - __name__
+          regex: dl_gpu_.*
+          targetLabel: device_kind
+          replacement: PHYSICAL_DEVICE
+        - action: replace
+          sourceLabels:
+            - __name__
+          regex: dl_mig_.*
+          targetLabel: device_kind
+          replacement: FIXED_PARTITION_DEVICE
+        - action: replace
+          targetLabel: ani_cluster_id
+          replacement: {{ .Values.clusterID | quote }}
+        {{- range .Values.acceleratorNodes }}
+        - action: replace
+          sourceLabels: [ani_node_name]
+          regex: {{ regexQuoteMeta .name | quote }}
+          targetLabel: ani_node_uid
+          replacement: {{ .uid | quote }}
+        {{- end }}
+{{- end }}

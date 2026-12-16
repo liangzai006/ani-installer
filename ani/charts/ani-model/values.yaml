@@ -28,7 +28,7 @@ migration:
       memory: 256Mi
 image:
   repository: docker.changqingyun.cn/ani/model-service
-  tag: atlas-ba7a4671-31f2c1690a
+  tag: v1.8.0-rc.2
   digest: ''
   pullPolicy: IfNotPresent
   pullSecrets: []
@@ -78,7 +78,7 @@ storage:
 import:
   jobImage:
     repository: docker.changqingyun.cn/ani/model-import-worker
-    tag: main-ba7a4671-7e009fcdfc
+    tag: v1.8.0-rc.2
     digest: ''
   storageClass: ''
   providerSecret: ''

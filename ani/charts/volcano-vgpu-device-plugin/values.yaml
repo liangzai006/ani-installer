@@ -5,6 +5,17 @@ global:
 
 namespace: kube-system
 
+# KK installs NFD. NVIDIA's standalone chart runs only GPU Feature Discovery.
+gpu-feature-discovery:
+  fullnameOverride: ani-nvidia
+  nfd:
+    enabled: false
+  image:
+    repository: docker.changqingyun.cn/kubercon/k8s-device-plugin
+  runtimeClassName: nvidia
+  tolerations:
+    - operator: Exists
+
 image:
   repository: docker.io/projecthami/volcano-vgpu-device-plugin
   # Overrides the image tag whose default is the chart appVersion
@@ -143,8 +154,14 @@ hostPaths:
 # Node selector
 nodeSelector: {}
 
-# Affinity
-affinity: {}
+# GFD publishes the product label after discovering an NVIDIA GPU.
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: nvidia.com/gpu.product
+              operator: Exists
 
 # Tolerations for the pod
 tolerations:

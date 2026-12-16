@@ -1,0 +1,10 @@
+{{- $files := .Files -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dl-gpu-exporter-configmap
+  labels:
+    {{- include "dl-gpu-exporter.labels" . | nindent 4 }}
+data:
+  dl-gpu-exporter.json: |
+    {{- $files.Get "gpu-exporter-config/gpu-exporter-config.json" | nindent 4 }}

@@ -15,12 +15,6 @@ func ApplyResourceConfig(values map[string]interface{}, site api.ANIConfig) {
 	if site.Resource.MediaNamespaces != nil {
 		governance["mediaNamespaces"] = site.Resource.MediaNamespaces
 	}
-	if enabled := site.Resource.Instance.Enabled; enabled != nil {
-		governance["instanceEnabled"] = *enabled
-	}
-	if enabled := site.Resource.VM.Enabled; enabled != nil {
-		governance["vmEnabled"] = *enabled
-	}
 	runtime := resourceConfigMap(values, "runtime")
 	vm := resourceConfigMap(resourceConfigMap(runtime, "vm"), "Service")
 	if servers := site.Resource.VM.DefaultDNSServers; servers != nil {

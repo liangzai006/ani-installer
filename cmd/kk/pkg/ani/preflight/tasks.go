@@ -74,8 +74,7 @@ func (a *CheckANIInputs) Execute(rt connector.Runtime) error {
 	}
 	var resource struct {
 		ImageRuntime struct {
-			Enabled bool `json:"enabled"`
-			Port    int  `json:"port"`
+			Port int `json:"port"`
 		} `json:"imageRuntime"`
 		Runtime struct {
 			Configuration struct {
@@ -156,8 +155,8 @@ func (a *CheckANIInputs) Execute(rt connector.Runtime) error {
 		return err
 	}
 	_, resourcePort, err := net.SplitHostPort(modeldev.Resource.Endpoint)
-	if err != nil || !resource.ImageRuntime.Enabled || resourcePort != fmt.Sprint(resource.ImageRuntime.Port) {
-		return fmt.Errorf("ModelDev Resource endpoint must use the enabled Resource image runtime port")
+	if err != nil || resourcePort != fmt.Sprint(resource.ImageRuntime.Port) {
+		return fmt.Errorf("ModelDev Resource endpoint must use the Resource image runtime port")
 	}
 	if modeldev.KFP.CA.Namespace != "kubeflow" || modeldev.KFP.CA.ConfigMap != "ani-kfp-ca" {
 		return fmt.Errorf("ModelDev KFP CA must reference the CA ConfigMap prepared by KFP")

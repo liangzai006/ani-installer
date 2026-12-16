@@ -39,7 +39,7 @@ func (a *PrepareInferenceTenants) Execute(rt connector.Runtime) error {
 }
 
 func PrepareExistingInferenceTenants(ctx context.Context, client kubernetes.Interface) error {
-	namespaces, err := client.CoreV1().Namespaces().List(ctx, metav1.ListOptions{LabelSelector: "network.ani.io/managed-by=ani-network-service,network.ani.io/tenant-id", FieldSelector: "status.phase=Active"})
+	namespaces, err := client.CoreV1().Namespaces().List(ctx, metav1.ListOptions{LabelSelector: "network.ani.io/managed-by=ani-network-service,ani.io/resource-tenant-id", FieldSelector: "status.phase=Active"})
 	if err != nil || len(namespaces.Items) == 0 {
 		return err
 	}

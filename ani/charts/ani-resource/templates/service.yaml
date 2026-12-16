@@ -15,18 +15,12 @@ spec:
     - name: admin
       port: {{ .Values.service.adminPort }}
       targetPort: admin
-    {{- if .Values.imageRuntime.enabled }}
     - name: image-runtime
       port: {{ .Values.imageRuntime.port }}
       targetPort: image-runtime
-    {{- end }}
-    {{- if and .Values.storageRuntime.enabled .Values.governance.enabled .Values.governance.instanceEnabled }}
     - name: storage-runtime
       port: {{ .Values.storageRuntime.port }}
       targetPort: storage-runtime
-    {{- end }}
-    {{- if and .Values.governance.enabled (or .Values.governance.instanceEnabled .Values.governance.vmEnabled) }}
     - name: terminal
       port: {{ .Values.governance.terminalPort }}
       targetPort: terminal
-    {{- end }}

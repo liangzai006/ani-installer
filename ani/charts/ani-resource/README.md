@@ -1,30 +1,32 @@
 # ANI Resource Chart
 
-## Governance composition
+## Resource installation
 
-With `governance.enabled`, the installer starts Resource in `full` mode.
+KK runs Resource in `full` mode with both Instance and VM support.
+Before upgrading an existing site, follow the [Namespace migration procedure](https://cnb.cool/ani-stack/ani-resource-service/-/blob/036c794f61495fd8a45cd8232695254cbc6dfcd0/deploy/kubernetes/README.md).
+The admission policies read `ani.io/resource-tenant-id` on tenant Namespaces.
+VM ServiceAccounts retain their network identity. Resource sets
+`denglinai.com/webhook=ignore` when creating a tenant Namespace.
 During tenant opening, Resource creates the `workload` ServiceAccount and
 the namespaced permissions for instances, image pulls, VM image uploads and
 network access. The Chart supplies the provisioner's RBAC and admission policies.
 For tenants created after installation, grant the additional storage and VM
 permissions manually as described below.
 For existing LEGACY tenants, apply the upstream instance Role and RoleBinding in the
-managed instance namespace. [Resource instance RBAC](https://cnb.cool/ani-stack/ani-resource-service/-/blob/194ef89cc6f88c98dd3d942032d0446dde44a69e/deploy/rbac/instance/README.md)
+managed instance namespace. [Resource instance RBAC](https://cnb.cool/ani-stack/ani-resource-service/-/blob/036c794f61495fd8a45cd8232695254cbc6dfcd0/deploy/rbac/instance/README.md)
 
 Leave `runtime.instance.Service.ServiceAccount` at `workload` for this flow.
 Setting another name requires an existing account in each tenant namespace.
 The explicit `governance.tenantNamespaces` list supplies additional static
-permissions. Setting `governance.enabled` to false selects compute-only mode.
+permissions.
 
-Before opting in, create `governance.runtimeSecret` with a complete Resource
-`config.yaml` (including server, Network, and enabled Image configuration).
-If `instanceEnabled` or `vmEnabled` is set, it must also contain the
-corresponding `instance.json` or `vm.json`. Supply all private keys, Harbor
-credentials, keyring and CA files referenced by the configuration as additional
-keys in the same Secret. They are copied to `/run/ani-resource/<key>` as
+KK prepares `governance.runtimeSecret` with `config.yaml`, `instance.json`
+and `vm.json`. It sets `image.enabled` to `true` in the runtime configuration
+for image initialization. The same Secret holds private keys, Harbor
+credentials, the keyring and CA files. They are copied to `/run/ani-resource/<key>` as
 regular mode-0600 files. `database.dsn` and `compute.json` are reserved names.
-Do not put secrets in Helm values. When Instance is enabled, Image runtime and
-`governance.clientTlsSecret` (with `ca.crt`, `tls.crt`, `tls.key`) are required.
+Do not put secrets in Helm values. The client certificate Secret
+`governance.clientTlsSecret` must contain `ca.crt`, `tls.crt` and `tls.key`.
 Instance/VM use `/run/ani-resource/database.dsn` and the same cluster UUID as
 Compute. Set the configured terminal listener to `governance.terminalPort`.
 Changes to copied Secrets require a controlled rollout.
@@ -37,10 +39,10 @@ installation and upgrade; it does not assume `ani-` or `robot$`.
 `runtime.vm.Service.DefaultDNSServers`; omission retains the previous installer's
 default `[114.114.114.114]`. Set this list to the site's VM DNS servers.
 
-`storageRuntime.enabled` exposes the Inference volume-reference API on
-`service.name:storageRuntime.port` (default `ani-resource-grpc:19095`) when
-Governance and Instance are enabled. The listener reuses the existing server
-certificate and CA under `/service-identity`; Inference uses its
+Resource exposes the Inference volume-reference API on
+`service.name:storageRuntime.port` (default `ani-resource-grpc:19095`).
+The listener reuses the existing server certificate and CA under
+`/service-identity`. Inference uses its
 `ani-inference-service` client identity. Package the Resource binary containing
 the storage runtime and volume-reference schema: the existing compute migration
 Hook applies `20261210104134_inference_volume_references.sql` with the configured runtime role.
@@ -65,7 +67,7 @@ skipped. Run the script again if the tenant namespace is recreated.
 
 ## Database initialization
 
-In Governance mode, Helm runs the compute (including Instance/VM), network,
+Helm runs the compute (including Instance/VM), network,
 image and central (Sandbox) Atlas targets as ordered pre-install and pre-upgrade hooks. On initial install,
 an additional hook initializes the Image platform project after those migrations.
 The 3.1 migration now also runs this idempotent hook on pre-upgrade, so a failed
@@ -77,8 +79,11 @@ in the PostgreSQL namespace and mounts its existing administrator Secret. It
 merges Network/Image DSNs into the existing runtime Secret without changing
 signing/encryption keys or other fields. The remaining Resource preparation
 supplies non-database persistent identities and runtime inputs.
-The service image exports the upstream `atlas.hcl` and raw migration directories.
-The existing Hook validates their checksums and applies each target using its
+The Chart carries the upstream `atlas.hcl`, SQL, and `atlas.sum` files from
+[Resource v1.8.0-rc.2](https://cnb.cool/ani-stack/ani-resource-service/-/tree/512e0632b7bb105aa7c80e7ff411d17774aa8ae6).
+When updating Resource, refresh these files together under `files/atlas`.
+The migration Hooks mount them read-only from an immutable ConfigMap. Atlas
+validates the original checksums and applies each target using its
 configured owner DSN and runtime role. The compute and central targets retain
 the existing shared compute database and use separate Atlas revision schemas;
 network and image retain their dedicated databases. Source schema changes are
@@ -86,37 +91,24 @@ versioned SQL supplied by Resource; the retired Go migration flags are not invok
 For a rolling upgrade from pre-resize Resource, the old replicas can write CREATE
 records after the compute migration. Once those replicas have exited and before
 opening the instance API, apply the upstream idempotent SQL to the compute database.
-[Resource resize backfill](https://cnb.cool/ani-stack/ani-resource-service/-/blob/194ef89cc6f88c98dd3d942032d0446dde44a69e/scripts/ops/sql/backfill-instance-resize-current-compute.sql)
+[Resource resize backfill](https://cnb.cool/ani-stack/ani-resource-service/-/blob/036c794f61495fd8a45cd8232695254cbc6dfcd0/scripts/ops/sql/backfill-instance-resize-current-compute.sql)
 
 Successful hook resources are cleaned up; failed hooks remain for inspection.
 The Chart prepares the owner and runtime Secrets before its schema Hooks run.
 Do not put owner credentials in the runtime Secret. A ready Pod does not verify
 tenant provisioning, authorization, or instance and VM operations.
 
-## Compute composition
+## Runtime identity
 
-The installer supplies two explicit image references: the Resource service
-image (using its own entrypoint) and the already packaged PostgreSQL image used
-for file-copy utilities and the compute-only migration privilege check. The server
-runs as UID/GID 65532 with a read-only
-root filesystem, no Kubernetes token, and no Role or ClusterRole.
+The server runs as UID/GID 65532 with a read-only root filesystem and
+uses the ServiceAccount named by `governance.serviceAccountName`.
+The database migration hooks run before the Deployment starts.
 
-For a compute-only initial installation, the Chart runs a pre-install hook Job.
-The existing Job first applies the compute Atlas target; a subsequent
-container in the same Job revokes Instance privileges and checks the restricted
-runtime's Compute access. The hook succeeds only after both steps succeed, then
-Helm cleans up the Job and its temporary SQL ConfigMap. If migration or privilege
-recovery fails, inspect the retained hook and verify database privileges before
-retrying: the first step may have already granted Instance access. Existing
-compute-only releases do not replay this migration on upgrade because the
-compute target would re-grant Instance access; upgrades therefore do not apply
-new Compute migrations automatically. Server startup never implicitly migrates.
-
-`database.runtimeSecret` contains the restricted account DSN under
+`database.runtimeSecret` contains the runtime account DSN under
 `database.runtimeDSNKey`. `database.migrationSecret` contains the owner DSN under
 `database.migrationDSNKey`; the running Deployment never mounts that Secret.
-`database.runtimeRole` must identify the same restricted role as the runtime
-DSN. `compute.clusterID` is the stable nonzero platform cluster UUID; it must
+`database.runtimeRole` must identify the same role as the runtime
+DSN. `compute.clusterID` is the stable nonzero platform cluster UUID and must
 match Governance’s registration.
 
 Resource rejects symlinked and group-readable private configuration files.

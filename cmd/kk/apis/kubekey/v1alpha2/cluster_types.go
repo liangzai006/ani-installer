@@ -75,15 +75,13 @@ type ANIKBUploadCloseConfig struct {
 }
 
 type ANIResourceConfig struct {
-	VPCCIDRs         []string           `yaml:"vpcCIDRs" json:"vpcCIDRs,omitempty"`
-	TenantNamespaces []string           `yaml:"tenantNamespaces" json:"tenantNamespaces,omitempty"`
-	MediaNamespaces  []string           `yaml:"mediaNamespaces" json:"mediaNamespaces,omitempty"`
-	VM               ANIVMConfig        `yaml:"vm" json:"vm,omitempty"`
-	Instance         ANIOptionalFeature `yaml:"instance" json:"instance,omitempty"`
+	VPCCIDRs         []string    `yaml:"vpcCIDRs" json:"vpcCIDRs,omitempty"`
+	TenantNamespaces []string    `yaml:"tenantNamespaces" json:"tenantNamespaces,omitempty"`
+	MediaNamespaces  []string    `yaml:"mediaNamespaces" json:"mediaNamespaces,omitempty"`
+	VM               ANIVMConfig `yaml:"vm" json:"vm,omitempty"`
 }
 
 type ANIVMConfig struct {
-	Enabled           *bool                  `yaml:"enabled" json:"enabled,omitempty"`
 	DefaultDNSServers []string               `yaml:"defaultDNSServers" json:"defaultDNSServers,omitempty"`
 	MediaStorageClass string                 `yaml:"mediaStorageClass" json:"mediaStorageClass,omitempty"`
 	ImageUpload       ANIVMImageUploadConfig `yaml:"imageUpload" json:"imageUpload,omitempty"`

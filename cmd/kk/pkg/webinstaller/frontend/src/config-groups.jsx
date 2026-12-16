@@ -269,7 +269,6 @@ export function KubernetesConfiguration(props) {
           ])}
           {f.boolean(base + "autoRenewCerts", "自动续期证书")}
           {f.boolean(base + "nodelocaldns", "NodeLocalDNS")}
-          {f.boolean(base + "nodeFeatureDiscovery.enabled", "节点特性发现")}
         </div>
       </Section>
       <AdvancedConfiguration>
@@ -862,13 +861,9 @@ export function ANIConfiguration(props) {
             {f.array("spec.ani.resource.tenantNamespaces", "租户命名空间")}
             {f.array("spec.ani.resource.mediaNamespaces", "媒体命名空间")}
           </div>
-          {f.boolean("spec.ani.resource.instance.enabled", "Instance")}
         </Section>
         <Section title="虚拟机（vm）">
-          <div className="two-cols">
-            {f.boolean("spec.ani.resource.vm.enabled", "启用虚拟机")}
-            {f.text("spec.ani.resource.vm.mediaStorageClass", "媒体存储类")}
-          </div>
+          {f.text("spec.ani.resource.vm.mediaStorageClass", "媒体存储类")}
           {f.array("spec.ani.resource.vm.defaultDNSServers", "虚拟机默认 DNS")}
           {f.text(
             "spec.ani.resource.vm.imageUpload.externalUploadOrigin",

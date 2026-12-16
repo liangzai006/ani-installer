@@ -24,3 +24,9 @@
 {{- end -}}
 {{- $image -}}
 {{- end -}}
+
+{{/* Use KK's registry for the unmodified NVIDIA GFD subchart. */}}
+{{- define "nvidia-device-plugin.fullimage" -}}
+{{- $tag := .Values.image.tag | default (printf "v%s" .Chart.AppVersion) -}}
+{{- include "volcano-vgpu-device-plugin.registryImage" (dict "root" . "image" .Values.image.repository) -}}:{{ $tag }}
+{{- end -}}

@@ -3,4 +3,4 @@ name: ani-modeldev-webhook
 description: ModelDev 1.6.0 shared admission webhook
 type: application
 version: 0.1.0
-appVersion: main-658066c
+appVersion: v1.8.0-rc.2

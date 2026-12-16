@@ -45,13 +45,14 @@ image:
 podAnnotations: {}
 openSearchAnnotations: {}
 labels: {}
-opensearchJavaOpts: -Xms1g -Xmx1g
+opensearchJavaOpts: -Xms4g -Xmx4g
 resources:
   requests:
-    cpu: 500m
-    memory: 2Gi
+    cpu: "4"
+    memory: 8Gi
   limits:
-    memory: 2Gi
+    cpu: "8"
+    memory: 8Gi
 initResources: {}
 sidecarResources: {}
 networkHost: 0.0.0.0
@@ -86,7 +87,7 @@ persistence:
     additionalLabels: {}
   accessModes:
   - ReadWriteOnce
-  size: 5Gi
+  size: 100Gi
   annotations: {}
   storageClass: ''
   image: library/busybox

@@ -73,7 +73,7 @@ func (k *Kubernetes) EnableNodelocaldns() bool {
 // EnableNodeFeatureDiscovery is used to determine whether to deploy node-feature-discovery.
 func (k *Kubernetes) EnableNodeFeatureDiscovery() bool {
 	if k.NodeFeatureDiscovery.Enabled == nil {
-		return false
+		return true
 	}
 	return *k.NodeFeatureDiscovery.Enabled
 }

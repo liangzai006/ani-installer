@@ -107,4 +107,4 @@ kubectl -n "$service_namespace" rollout status "deployment/$gov_deployment" --ti
 printf '已补齐 Gov 容器操作配置，以及以下租户的运行账号和 Resource 权限：\n'
 printf '  %s\n' "${tenant_namespaces[@]}"
 printf '现在可在 Console 重新提交容器创建。旧失败记录不会被脚本删除或改写。\n'
-printf '后续用 Installer 管理时，将这些命名空间加入原 Config 的 spec.ani.resource.governance.tenantNamespaces，并保持 instance.enabled: true；使用已补齐 Gov 配置的新 Installer。\n'
+printf '后续用 Installer 管理时，将这些命名空间加入原 Config 的 spec.ani.resource.tenantNamespaces。\n'

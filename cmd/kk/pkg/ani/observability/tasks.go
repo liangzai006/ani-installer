@@ -7,6 +7,7 @@ package observability
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -99,7 +100,16 @@ func (a *InstallObservability) Execute(rt connector.Runtime) (result error) {
 	if err != nil {
 		return fmt.Errorf("list cluster node uids: %w", err)
 	}
-	values["acceleratorNodes"] = ParseAcceleratorNodes(nodesOut)
+	nodes := ParseAcceleratorNodes(nodesOut)
+	values["acceleratorNodes"] = nodes
+	// A deleted node may still be listed in the Cluster config.
+	values["hasDenglinNodes"] = false
+	for _, host := range a.KubeConf.Cluster.Hosts {
+		if strings.EqualFold(host.GPU, common.Denglin) && slices.ContainsFunc(nodes, func(n AcceleratorNode) bool { return n.Name == host.Name }) {
+			values["hasDenglinNodes"] = true
+			break
+		}
+	}
 
 	overrides, err := anishared.HelmOverrideOptions(values)
 	if err != nil {

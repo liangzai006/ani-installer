@@ -1,4 +1,3 @@
-{{- if and .Values.governance.enabled .Values.governance.rbac.create }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -46,4 +45,3 @@ subjects:
   - kind: ServiceAccount
     name: {{ .Values.governance.serviceAccountName }}
     namespace: {{ .Release.Namespace }}
-{{- end }}

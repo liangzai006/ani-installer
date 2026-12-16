@@ -3,4 +3,8 @@ name: ani-observability
 description: ANI observability query service
 type: application
 version: 0.1.0
-appVersion: main-4242d43
+appVersion: v1.8.0-rc.2
+dependencies:
+  - name: dl-gpu-exporter
+    version: 0.1.0
+    condition: hasDenglinNodes

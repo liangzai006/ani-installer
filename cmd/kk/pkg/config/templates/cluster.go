@@ -36,7 +36,7 @@ spec:
   - name: node1
     address: 172.16.0.2
     internalAddress: 172.16.0.2
-    # NVIDIA 节点按需填写；未填写不安装 GPU 插件。
+    # NVIDIA 填 nvidia，海光 HCU 填 hygon，登临填 denglin，普通节点省略 gpu。
     # gpu: nvidia
     user: ubuntu
     password: "Qcloud@123"
@@ -73,7 +73,6 @@ spec:
   system:
     timezone: Asia/Shanghai
     debs:
-    - nvidia-container-toolkit
     - jq
     - python3
     - python3-yaml
@@ -137,10 +136,7 @@ spec:
       # 为已有租户补充资源和镜像访问权限时填写命名空间。
       tenantNamespaces: []
       mediaNamespaces: []
-      instance:
-        enabled: true
       vm:
-        enabled: true
         defaultDNSServers:
         - 114.114.114.114
         # 留空使用集群默认 StorageClass。

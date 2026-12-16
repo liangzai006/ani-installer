@@ -47,13 +47,10 @@ app.kubernetes.io/component: compute
 {{- if eq (int .Values.service.grpcPort) (int .Values.service.adminPort) -}}
 {{- fail "gRPC and admin ports must differ" -}}
 {{- end -}}
-{{- if and .Values.governance.enabled (or .Values.governance.instanceEnabled .Values.governance.vmEnabled) (or (eq (int .Values.governance.terminalPort) (int .Values.service.grpcPort)) (eq (int .Values.governance.terminalPort) (int .Values.service.adminPort))) -}}
+{{- if or (eq (int .Values.governance.terminalPort) (int .Values.service.grpcPort)) (eq (int .Values.governance.terminalPort) (int .Values.service.adminPort)) -}}
 {{- fail "terminal, gRPC and admin ports must differ" -}}
 {{- end -}}
-{{- if and .Values.imageRuntime.enabled (not .Values.governance.enabled) -}}
-{{- fail "image runtime requires the Resource governance composition" -}}
-{{- end -}}
-{{- if and .Values.imageRuntime.enabled (or (lt (int .Values.imageRuntime.port) 1) (gt (int .Values.imageRuntime.port) 65535) (eq (int .Values.imageRuntime.port) (int .Values.service.grpcPort)) (eq (int .Values.imageRuntime.port) (int .Values.service.adminPort)) (and (or .Values.governance.instanceEnabled .Values.governance.vmEnabled) (eq (int .Values.imageRuntime.port) (int .Values.governance.terminalPort)))) -}}
+{{- if or (lt (int .Values.imageRuntime.port) 1) (gt (int .Values.imageRuntime.port) 65535) (eq (int .Values.imageRuntime.port) (int .Values.service.grpcPort)) (eq (int .Values.imageRuntime.port) (int .Values.service.adminPort)) (eq (int .Values.imageRuntime.port) (int .Values.governance.terminalPort)) -}}
 {{- fail "image runtime needs a distinct valid port" -}}
 {{- end -}}
 {{- end -}}

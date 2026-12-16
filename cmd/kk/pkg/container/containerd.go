@@ -56,6 +56,7 @@ func (g *GenerateContainerdConfig) Execute(runtime connector.Runtime) error {
 			"Auths":              registry.DockerRegistryAuthEntries(g.KubeConf.Cluster.Registry.Auths),
 			"DataRoot":           templates.ContainerdDataDir(g.KubeConf),
 			"NvidiaRuntime":      isNvidiaGPUHost(runtime.RemoteHost()),
+			"DenglinRuntime":     strings.EqualFold(runtime.RemoteHost().GetGPU(), common.Denglin),
 		},
 	}
 	return templateAction.Execute(runtime)

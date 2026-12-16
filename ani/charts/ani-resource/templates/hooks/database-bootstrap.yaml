@@ -1,4 +1,3 @@
-{{- if .Values.migration.enabled -}}
 {{- $name := printf "%s-database-%s" (include "ani-resource.fullname" .) .Release.Namespace | trunc 63 | trimSuffix "-" -}}
 {{- $server := .Values.database.server -}}
 apiVersion: v1
@@ -132,8 +131,6 @@ spec:
               value: {{ .Values.runtime.sources.networkSecret | quote }}
             - name: RESOURCE_CONFIG_SECRET
               value: {{ .Values.governance.runtimeSecret | quote }}
-            - name: RESOURCE_GOVERNANCE_ENABLED
-              value: {{ .Values.governance.enabled | quote }}
             - name: POSTGRES_SERVICE
               value: {{ $server.service | quote }}
           securityContext:
@@ -203,4 +200,3 @@ spec:
         - name: tmp
           emptyDir:
             medium: Memory
-{{- end }}

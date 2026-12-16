@@ -11,6 +11,13 @@ import {
 } from "antd";
 import { AdvancedConfiguration, MapInput } from "./config-fields.jsx";
 
+export const gpuOptions = [
+  { value: "", label: "无 GPU" },
+  { value: "nvidia", label: "NVIDIA" },
+  { value: "hygon", label: "海光 HCU" },
+  { value: "denglin", label: "登临" },
+];
+
 export const roles = [
   { value: "control-plane", label: "Control Plane" },
   { value: "etcd", label: "Etcd" },
@@ -102,12 +109,7 @@ export function NodeEditor({ node, copyFrom, open, names, onCancel, onSave }) {
             <Input placeholder="用于集群内部通信" />
           </Form.Item>
           <Form.Item name="gpu" label="GPU 类型（gpu）">
-            <Select
-              options={[
-                { value: "", label: "无 GPU" },
-                { value: "nvidia", label: "NVIDIA" },
-              ]}
-            />
+            <Select options={gpuOptions} />
           </Form.Item>
         </div>
         <Form.Item

@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hygon Information Technology Co., Ltd.
+# Modified for KubeKey Registry image resolution and NFD PCI discovery.
+
+namespace: kube-system
+
+image:
+  repository: docker.changqingyun.cn/ani/hcu-label-node
+  tag: v3.0.3
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# Node label key prefix (env LABEL_PREFIX). Keep it consistent with the nodeAffinity of the other components
+labelPrefix: hygon.com/hcu
+
+# Switches for the labels applied to the node, mapping to hcu-label-node command-line flags
+labels:
+  name: true
+  cuCount: true
+  vram: true
+  # Read from /opt/hyhal/bin/hy-smi --showdriverversion
+  driverVersion: true
+
+log:
+  logtostderr: true
+  stderrthreshold: INFO
+  verbosity: 0
+
+rbac:
+  create: true
+  clusterRoleName: cr-node-labeller
+  clusterRoleBindingName: labeller
+
+serviceAccount:
+  create: true
+  name: node-labeller-sa
+
+# The component reads /dev and /opt/hyhal, so it must run in privileged mode
+privileged: true
+
+tolerations:
+  - key: CriticalAddonsOnly
+    operator: Exists
+
+nodeSelector:
+  feature.node.kubernetes.io/pci-1d94.present: "true"
+affinity: {}
+resources: {}
+
+updateStrategy:
+  type: RollingUpdate

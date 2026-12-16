@@ -3,5 +3,5 @@ name: ani-console
 description: ANI Web Console with an Nginx proxy to Governance
 type: application
 version: 0.1.1
-appVersion: main-b667c117
+appVersion: v1.8.0-rc.2
 kubeVersion: ">=1.24.0-0"

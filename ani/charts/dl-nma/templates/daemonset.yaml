@@ -1,0 +1,107 @@
+{{- $image := include "ani-common.registryImage" (dict "root" . "image" .Values.image.repository) -}}
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: dl-nma
+  labels:
+    app: dl-nma
+    {{- include "dl-nma.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app: dl-nma
+  updateStrategy:
+    type: OnDelete
+  template:
+    metadata:
+      labels:
+        app: dl-nma
+        denglinai.com/webhook: ignore
+    spec:
+      serviceAccountName: dl-nma
+      priorityClassName: {{ .Values.priorityClassName | default "system-node-critical" }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+      - name: dl-nma
+        image: "{{ $image }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        {{- with .Values.securityContext }}
+        securityContext:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        {{- with .Values.resources }}
+        resources:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        env:
+          - name: DL_MODPROBE_PATH
+            value: /host/usr/local/bin/dl-modprobe
+          - name: NODE_NAME
+            valueFrom:
+              fieldRef:
+                fieldPath: spec.nodeName
+        volumeMounts:
+        - name: dev
+          mountPath: /dev
+        - name: dl-modprobe
+          mountPath: /host/usr/local/bin/dl-modprobe
+          readOnly: true
+        - name: nma-conf
+          mountPath: /etc/dlgpu
+        - name: nma-volume
+          mountPath: /etc/kubernetes/node-feature-discovery/features.d/
+      initContainers:
+      - name: validator
+        image: "{{ $image }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        command: ["/root/validator"]
+        env:
+          - name: DLGPU_VALIDATOR_DEPENDENCE
+            value: {{ .Values.validatorDependence | quote }}
+      - name: check
+        image: "{{ $image }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        command: ["/root/check_dlml"]
+        securityContext:
+          {{- toYaml .Values.securityContext | nindent 10 }}
+        env:
+        - name: DL_MODPROBE_PATH
+          value: /host/usr/local/bin/dl-modprobe
+        volumeMounts:
+        - name: dev
+          mountPath: /dev
+        - name: rundir
+          mountPath: /run/dlgpu
+          mountPropagation: HostToContainer
+        - name: dl-modprobe
+          mountPath: /host/usr/local/bin/dl-modprobe
+          readOnly: true
+      volumes:
+        - name: nma-conf
+          configMap:
+            name: nma-configmap
+        - name: nma-volume
+          hostPath:
+            path: /etc/kubernetes/node-feature-discovery/features.d/
+            type: DirectoryOrCreate
+        - name: rundir
+          hostPath:
+            path: /run/dlgpu/
+        - name: dev
+          hostPath:
+            path: /dev
+        - name: dl-modprobe
+          hostPath:
+            path: {{ .Values.modprobePath | quote }}
+            type: File

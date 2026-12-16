@@ -39,7 +39,6 @@ ANI 使用 KK3.1 原有的 Cluster、Manifest、Registry、artifact 和 Module/T
 | `hosts`、`roleGroups`、`network.kcn`、`storage.ceph` | 原生节点、网络和存储阶段；网卡、MTU、网段、节点及磁盘按现场调整。 |
 | `dns.dnsEtcHosts` | 私有 Registry 域名没有实际 DNS 解析时，供 Pod 使用；与 Registry 地址一起修改。 |
 | `ani.resource.tenantNamespaces`、`mediaNamespaces` | 为列出的已有租户命名空间准备 Resource 与镜像访问权限。 |
-| `ani.resource.instance.enabled`、`vm.enabled` | 传给 Resource 及 Governance 的既有实例、VM 开关。 |
 | `ani.resource.vm.defaultDNSServers`、`mediaStorageClass` | VM 默认 DNS 和镜像介质存储类；存储类留空使用集群默认值。 |
 | `ani.resource.vm.imageUpload.externalUploadOrigin` | Resource 上传会话地址，留空沿用 Chart 默认地址；Console 默认提供镜像上传代理。 |
 | `ani.model.import` | 可选的 Hugging Face、ModelScope 镜像站地址。 |
@@ -52,7 +51,9 @@ Resource 初始化从 Harbor 实际配置读取机器人账号前缀，写入运
 
 平台已有卷挂载所需的 Resource StorageRuntime（19095）、Inference 客户端地址及双向 TLS 参数已接入各自 Chart；Inference 地址从实际 `ani-resource-grpc` Service 读取。安装和升级会先应用包含 `spec.volumeMounts` 的 Inference CRD。配套业务镜像随各自 Chart 和原生 Manifest 提供。
 
-Resource 镜像携带主干的计算库迁移，包括 `20261210104134_inference_volume_references.sql` 和 `20261211120000_c24_instance_resize.sql`，由现有迁移 Hook 执行。
+Resource 镜像随本批 `v1.8.0-rc.2` 提供，compute Hook 从镜像读取 Atlas 迁移，支持 VM 系统盘制镜以及登临整卡、固定分区规格。
+
+**存量租户升级前**，按 [Resource 的迁移顺序](https://cnb.cool/ani-stack/ani-resource-service/-/blob/036c794f61495fd8a45cd8232695254cbc6dfcd0/deploy/kubernetes/README.md) 暂停写入、排空旧服务，保留原 Namespace UID，原地将标准租户 Namespace 的租户标签换为 `ani.io/resource-tenant-id`。同步更新 Resource、Inference、ModelDev 及其准入策略。KK 不自动重标存量 Namespace。管理标签和 VM ServiceAccount 的网络标签不变。
 
 KCN 隧道 MTU 使用已有的 `spec.network.kcn.mtu` 按现场配置，不改全局默认值。
 
@@ -67,7 +68,7 @@ KCN 隧道 MTU 使用已有的 `spec.network.kcn.mtu` 按现场配置，不改�
 3. 网络阶段安装 KCN，并按配置安装 Multus 和 KCN Gateway；存储阶段安装 LocalPV 或 Ceph，并按配置安装快照组件。
 4. 安装 cert-manager，待 CRD 就绪后由同一个 Chart 创建 ANI 根 CA 和 `ani-ca` ClusterIssuer；后续服务证书由各自 Chart 声明并通过 cert-manager 签发。
 5. 安装 PostgreSQL、Valkey、NATS、RustFS、Milvus、metrics-server、Harbor、KubeVirt/CDI、Volcano、GPU 插件、监控日志、Notebook/Trainer、KFP、KServe/LWS/LLM 控制器和 Higress。
-6. 使用安装前确定的同一集群 ID 准备跨组件身份和 Chart 参数，依次安装 Resource、Session Gateway、Accelerator、Model、ModelDev、Inference、Console、Boss Console，最后安装 Governance，再登记集群并保存结果。
+6. 使用安装前确定的同一集群 ID 准备跨组件身份和 Chart 参数，依次安装 Resource、Session Gateway、Accelerator、Model、ModelDev、Inference、KB、Console、Boss Console，最后安装 Governance，再登记集群并保存结果。
 
 安装时读取已有登记记录；首次安装使用 `kube-system` UID 作为集群 ID，各服务在原安装步骤中接收该 ID。登记后不再遍历服务回写 ID 或执行第二轮 Helm 升级。ModelDev 临时工作目录在其安装成功后清理。
 
@@ -102,7 +103,7 @@ NATS 使用原官方 Chart，Token 来自持久 Secret，启用 JetStream 文件
 
 业务镜像的来源仓库为 `docker.changqingyun.cn/ani`。各组件及其配套镜像的当前标签见[原生镜像清单](manifest.example.yaml)。安装时由 `spec.registry.privateRegistry` 选择现场 Registry，保留镜像仓库路径和标签；ModelDev 的平台项目登记按实际导入后的摘要引用镜像。
 
-ModelDev 主服务基于 CNB 提交 `e9e07571`，含本地 Atlas 材料导出改动。编译器、训练镜像及 CPU/GPU 能力报告沿用 `658066c` 批次。原生清单收集 ModelDev 编译镜像，安装时由同一集群内 Job 编译四套 KFP 模板，随后使用随包脚本发布现场 IR 并回读校验。平台配置的 Pipeline/Version ID 留空。Gov 的租户开通入口需要包含 `8f03490d` 修复的 ModelDev 镜像。安装期间不启动训练镜像检查或训练任务。
+ModelDev 主服务、Webhook、step、importer、编译镜像及 CPU/GPU 训练镜像均随 `v1.8.0-rc.2` 统一提供，与 Inference 共同使用新的租户 Namespace 标签。原生清单收集 ModelDev 编译镜像，安装时由同一集群内 Job 编译四套 KFP 模板，随后使用随包脚本发布现场 IR 并回读校验。平台配置的 Pipeline/Version ID 留空。安装期间不启动训练镜像检查或训练任务。
 
 Chart（含默认 values）和 ModelDev 材料通过原有 artifact 收集；离线镜像使用镜像名称，不单独维护工具镜像 tar。系统包继续通过 `system.debs`、依赖 ISO 和 `--with-packages` 安装。
 
@@ -125,17 +126,30 @@ make kk
 
 ## GPU 与节点管理
 
-节点类型在 `hosts[]` 中填写 `gpu: nvidia`；节点仍属于原有 control-plane 或 worker 角色。Toolkit 使用 ISO 和 `system.debs` 安装，KK 根据每个节点的 `gpu` 字段生成对应的 containerd runtime 配置。`gpu: ascend` 当前没有对应运行时和设备插件流程。
+在 `spec.hosts[]` 中按节点填写 `gpu: nvidia`、`gpu: hygon` 或 `gpu: denglin`，普通节点省略 `gpu`。Web 单节点与批量添加使用同一字段。节点仍属于原有 control-plane 或 worker 角色。KK 为 NVIDIA 节点追加 Toolkit，为登临节点追加 `denglin-container-runtime`，旧配置中显式写入 `system.debs` 的包仍会全局安装。`gpu: ascend` 当前没有对应运行时和设备插件流程。
 
-创建、扩容及删节点复用同一个 GPU 插件 Chart。扩容按节点 GPU 类型补充配置，首次需要时启用 Volcano vGPU 调度；删节点移除对应配置，保留其他节点的分卡参数。删除最后一个 GPU 节点后，插件不再匹配任何节点。增删节点不重新安装业务服务。
+KK 创建集群时默认安装 Node Feature Discovery（NFD），纯 CPU 集群也会安装。NFD 在默认 PCI 设备类别范围内按厂商发布标签。旧 YAML 显式设置 `spec.kubernetes.nodeFeatureDiscovery.enabled: false` 时，KK 跳过 NFD，GPU 组件仍需相应的 PCI 标签。
+
+| 节点配置 | 硬件发现 | 设备插件与监控 |
+|---|---|---|
+| `gpu: nvidia` | NVIDIA 官方 GFD 随 Volcano GPU 插件安装，独立显卡使用 NFD 的 `feature.node.kubernetes.io/pci-10de.present=true` | Volcano vGPU 与 NVIDIA Exporter 匹配存在 `nvidia.com/gpu.product` 标签的节点 |
+| `gpu: hygon` | HCU Label Node v3.0.3 匹配 `feature.node.kubernetes.io/pci-1d94.present=true` | HCU Device Plugin v3.0.1 和 HCU Exporter 匹配 `hygon.com/hcu=true` |
+| `gpu: denglin` | DL-NMA 匹配 `feature.node.kubernetes.io/pci-1e27.present=true`，将硬件信息写入 `features.d/nma` 供 NFD 发布 | DL Device Plugin 和 DL GPU Exporter 使用同一 PCI 标签调度。设备插件管理 `dlrt` RuntimeClass |
+
+登临节点需预装驱动。DL-NMA、设备插件、Exporter 的主容器和 DLML 检查容器以特权模式访问设备，`dl-modprobe` 宿主路径默认为 `/usr/local/bin/dl-modprobe`。DL-NMA 依赖 NFD 发布硬件标签，业务调度标签仍由 ACC 管理。
+
+登临供给通过 ACC 登记，选用 `denglin-ks38-v1` 和 RuntimeClass `dlrt`。整卡资源为 `denglinai.com/gpu`，固定分区以节点实际公布的 `denglinai.com/mig-<N>g.<M>gb` 为准。Resource 新建租户 Namespace 时写入 `denglinai.com/webhook=ignore`，已有厂商调度 Webhook 的站点还需核对存量 Namespace 的豁免标签。
+
+KK 根据集群中的实际节点和 `gpu: denglin` 自动将 [DL GPU Exporter](charts/ani-observability/charts/dl-gpu-exporter) 随 `ani-observability` 安装到 `ani-system`。增删节点时同步更新节点 UID 映射，移除最后一个登临节点后撤下采集器及其 ServiceMonitor。[采集配置](charts/ani-observability/templates/denglin-exporter.yaml) 每 15 秒读取整卡和固定分区的总显存、已用显存与容器分配指标。固定分区按父卡 ID 和分区名关联容器。
+
+节点需预装对应驱动。海光还需预装 HYHAL，确认 `/opt/hyhal/bin/hy-smi` 能识别设备。海光沿用默认 runc、`mixed` 和 `POLICY=0`，整卡资源名为 `hygon.com/hcu`。
+
+创建、扩容及删节点复用现有 GPU Module。DaemonSet 按硬件标签调度。海光首次安装后，增删节点无需修改两个 Helm Release。NVIDIA 按节点保留分卡参数，首次加入 NVIDIA 节点时启用 Volcano vGPU 调度。
 
 `acc-bootstrap` 保持独立，可按需使用 [准备脚本](scripts/prepare-acc-bootstrap.sh)。它不属于创建或增删节点主流程；GPU 资源后续初始化仍按此前范围独立处理。
 
-## Addons 与待验证边界
+## Addons 与流程边界
 
 ANI 当前创建和增删节点流程不调用 Addons。历史 ANI Addons 扩展、专用示例及重复实现已移除，KK3 原生 Chart/YAML Addons 接口和原生入口保留，见 [原生 Addons 文档](../docs/addons.md)。
 
-当前尚未处理或待实机验证项：
-- 103 已验证 ModelDev `658066c` 的四套 KFP 流程现场编译、发布和原租户训练环境开通。本轮业务镜像组合的整包重装和可选 Milvus RGW（`ani-ceph-rgw`）待实装验证。
-- **历史现场观察项**：此前 1.7.3 实装中 ModelDev 推 Harbor 曾偶发 HTTP 500（续装未复现、根因未定位）；Ceph 就绪但存在认证密钥类型相关 `HEALTH_WARN`。
-- **主流程外验收项**：真实增删节点、GPU/VM/训练/推理业务负载验收与独立手动执行的 `acc-bootstrap` 不在安装主流程内。
+主流程外事项：GPU/VM/训练/推理业务负载验收与独立手动执行的 `acc-bootstrap` 不纳入安装主流程；可选 Milvus RGW（`ani-ceph-rgw`）按需启用。

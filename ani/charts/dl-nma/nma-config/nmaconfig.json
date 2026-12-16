@@ -1,0 +1,7 @@
+{
+    "intervalTime": 60,
+    "oneShot": false,
+    "logLevel": 1,
+    "node_virtual_list": {},
+    "node_share_list": {}
+}
