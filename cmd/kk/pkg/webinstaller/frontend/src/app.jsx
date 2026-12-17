@@ -8,10 +8,11 @@ import { ConfigPage } from "./config-page.jsx";
 import { gpuOptions } from "./nodes.jsx";
 import { ProgressPage, useRun } from "./progress-page.jsx";
 import { ClusterNodesTable, ScaleOutPage } from "./scale-out-page.jsx";
+import { DeleteNodeConfirm, DeleteNodePage } from "./delete-node-page.jsx";
 import "./style.css";
 
 const titles = ["安装配置", "安装进度", "完成"];
-const views = new Set(["home", "cluster", "scale-out", "install"]);
+const views = new Set(["home", "cluster", "scale-out", "delete-node", "install"]);
 
 function openRun(id) {
   window.history.replaceState(null, "", `/runs/${encodeURIComponent(id)}`);
@@ -106,7 +107,26 @@ function ClusterHomePage({ cluster, hasRun, onEnter, onInstall }) {
   );
 }
 
-function ClusterDetailPage({ cluster, yaml, refreshing, onRefresh, onScale, onBack }) {
+function ClusterDetailPage({ cluster, yaml, refreshing, onRefresh, onScale, onDeleteRun, onBack }) {
+  const { message } = App.useApp();
+  const [preview, setPreview] = useState(null);
+  const [checking, setChecking] = useState(false);
+  async function previewDelete(node) {
+    if (!cluster.hasBaseline) {
+      message.warning(errorMessage({ code: "delete_baseline" }));
+      return;
+    }
+    if (checking) return;
+    setChecking(true);
+    try {
+      const data = await api.validateDeleteNode({ clusterUID: cluster.clusterUID, node: node.name, skipNodeCleanup: false });
+      setPreview(data);
+    } catch (error) {
+      message.error(errorMessage(error));
+    } finally {
+      setChecking(false);
+    }
+  }
   const ceph = cluster.ceph;
   const configuredLinks = aniLinks(yaml).filter(([, value]) => value && value !== "[REDACTED]");
   return (
@@ -126,16 +146,23 @@ function ClusterDetailPage({ cluster, yaml, refreshing, onRefresh, onScale, onBa
           ...configuredLinks.map(([label, value]) => ({ key: label, label, children: renderLink(value) })),
         ]} />
       </Card>
+      {cluster.lastDeleteRunID && <Alert className="section" type="warning" showIcon
+        message={cluster.activeDeleteRunID ? "正在删除节点" : "有未完成的删除任务"}
+        action={<Button onClick={() => onDeleteRun(cluster.lastDeleteRunID)}>继续删除</Button>} />}
       <Card
         className="section"
         title={`集群节点（${cluster.nodes.length}）`}
         extra={<Space wrap>
           <Button loading={refreshing} onClick={onRefresh}>刷新</Button>
-          <Button type="primary" onClick={onScale}>{cluster.lastRunID ? "继续扩容" : "扩容节点"}</Button>
+          <Button type="primary" disabled={!!cluster.activeDeleteRunID || cluster.deleteLocked} onClick={onScale}>{cluster.lastRunID ? "继续扩容" : "扩容节点"}</Button>
         </Space>}
       >
-        <ClusterNodesTable cluster={cluster} />
+        <Spin spinning={checking} tip="正在核对节点与业务 Pod">
+          <ClusterNodesTable cluster={cluster} onDelete={previewDelete} />
+        </Spin>
       </Card>
+      {preview && <DeleteNodeConfirm clusterUID={cluster.clusterUID} preview={preview}
+        onCancel={() => setPreview(null)} onStart={onDeleteRun} />}
     </main>
   );
 }
@@ -153,6 +180,7 @@ function Installer() {
   const [readyChecked, setReadyChecked] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [view, setView] = useState(initialView);
+  const [deleteID, setDeleteID] = useState("");
   const { run, refresh, watchLog, error: runError, disconnected } = useRun(runID);
 
   useEffect(() => {
@@ -167,7 +195,14 @@ function Installer() {
       setBootstrap({ ...options, templateRegistry });
       setDraft(config);
       setCluster(status);
-      if (status?.ready && status?.activeRunID) setView("scale-out");
+      if (status?.ready && status.activeDeleteRunID) {
+        setDeleteID(status.activeDeleteRunID);
+        setView("delete-node");
+      } else if (status?.ready && status.activeRunID) setView("scale-out");
+      else if (initialView() === "delete-node") {
+        if (status?.lastDeleteRunID) setDeleteID(status.lastDeleteRunID);
+        else setView("cluster");
+      }
       const id = /^\/runs\/([^/]+)\/?$/.exec(window.location.pathname)?.[1] || options.runID;
       if (id) {
         openRun(id);
@@ -233,7 +268,7 @@ function Installer() {
   }, [complete]);
 
   useEffect(() => {
-    if (!readyChecked || waitingRun || !cluster?.ready || installActive) return;
+    if (!readyChecked || waitingRun || !cluster?.ready || (installActive && view !== "delete-node")) return;
     const hash = view === "home" ? "" : `#${view}`;
     if (window.location.hash !== hash) {
       window.history.replaceState(null, "", window.location.pathname + window.location.search + hash);
@@ -257,6 +292,9 @@ function Installer() {
     );
   }
 
+  if (cluster?.ready && view === "delete-node" && deleteID) {
+    return <DeleteNodePage id={deleteID} onBack={() => { setView("cluster"); refreshCluster(); }} />;
+  }
   if (cluster?.ready && !installActive && view !== "install") {
     if (view === "scale-out") {
       return (
@@ -272,6 +310,8 @@ function Installer() {
       return (
         <ClusterDetailPage
           cluster={cluster}
+          key={cluster.clusterUID}
+          onDeleteRun={(id) => { setDeleteID(id); setView("delete-node"); }}
           yaml={draft?.yaml}
           refreshing={refreshing}
           onRefresh={refreshCluster}

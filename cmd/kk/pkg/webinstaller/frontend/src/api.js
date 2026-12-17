@@ -149,3 +149,30 @@ Object.assign(errors, {
   scale_inactive: "当前没有可停止的扩容任务",
   scale_failed: "扩容执行失败，请查看步骤日志",
 });
+
+const deleteRunPath = (id) => "/delete-node/runs/" + encodeURIComponent(id);
+
+Object.assign(api, {
+  validateDeleteNode: (payload) => request("POST", "/delete-node/validate", payload),
+  startDeleteNode: (payload) => request("POST", "/delete-node/runs", payload),
+  getDeleteNodeRun: (id) => request("GET", deleteRunPath(id)),
+  resumeDeleteNode: (id) => request("POST", deleteRunPath(id) + "/resume"),
+  stopDeleteNode: (id) => request("POST", deleteRunPath(id) + "/stop"),
+  deleteNodeLogs: (id, step, offset, signal) => request("GET",
+    deleteRunPath(id) + "/steps/" + encodeURIComponent(step) + "/logs?offset=" + offset, undefined, signal),
+  deleteNodeEvents: (id) => new EventSource(base + deleteRunPath(id) + "/events"),
+});
+
+Object.assign(errors, {
+  delete_role_forbidden: "仅可删除纯 Worker，不能删除控制面、etcd 或镜像仓库节点",
+  delete_ceph_in_use: "该节点已纳管 Ceph 磁盘或启用了自动存储纳管，禁止删除",
+  delete_last_worker: "删除后至少要保留一台就绪且可调度的 Worker",
+  delete_baseline: "请先在「扩容节点」中导入原集群的 cluster.yaml",
+  delete_identity: "集群不可达或集群身份已变更，请刷新集群状态",
+  delete_inventory: "节点身份或拓扑与基线不一致，请核对后重试",
+  delete_pods: "无法统计该节点上的业务 Pod，请检查集群访问权限",
+  delete_locked: "已有未完成的删除任务，请从原任务继续删除",
+  delete_resume: "无法续跑，请核对删除记录和原集群基线",
+  delete_inactive: "当前没有可停止的删除任务",
+  delete_failed: "删除节点失败，请查看步骤日志",
+});

@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Alert, App, Badge, Button, Card, Collapse, Descriptions, Empty, Form, Input, Modal,
-  Popconfirm, Progress, Result, Select, Space, Spin, Steps, Switch, Table, Tag, Typography,
+  Popconfirm, Progress, Result, Select, Space, Spin, Steps, Switch, Table, Tag, Tooltip, Typography,
 } from "antd";
 import { api, errorMessage, fieldMessage } from "./api.js";
 import { parse } from "yaml";
@@ -28,7 +28,21 @@ const roles = (values) => values.map((v) => <Tag key={v}>{v}</Tag>);
 const explain = (e) => e?.fields?.length ? e.fields.map((f) => f.path + " · " + fieldMessage(f)).join("，") : errorMessage(e);
 const stateTag = (s) => s.skipped ? <Tag>已跳过</Tag> : <Tag color={color[s.status]}>{stateText[s.status]}</Tag>;
 
-export function ClusterNodesTable({ cluster: c, added = [], className = "" }) {
+export function ClusterNodesTable({ cluster: c, added = [], className = "", onDelete }) {
+  function deleteReason(node) {
+    if (node.roles.includes("control-plane") || node.roles.includes("master")) return "不能删除控制面节点";
+    if (node.roles.includes("etcd")) return "不能删除 etcd 节点";
+    if (node.roles.includes("registry")) return "不能删除镜像仓库节点";
+    if (node.roles.length !== 1 || node.roles[0] !== "worker") return "仅可删除纯 Worker";
+    if (node.cephDevices.length || c.cephAutomatic) return errorMessage({ code: "delete_ceph_in_use" });
+    if (!c.nodes.some((n) => n.name !== node.name && n.ready && !n.unschedulable && n.roles.includes("worker"))) {
+      return errorMessage({ code: "delete_last_worker" });
+    }
+    if (c.scaleLocked) return errorMessage({ code: "scale_locked" });
+    if (c.deleteLocked) return errorMessage({ code: "delete_locked" });
+    if (c.activeRunID || c.activeDeleteRunID) return "已有节点任务正在执行";
+    return "";
+  }
   return (
     <Table size="small" className={className} dataSource={c.nodes} rowKey="name" scroll={{ x: 900 }}
       rowClassName={(n) => added.includes(n.name) ? "scale-added" : ""}
@@ -41,6 +55,12 @@ export function ClusterNodesTable({ cluster: c, added = [], className = "" }) {
         { title: "状态", dataIndex: "ready", render: (ready) => <Badge status={ready ? "success" : "error"} text={ready ? "Ready" : "NotReady"} /> },
         { title: "加速卡", dataIndex: "gpu", render: gpu },
         ...(c.ceph.enabled ? [{ title: "已纳管磁盘", dataIndex: "cephDevices", render: (items) => items.join("、") || "—" }] : []),
+        ...(onDelete ? [{ title: "操作", width: 86, fixed: "right", render: (_, node) => {
+          const reason = deleteReason(node);
+          return <Tooltip title={reason}><span>
+            <Button type="link" danger disabled={!!reason} onClick={() => onDelete(node)}>删除</Button>
+          </span></Tooltip>;
+        } }] : []),
       ]} />
   );
 }

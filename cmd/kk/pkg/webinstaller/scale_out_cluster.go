@@ -20,13 +20,15 @@ import (
 )
 
 type scaleClusterNode struct {
-	Name        string   `json:"name"`
-	Address     string   `json:"address"`
-	IP          string   `json:"ip"`
-	Roles       []string `json:"roles"`
-	Ready       bool     `json:"ready"`
-	GPU         string   `json:"gpu"`
-	CephDevices []string `json:"cephDevices"`
+	Name          string   `json:"name"`
+	Address       string   `json:"address"`
+	IP            string   `json:"ip"`
+	Roles         []string `json:"roles"`
+	Ready         bool     `json:"ready"`
+	Unschedulable bool     `json:"unschedulable"`
+	uid           string
+	GPU           string   `json:"gpu"`
+	CephDevices   []string `json:"cephDevices"`
 }
 type scaleSSH struct {
 	User string `json:"user"`
@@ -34,18 +36,24 @@ type scaleSSH struct {
 	Auth string `json:"auth"`
 }
 type scaleCluster struct {
-	Ready       bool               `json:"ready"`
-	Name        string             `json:"clusterName"`
-	UID         string             `json:"clusterUID"`
-	Version     string             `json:"kubeVersion"`
-	HasBaseline bool               `json:"hasBaseline"`
-	DefaultSSH  scaleSSH           `json:"defaultSSH"`
-	Active      string             `json:"activeRunID"`
-	Last        string             `json:"lastRunID"`
-	Nodes       []scaleClusterNode `json:"nodes"`
-	EtcdCount   int                `json:"etcdCount"`
-	Ceph        scaleCeph          `json:"ceph"`
-	observation ClusterObservation
+	Ready         bool               `json:"ready"`
+	Name          string             `json:"clusterName"`
+	UID           string             `json:"clusterUID"`
+	Version       string             `json:"kubeVersion"`
+	HasBaseline   bool               `json:"hasBaseline"`
+	DefaultSSH    scaleSSH           `json:"defaultSSH"`
+	Active        string             `json:"activeRunID"`
+	Last          string             `json:"lastRunID"`
+	Nodes         []scaleClusterNode `json:"nodes"`
+	EtcdCount     int                `json:"etcdCount"`
+	Ceph          scaleCeph          `json:"ceph"`
+	ScaleLocked   bool               `json:"scaleLocked,omitempty"`
+	DeleteLocked  bool               `json:"deleteLocked,omitempty"`
+	CephAutomatic bool               `json:"cephAutomatic,omitempty"`
+	ActiveDelete  string             `json:"activeDeleteRunID,omitempty"`
+	LastDelete    string             `json:"lastDeleteRunID,omitempty"`
+	client        kubernetes.Interface
+	observation   ClusterObservation
 }
 
 func (d scaleStore) configFile(base *Config) (string, error) {
@@ -82,6 +90,21 @@ func scaleMaster(spec *api.ClusterSpec, name string) bool {
 func scaleMember(spec *api.ClusterSpec, name string) bool {
 	return scaleMaster(spec, name) || hasRole(spec, name, "worker")
 }
+func nodeUnschedulable(n corev1.Node) bool {
+	if n.Spec.Unschedulable {
+		return true
+	}
+	for _, t := range n.Spec.Taints {
+		if t.Effect != corev1.TaintEffectNoSchedule && t.Effect != corev1.TaintEffectNoExecute {
+			continue
+		}
+		if t.Key == "node-role.kubernetes.io/control-plane" || t.Key == "node-role.kubernetes.io/master" || t.Key == corev1.TaintNodeUnschedulable {
+			return true
+		}
+	}
+	return false
+}
+
 func (d scaleStore) observe(ctx context.Context, base *Config) (*scaleCluster, error) {
 	path, err := d.configFile(base)
 	if err != nil {
@@ -110,7 +133,7 @@ func (d scaleStore) observe(ctx context.Context, base *Config) (*scaleCluster, e
 	if err != nil {
 		return nil, err
 	}
-	c := &scaleCluster{Name: strings.TrimPrefix(filepath.Base(path), "config-"), UID: string(ns.UID), Nodes: []scaleClusterNode{}, HasBaseline: base != nil}
+	c := &scaleCluster{client: client, Name: strings.TrimPrefix(filepath.Base(path), "config-"), UID: string(ns.UID), Nodes: []scaleClusterNode{}, HasBaseline: base != nil}
 	version, err := client.Discovery().ServerVersion()
 	if err != nil {
 		return nil, err
@@ -127,6 +150,7 @@ func (d scaleStore) observe(ctx context.Context, base *Config) (*scaleCluster, e
 	} else if !apierrors.IsNotFound(err) {
 		return nil, err
 	}
+	c.CephAutomatic = c.Ceph.automatic
 	hosts := map[string]api.HostCfg{}
 	if base != nil {
 		for i, h := range api.SetDefaultHostsCfg(&base.Cluster.Spec) {
@@ -146,7 +170,7 @@ func (d scaleStore) observe(ctx context.Context, base *Config) (*scaleCluster, e
 		}
 	}
 	for _, n := range nodes.Items {
-		node := scaleClusterNode{Name: n.Name, Address: hosts[n.Name].Address, GPU: scaleGPU(n.Labels), CephDevices: []string{}}
+		node := scaleClusterNode{uid: string(n.UID), Unschedulable: nodeUnschedulable(n), Name: n.Name, Address: hosts[n.Name].Address, GPU: scaleGPU(n.Labels), CephDevices: []string{}}
 		if node.GPU == "" {
 			node.GPU = hosts[n.Name].GPU
 		}
@@ -173,13 +197,18 @@ func (d scaleStore) observe(ctx context.Context, base *Config) (*scaleCluster, e
 		c.observation.NodesInfo[node.Name] = n.Status.NodeInfo.KubeletVersion
 		c.observation.NodesInfo[node.IP] = node.IP
 		roles := map[string]bool{}
-		for label := range n.Labels {
-			if role, ok := strings.CutPrefix(label, "node-role.kubernetes.io/"); ok {
-				if role == "master" {
-					role = "control-plane"
-				}
-				roles[role] = true
+		for label, value := range n.Labels {
+			role, ok := strings.CutPrefix(label, "node-role.kubernetes.io/")
+			if label == "kubernetes.io/role" {
+				role, ok = value, value != ""
 			}
+			if !ok {
+				continue
+			}
+			if role == "master" {
+				role = "control-plane"
+			}
+			roles[role] = true
 		}
 		if base != nil {
 			for _, role := range []string{"worker", "etcd", "registry"} {
@@ -198,6 +227,9 @@ func (d scaleStore) observe(ctx context.Context, base *Config) (*scaleCluster, e
 		}
 		sort.Strings(node.Roles)
 		node.CephDevices = append(node.CephDevices, cephPaths(c.Ceph.Nodes, n.Name)...)
+		if base != nil && len(node.CephDevices) == 0 {
+			node.CephDevices = append(node.CephDevices, cephPaths(base.Cluster.Spec.Storage.Ceph.Nodes, n.Name)...)
+		}
 		c.Nodes = append(c.Nodes, node)
 	}
 	sort.Slice(c.Nodes, func(i, j int) bool { return c.Nodes[i].Name < c.Nodes[j].Name })

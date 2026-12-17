@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"time"
 )
@@ -54,9 +55,17 @@ func (a *scaleOutController) status(w http.ResponseWriter, r *http.Request) {
 	if last, e := a.current(); e == nil && last != nil && last.ClusterUID == c.UID {
 		if last.Status != Succeeded {
 			c.Last = last.ID
+			c.ScaleLocked = last.locked()
 		}
 		if last.Status == Running {
 			c.Active = last.ID
+		}
+	}
+	if last, e := a.server.deletion.current(); e == nil && last != nil && last.ClusterUID == c.UID && last.Status != Succeeded && (last.Status == Running || last.locked()) {
+		c.LastDelete = last.ID
+		c.DeleteLocked = last.locked()
+		if last.Status == Running {
+			c.ActiveDelete = last.ID
 		}
 	}
 	redact := newRedactor(base)
@@ -88,6 +97,9 @@ func (a *scaleOutController) importBase(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	defer lock.Close()
+	if a.server.deletion.blocked(w) {
+		return
+	}
 	if base, _, e := a.baseline(); e != nil || base != nil {
 		writeError(w, 409, "scale_locked")
 		return
@@ -113,6 +125,23 @@ func (a *scaleOutController) importBase(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, 200, map[string]bool{"hasBaseline": true})
 }
 
+func emptyResume(w http.ResponseWriter, r *http.Request, code string) bool {
+	hasBody := r.ContentLength > 0
+	if r.ContentLength < 0 {
+		var first [1]byte
+		n, err := io.ReadFull(r.Body, first[:])
+		if err != nil && err != io.EOF {
+			writeError(w, 400, "invalid_config")
+			return false
+		}
+		hasBody = n > 0
+	}
+	if hasBody {
+		writeError(w, 409, code)
+	}
+	return !hasBody
+}
+
 func (a *scaleOutController) submit(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var req scaleRequest
@@ -120,21 +149,8 @@ func (a *scaleOutController) submit(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "invalid_config")
 		return
 	}
-	if id != "" {
-		hasBody := r.ContentLength > 0
-		if r.ContentLength < 0 {
-			var first [1]byte
-			n, err := io.ReadFull(r.Body, first[:])
-			if err != nil && err != io.EOF {
-				writeError(w, 400, "invalid_config")
-				return
-			}
-			hasBody = n > 0
-		}
-		if hasBody {
-			writeError(w, 409, "scale_locked")
-			return
-		}
+	if id != "" && !emptyResume(w, r, "scale_locked") {
+		return
 	}
 	lock, err := AcquireWorkLock(a.work)
 	if err != nil {
@@ -147,6 +163,9 @@ func (a *scaleOutController) submit(w http.ResponseWriter, r *http.Request) {
 			lock.Close()
 		}
 	}()
+	if a.server.deletion.blocked(w) {
+		return
+	}
 	base, draft, err := a.baseline()
 	if err != nil || base == nil {
 		writeError(w, 400, "scale_baseline")
@@ -252,6 +271,10 @@ func (a *scaleOutController) logs(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 404, "run_not_found")
 		return
 	}
+	serveOperationLogs(w, r, &s.RunState, a.path(s.ID, "logs"))
+}
+
+func serveOperationLogs(w http.ResponseWriter, r *http.Request, s *RunState, dir string) {
 	id := r.PathValue("step")
 	stage := s.stepStage(id)
 	_, step, err := s.findStep(stage, id)
@@ -270,7 +293,7 @@ func (a *scaleOutController) logs(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	path := a.path(s.ID, "logs", fmt.Sprintf("stage-%d", stage), id+".log")
+	path := filepath.Join(dir, fmt.Sprintf("stage-%d", stage), id+".log")
 	content, next, done, err := readLog(path, offset, step.Status != Running)
 	if err != nil {
 		writeError(w, 400, "invalid_offset")
@@ -285,6 +308,22 @@ func (a *scaleOutController) stream(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 404, "run_not_found")
 		return
 	}
+	a.server.mu.Lock()
+	b := a.events
+	if a.active != id {
+		b = nil
+	}
+	a.server.mu.Unlock()
+	serveOperationEvents(w, r, a.server.ctx, b, func() (any, Status, error) {
+		s, err := a.load(id)
+		if err != nil {
+			return nil, "", err
+		}
+		return s.snapshot(), s.Status, nil
+	})
+}
+
+func serveOperationEvents(w http.ResponseWriter, r *http.Request, ctx context.Context, b *eventBuffer, load func() (any, Status, error)) {
 	f, ok := w.(http.Flusher)
 	if !ok {
 		writeError(w, 500, "stream_unavailable")
@@ -298,12 +337,6 @@ func (a *scaleOutController) stream(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	a.server.mu.Lock()
-	b := a.events
-	if a.active != id {
-		b = nil
-	}
-	a.server.mu.Unlock()
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
@@ -316,12 +349,12 @@ func (a *scaleOutController) stream(w http.ResponseWriter, r *http.Request) {
 		return true
 	}
 	snapshot := func(n uint64) bool {
-		s, err := a.load(id)
+		data, status, err := load()
 		if err != nil {
 			return false
 		}
-		raw, _ := json.Marshal(s.snapshot())
-		return send(n, "snapshot", raw) && s.Status == Running
+		raw, _ := json.Marshal(data)
+		return send(n, "snapshot", raw) && status == Running
 	}
 	if b == nil {
 		snapshot(last + 1)
@@ -346,7 +379,7 @@ func (a *scaleOutController) stream(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		select {
-		case <-a.server.ctx.Done():
+		case <-ctx.Done():
 			return
 		case <-r.Context().Done():
 			return
