@@ -37,7 +37,11 @@ type GetChecksum struct {
 }
 
 func (g *GetChecksum) Execute(runtime connector.Runtime) error {
-	md5Str, err := runtime.GetRunner().FileMd5(filepath.Join(common.HaproxyDir, "haproxy.cfg"))
+	cfgPath := filepath.Join(common.HaproxyDir, "haproxy.cfg")
+	if _, err := runtime.GetRunner().SudoCmd("chmod 0755 "+common.HaproxyDir+" && chmod 0644 "+cfgPath, false); err != nil {
+		return err
+	}
+	md5Str, err := runtime.GetRunner().FileMd5(cfgPath)
 	if err != nil {
 		return err
 	}

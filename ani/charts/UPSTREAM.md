@@ -7,9 +7,14 @@
 | [cdi](cdi/Chart.yaml) | 0.1.0 / 未注明 | 未注明 | 项目内 Chart，安装 CDI 资源；上游来源和版本需另行核实 |
 | [cdi-operator](cdi-operator/Chart.yaml) | 0.1.0 / 未注明 | 未注明 | 项目内 Chart，包含 CDI Operator CRD；上游来源和版本需另行核实 |
 | [cert-manager](cert-manager/Chart.yaml) | v1.21.2 / v1.21.2 | https://cert-manager.io | 本地 Chart，与 ANI CA 安装流程配套 |
+| [dl-device-plugin](dl-device-plugin/Chart.yaml) | 0.5.0 / 0.5.0 | 登临 dl-k8s v1.0.7 | 镜像 v1.0.0-202611041733，适配 KK 镜像仓库、NFD 厂商标签和宿主驱动，管理 dlrt RuntimeClass |
+| [dl-gpu-exporter](ani-observability/charts/dl-gpu-exporter/Chart.yaml) | 0.1.0 / 0.1.0 | 登临 dl-k8s v1.0.7 | 镜像 v1.0.1-202611041733，随 ani-observability 安装，适配 KK 镜像仓库、NFD 厂商标签和宿主驱动。父 Chart 管理 ServiceMonitor 和 GPU 记录规则 |
+| [dl-nma](dl-nma/Chart.yaml) | 0.2.0 / 0.2.0 | 登临 dl-k8s v1.0.7 | 镜像 v1.0.0-202611041733，适配 KK 镜像仓库、NFD 厂商标签和宿主驱动，通过 features.d 发布硬件信息 |
 | [gateway-helm](gateway-helm/Chart.yaml) | v1.8.3 / v1.8.3 | https://gateway.envoyproxy.io/ | templates/kcn-gatewayclass.yaml；KCN 网络入口另行应用 Gateway API 与 Envoy CRD |
 | [harbor](harbor/Chart.yaml) | 1.19.2 / 2.15.2 | https://goharbor.io | templates/ani-certificates.yaml，Secret 复用与内部 TLS 模板调整 |
+| [hcu-label-node](hcu-label-node/Chart.yaml) | 3.0.3 / v3.0.3 | [HYGON-AI](https://github.com/HYGON-AI/k8s-hcu-label-node/tree/v3.0.3/deployment/helm/hcu-label-node) | 使用 KK 镜像仓库改写，按 NFD 的海光 PCI 标签调度 |
 | [higress](higress/Chart.yaml) | 2.2.4 / 2.2.4 | http://higress.io/ | templates/ani-* 资源；子 Chart 增加 WASM 插件加载 |
+| [k8s-hcu-plugin](k8s-hcu-plugin/Chart.yaml) | 3.0.1 / v3.0.1 | [HYGON-AI](https://github.com/HYGON-AI/k8s-hcu-device-plugin/tree/v3.0.1/deployment/helm/k8s-hcu-plugin) | 上游 v3.0.1 的 Chart 与镜像默认仍为 3.0.0，已对齐 3.0.1 并接入 KK 镜像仓库改写 |
 | [kata-deploy](kata-deploy/Chart.yaml) | 4.3.1 / 4.3.1 | 未注明 | templates/runtimeclasses.yaml 和现有 RuntimeClass 配置 |
 | [kserve](kserve/Chart.yaml) | v0.16.0 / 未注明 | http://github.com/kserve/kserve | 本地配置及镜像入口；升级需核对模板 |
 | [kserve-crd](kserve-crd/Chart.yaml) | v0.16.0 / 未注明 | http://github.com/kserve/kserve | CRD Chart，本地模板应与控制器版本同步 |
@@ -27,7 +32,8 @@
 | [opensearch](opensearch/Chart.yaml) | 3.8.0 / 3.8.0 | https://opensearch.org | templates/ani-initialization.yaml、ani-secrets.yaml 和 files 初始化材料 |
 | [rustfs](rustfs/Chart.yaml) | 1.0.0 / 1.0.0 | https://rustfs.com | templates/ani-public-ca.yaml、ani-https-verify.yaml 及 TLS 配置 |
 | [volcano](volcano/Chart.yaml) | 1.15.2 / 1.15.2 | https://volcano.sh | templates/_ani_scheduler.tpl |
-| [volcano-vgpu-device-plugin](volcano-vgpu-device-plugin/Chart.yaml) | 1.13.0 / 1.13.0 | https://github.com/Project-HAMi/volcano-vgpu-device-plugin | templates/runtimeclass.yaml |
+| [volcano-vgpu-device-plugin](volcano-vgpu-device-plugin/Chart.yaml) | 1.13.0 / 1.13.0 | https://github.com/Project-HAMi/volcano-vgpu-device-plugin | templates/runtimeclass.yaml、GFD 子 Chart 和镜像仓库改写，按 GFD 的产品标签调度 |
+| [gpu-feature-discovery](volcano-vgpu-device-plugin/charts/gpu-feature-discovery-0.20.2.tgz) | 0.20.2 / 0.20.2 | [NVIDIA 官方 Chart](https://nvidia.github.io/k8s-device-plugin/stable/gpu-feature-discovery-0.20.2.tgz) | 保留原包和官方调度条件，复用 KK 的 NFD。SHA-256 为 `07e7f7b8867924d3e8248f1b8b19bb2b34052126f76563db663e819c62d739c5`。 |
 
 ## Fluent Bit 本地依赖
 

@@ -26,26 +26,18 @@ spec:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
         checksum/compute-settings: {{ include "ani-resource.computeConfig" . | sha256sum }}
-        {{- if .Values.governance.enabled }}
-        {{- if .Values.objectStorage.enabled }}
         ani.io/object-storage-revision: {{ .Release.Revision | quote }}
-        {{- end }}
         checksum/runtime-values: {{ .Values.runtime | toJson | sha256sum }}
         {{- $runtimeSecret := lookup "v1" "Secret" .Release.Namespace .Values.governance.runtimeSecret }}
         {{- if $runtimeSecret }}
         checksum/runtime-secret-version: {{ $runtimeSecret.metadata.resourceVersion | quote }}
         {{- end }}
-        {{- end }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
-      {{- if .Values.governance.enabled }}
       serviceAccountName: {{ .Values.governance.serviceAccountName }}
       automountServiceAccountToken: true
-      {{- else }}
-      automountServiceAccountToken: false
-      {{- end }}
       terminationGracePeriodSeconds: 30
       securityContext:
         {{- include "ani-resource.podSecurityContext" . | nindent 8 }}
@@ -65,7 +57,6 @@ spec:
               cp /projected/database.dsn /private/database.dsn
               printf '%s\n' "$ANI_COMPUTE_SETTINGS" > /private/compute.json
               chmod 0600 /private/database.dsn /private/compute.json
-              {{- if .Values.governance.enabled }}
               # Secrets are projected using symlinks; Resource requires regular
               # mode-0600 private files. Preserve the source key names.
               for file in /governance/*; do
@@ -75,13 +66,8 @@ spec:
                 chmod 0600 "/private/$(basename "$file")"
               done
               test -s /private/config.yaml
-              {{- if .Values.governance.instanceEnabled }}
               test -s /private/instance.json
-              {{- end }}
-              {{- if .Values.governance.vmEnabled }}
               test -s /private/vm.json
-              {{- end }}
-              {{- end }}
           env:
             - name: ANI_COMPUTE_SETTINGS
               value: {{ include "ani-resource.computeConfig" . | quote }}
@@ -100,20 +86,17 @@ spec:
               readOnly: true
             - name: private-runtime
               mountPath: /private
-            {{- if .Values.governance.enabled }}
             - name: governance-runtime
               mountPath: /governance
               readOnly: true
-            {{- end }}
       containers:
         - name: resource
           image: {{ include "ani-common.registryImage" (dict "root" $ "image" (printf "%v" (include "ani-resource.image" .Values.image))) | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          args: ["-conf", {{ if .Values.governance.enabled }}"/run/ani-resource/config.yaml"{{ else }}"/etc/ani-resource"{{ end }}]
+          args: ["-conf", "/run/ani-resource/config.yaml"]
           env:
             - name: ANI_NETWORK_MODE
-              value: {{ if .Values.governance.enabled }}full{{ else }}compute{{ end }}
-            {{- if .Values.governance.enabled }}
+              value: full
             - name: ANI_TENANTSPACE_DATABASE_DSN_FILE
               value: /run/ani-resource/database.dsn
             - name: ANI_TENANTSPACE_SCOPE_KEY
@@ -136,7 +119,6 @@ spec:
                   fieldPath: metadata.namespace
             - name: ANI_RPC_DISCOVERY_NAMESPACE
               value: {{ .Release.Namespace | quote }}
-            {{- end }}
             - name: ANI_COMPUTE_CONFIG_FILE
               value: /run/ani-resource/compute.json
             - name: ANI_NETWORK_CLIENT_CA
@@ -145,7 +127,6 @@ spec:
               value: /service-identity/server/tls.crt
             - name: ANI_NETWORK_TLS_KEY
               value: /service-identity/server/tls.key
-            {{- if .Values.imageRuntime.enabled }}
             - name: ANI_IMAGE_RUNTIME_ADDR
               value: {{ printf ":%v" .Values.imageRuntime.port | quote }}
             - name: ANI_IMAGE_RUNTIME_CA
@@ -154,8 +135,6 @@ spec:
               value: /service-identity/server/tls.crt
             - name: ANI_IMAGE_RUNTIME_KEY
               value: /service-identity/server/tls.key
-            {{- end }}
-            {{- if and .Values.storageRuntime.enabled .Values.governance.enabled .Values.governance.instanceEnabled }}
             - name: ANI_STORAGE_RUNTIME_ADDR
               value: {{ printf ":%v" .Values.storageRuntime.port | quote }}
             - name: ANI_STORAGE_RUNTIME_CA
@@ -164,32 +143,21 @@ spec:
               value: /service-identity/server/tls.crt
             - name: ANI_STORAGE_RUNTIME_KEY
               value: /service-identity/server/tls.key
-            {{- end }}
-            {{- if and .Values.governance.enabled .Values.governance.instanceEnabled }}
             - name: ANI_INSTANCE_CONFIG_FILE
               value: /run/ani-resource/instance.json
-            {{- end }}
-            {{- if and .Values.governance.enabled .Values.governance.vmEnabled }}
             - name: ANI_VM_CONFIG_FILE
               value: /run/ani-resource/vm.json
-            {{- end }}
           ports:
             - name: grpc
               containerPort: {{ .Values.service.grpcPort }}
             - name: admin
               containerPort: {{ .Values.service.adminPort }}
-            {{- if .Values.imageRuntime.enabled }}
             - name: image-runtime
               containerPort: {{ .Values.imageRuntime.port }}
-            {{- end }}
-            {{- if and .Values.storageRuntime.enabled .Values.governance.enabled .Values.governance.instanceEnabled }}
             - name: storage-runtime
               containerPort: {{ .Values.storageRuntime.port }}
-            {{- end }}
-            {{- if and .Values.governance.enabled (or .Values.governance.instanceEnabled .Values.governance.vmEnabled) }}
             - name: terminal
               containerPort: {{ .Values.governance.terminalPort }}
-            {{- end }}
           readinessProbe:
             httpGet:
               path: /readyz
@@ -228,11 +196,9 @@ spec:
             - name: client-ca
               mountPath: /service-identity/ca
               readOnly: true
-            {{- if and .Values.governance.enabled (or .Values.governance.instanceEnabled .Values.governance.vmEnabled) }}
             - name: client-tls
               mountPath: /service-identity/client
               readOnly: true
-            {{- end }}
       volumes:
         - name: config
           configMap:
@@ -248,18 +214,14 @@ spec:
           emptyDir:
             medium: Memory
             sizeLimit: 1Mi
-        {{- if .Values.governance.enabled }}
         - name: governance-runtime
           secret:
             secretName: {{ .Values.governance.runtimeSecret }}
             defaultMode: 0440
-        {{- end }}
-        {{- if and .Values.governance.enabled (or .Values.governance.instanceEnabled .Values.governance.vmEnabled) }}
         - name: client-tls
           secret:
             secretName: {{ .Values.governance.clientTlsSecret }}
             defaultMode: 0440
-        {{- end }}
         - name: server-tls
           secret:
             secretName: {{ required "tls.serverSecret is required" .Values.tls.serverSecret }}

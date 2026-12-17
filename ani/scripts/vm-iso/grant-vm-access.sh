@@ -24,7 +24,7 @@ if [ -n "${TENANT_NAMESPACE:-}" ]; then
   jq '[.metadata.name]' "$access_dir/namespaces.json" > "$access_dir/tenants.json"
 else
   "${K[@]}" get namespaces -l network.ani.io/managed-by=ani-network-service -o json > "$access_dir/namespaces.json"
-  jq '[.items[] | select(.status.phase == "Active" and .metadata.deletionTimestamp == null) | select(.metadata.name == ("tenant-" + (.metadata.labels["network.ani.io/tenant-id"] // ""))) | .metadata.name] | unique' "$access_dir/namespaces.json" > "$access_dir/tenants.json"
+  jq '[.items[] | select(.status.phase == "Active" and .metadata.deletionTimestamp == null) | select(.metadata.name == ("tenant-" + (.metadata.labels["ani.io/resource-tenant-id"] // ""))) | .metadata.name] | unique' "$access_dir/namespaces.json" > "$access_dir/tenants.json"
 fi
 
 # 独立角色追加原版 VM 所需权限，保留现场已有 Role/Binding。

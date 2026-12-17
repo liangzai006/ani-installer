@@ -1,0 +1,7 @@
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: dlrt
+  labels:
+    {{- include "dl-device-plugin.labels" . | nindent 4 }}
+handler: dlrt

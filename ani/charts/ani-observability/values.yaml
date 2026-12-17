@@ -4,7 +4,7 @@ global:
 
 image:
   repository: docker.changqingyun.cn/ani/ani-observability-service
-  tag: main-4242d43
+  tag: v1.8.0-rc.2
   pullPolicy: IfNotPresent
 clusterID: 7ee169fd-f432-4dfa-a65c-ec17d9507378
 prometheusURL: http://ani-metrics-prometheus.ani-observability.svc:9090
@@ -51,6 +51,8 @@ hookImage:
   tag: 0.19.7
   pullPolicy: IfNotPresent
 acceleratorNodes: []
+# KK derives this from the live nodes and spec.hosts[].gpu.
+hasDenglinNodes: false
 nvidiaExporter:
   enabled: true
   image:
@@ -59,7 +61,6 @@ nvidiaExporter:
     pullPolicy: IfNotPresent
   runtimeClassName: nvidia
   nodeSelector:
-    ani.io/gpu-enabled: 'true'
     kubernetes.io/os: linux
   port: 9835
   interval: 15s

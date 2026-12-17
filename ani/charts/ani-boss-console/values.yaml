@@ -6,7 +6,7 @@ replicaCount: 1
 # Set the published image explicitly. digest takes precedence over tag.
 image:
   repository: docker.changqingyun.cn/ani/boss-console
-  tag: main-599124c
+  tag: v1.8.0-rc.2
   digest: ""
   pullPolicy: IfNotPresent
 

@@ -3,4 +3,4 @@ name: ani-kb
 description: ANI knowledge base service
 type: application
 version: 0.1.0
-appVersion: main-b0c556d-readyz
+appVersion: v1.8.0-rc.2

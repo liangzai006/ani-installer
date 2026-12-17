@@ -1,4 +1,3 @@
-{{- if .Values.governance.enabled }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -6,7 +5,6 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "ani-resource.labels" . | nindent 4 }}
-{{- if .Values.governance.rbac.create }}
 ---
 # Network provider permissions follow Resource's deployments/egress and
 # deployments/load-balancer RBAC. Tenant workload and Secret permissions are
@@ -38,7 +36,6 @@ rules:
   - apiGroups: [""]
     resources: [nodes, pods, services, configmaps]
     verbs: [get, list, watch]
-  {{- if .Values.governance.vmEnabled }}
   # Resource >= 0bce651 observes VM/VMI power state using cluster-wide
   # read-only informers; namespaced bindings cannot authorize these watches.
   - apiGroups: [kubevirt.io]
@@ -48,7 +45,6 @@ rules:
   - apiGroups: [kubevirt.io]
     resources: [kubevirts]
     verbs: [list]
-  {{- end }}
   - apiGroups: [""]
     resources: [nodes]
     verbs: [patch]
@@ -134,7 +130,6 @@ subjects:
     namespace: {{ .Release.Namespace }}
 {{- $root := . }}
 {{- range .Values.governance.tenantNamespaces }}
-{{- if $root.Values.governance.instanceEnabled }}
 {{/* Resource owns workload. Preserve existing Helm-owned accounts used by older Pods. */}}
 {{- $keepAccount := eq $root.Values.runtime.instance.Service.ServiceAccount "ani-instance-workload" }}
 {{- if and $root.Release.IsUpgrade (not $keepAccount) }}
@@ -154,7 +149,6 @@ metadata:
     {{- include "ani-resource.labels" $root | nindent 4 }}
 automountServiceAccountToken: false
 {{- end }}
-{{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -171,12 +165,10 @@ rules:
   - apiGroups: [""]
     resources: [pods]
     verbs: [patch]
-  {{- if $root.Values.governance.instanceEnabled }}
   # The original Notebook provider signs GPU Pods using Update, not Patch.
   - apiGroups: [""]
     resources: [pods]
     verbs: [update]
-  {{- end }}
   - apiGroups: [""]
     resources: [pods/log]
     verbs: [get]
@@ -186,20 +178,16 @@ rules:
   - apiGroups: [apps]
     resources: [statefulsets]
     verbs: [get, list]
-  {{- if $root.Values.governance.instanceEnabled }}
   # A stopped Notebook's old child is deleted when network templates change.
   - apiGroups: [apps]
     resources: [statefulsets]
     verbs: [delete]
-  {{- end }}
   - apiGroups: [kubeflow.org]
     resources: [notebooks]
     verbs: [get, list, create, patch, delete]
-  {{- if $root.Values.governance.instanceEnabled }}
   - apiGroups: [kubeflow.org]
     resources: [notebooks]
     verbs: [update]
-  {{- end }}
   # Original load-balancer proxy writes belong only in the selected tenant.
   - apiGroups: [gateway.envoyproxy.io]
     resources: [envoyproxies]
@@ -210,6 +198,9 @@ rules:
   - apiGroups: [kubevirt.io]
     resources: [virtualmachines, virtualmachineinstances]
     verbs: [get, list, create, update, patch, delete]
+  - apiGroups: [clone.kubevirt.io]
+    resources: [virtualmachineclones]
+    verbs: [get, create, delete]
   - apiGroups: [subresources.kubevirt.io]
     resources: [virtualmachines/start, virtualmachines/stop, virtualmachines/restart, virtualmachineinstances/console, virtualmachineinstances/vnc, virtualmachineinstances/guestosinfo, virtualmachineinstances/filesystemlist]
     verbs: [get, update]
@@ -272,6 +263,4 @@ subjects:
   - kind: ServiceAccount
     name: {{ $root.Values.governance.serviceAccountName }}
     namespace: {{ $root.Release.Namespace }}
-{{- end }}
-{{- end }}
 {{- end }}

@@ -1,0 +1,7 @@
+Name : {{ .Chart.Name }}
+Version : {{ .Chart.Version }}
+Release Name : {{ .Release.Name}}
+
+To Learn more about the release,try:
+    $helm status {{ .Release.Name }}
+    $helm get manifest {{ .Release.Name }}

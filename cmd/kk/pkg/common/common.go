@@ -68,8 +68,11 @@ const (
 	Containerd = "containerd"
 	Crio       = "crio"
 	Isula      = "isula"
-	Runc   = "runc"
-	Nvidia = "nvidia"
+	Runc       = "runc"
+
+	Nvidia  = "nvidia"
+	Hygon   = "hygon"
+	Denglin = "denglin"
 
 	Buildx = "buildx"
 

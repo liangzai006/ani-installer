@@ -8,17 +8,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
-	"strings"
 
 	anishared "github.com/kubesphere/kubekey/v3/cmd/kk/pkg/ani/internal/shared"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/common"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/connector"
-	corev1 "k8s.io/api/core/v1"
 )
 
 type InstallGPUPlugin struct {
 	common.KubeAction
-	Reconcile  bool
 	RemoveNode bool
 }
 
@@ -42,30 +39,7 @@ func ReconcileGPUNodeConfigs(current []map[string]interface{}, hosts []string, r
 	return nodes
 }
 
-func GpuNodeAffinity(affinity map[string]interface{}, nodes []map[string]interface{}) map[string]interface{} {
-	if affinity == nil {
-		affinity = make(map[string]interface{})
-	}
-	nodeAffinity, _ := affinity["nodeAffinity"].(map[string]interface{})
-	if nodeAffinity == nil {
-		nodeAffinity = make(map[string]interface{})
-		affinity["nodeAffinity"] = nodeAffinity
-	}
-	// An empty term matches no nodes, keeping the DaemonSet off CPU nodes
-	// after the last GPU node is removed.
-	terms := []corev1.NodeSelectorTerm{{}}
-	if len(nodes) > 0 {
-		names := make([]string, 0, len(nodes))
-		for _, node := range nodes {
-			names = append(names, node["name"].(string))
-		}
-		terms[0].MatchFields = []corev1.NodeSelectorRequirement{{Key: "metadata.name", Operator: corev1.NodeSelectorOpIn, Values: names}}
-	}
-	nodeAffinity["requiredDuringSchedulingIgnoredDuringExecution"] = corev1.NodeSelector{NodeSelectorTerms: terms}
-	return affinity
-}
-
-func (a *InstallGPUPlugin) Execute(rt connector.Runtime) (result error) {
+func (a *InstallGPUPlugin) Execute(rt connector.Runtime) error {
 	hosts := anishared.NvidiaNodeNames(a.KubeConf.Cluster)
 	if len(hosts) == 0 && !a.RemoveNode {
 		return nil
@@ -75,7 +49,6 @@ func (a *InstallGPUPlugin) Execute(rt connector.Runtime) (result error) {
 		NodeConfig struct {
 			Configs []map[string]interface{} `json:"configs"`
 		} `json:"nodeConfig"`
-		Affinity map[string]interface{} `json:"affinity"`
 	}
 	deployed := false
 	out, err := runner.Cmd("helm list --namespace kube-system --filter '^volcano-vgpu-device-plugin$' -o json", false)
@@ -88,8 +61,7 @@ func (a *InstallGPUPlugin) Execute(rt connector.Runtime) (result error) {
 	if err := json.Unmarshal([]byte(out), &releases); err != nil {
 		return err
 	}
-	installed := len(releases) > 0
-	if installed {
+	if len(releases) > 0 {
 		deployed = releases[0].Status == "deployed"
 		out, err = runner.Cmd("helm get values volcano-vgpu-device-plugin --namespace kube-system -o json", false)
 		if err != nil {
@@ -99,53 +71,31 @@ func (a *InstallGPUPlugin) Execute(rt connector.Runtime) (result error) {
 			return err
 		}
 	}
+	remove := ""
 	if a.RemoveNode {
 		// Delete only the selected node, including when the Config no longer
 		// contains its gpu field. Never install a missing release on deletion.
 		hosts = nil
-		found := false
-		for _, node := range current.NodeConfig.Configs {
-			found = found || node["name"] == a.KubeConf.Arg.NodeName
-		}
-		if !found {
-			return nil
-		}
-	}
-	remove := ""
-	if a.RemoveNode {
 		remove = a.KubeConf.Arg.NodeName
 	}
 	nodes := ReconcileGPUNodeConfigs(current.NodeConfig.Configs, hosts, remove)
-	if a.Reconcile && deployed && reflect.DeepEqual(current.NodeConfig.Configs, nodes) {
+	if a.RemoveNode && len(nodes) == len(current.NodeConfig.Configs) {
+		return nil
+	}
+	if deployed && reflect.DeepEqual(current.NodeConfig.Configs, nodes) {
 		return nil
 	}
 	jsonConfig, err := json.Marshal(nodes)
 	if err != nil {
 		return err
 	}
-	affinity, err := json.Marshal(GpuNodeAffinity(current.Affinity, nodes))
+	chart := anishared.MaterialPath(rt, "ani/charts/volcano-vgpu-device-plugin")
+	options, err := anishared.HelmRegistryOptions(a.KubeConf, "global.imageRegistry")
 	if err != nil {
 		return err
 	}
-	chartPath := anishared.MaterialPath(rt, "ani/charts/volcano-vgpu-device-plugin")
-	quote := func(value string) string { return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'" }
-	options := ""
-	if installed && a.Reconcile {
-		options = " --reuse-values"
-	} else {
-		options, err = anishared.HelmRegistryOptions(a.KubeConf, "global.imageRegistry")
-		if err != nil {
-			return err
-		}
-	}
-	chart := chartPath
-	operation := "upgrade --install"
-	if installed {
-		operation = "upgrade"
-	}
-	command := "helm " + operation + " volcano-vgpu-device-plugin " + chart + " --namespace kube-system" + options +
-		" --set-json " + quote("nodeConfig.configs="+string(jsonConfig)) +
-		" --set-json " + quote("affinity="+string(affinity)) + " --wait --timeout 10m"
+	command := "helm upgrade --install volcano-vgpu-device-plugin " + chart + " --namespace kube-system" + options +
+		" --set-json " + anishared.ShellQuote("nodeConfig.configs="+string(jsonConfig)) + " --wait --timeout 10m"
 	if _, err := runner.Cmd(command, true); err != nil {
 		return fmt.Errorf("update Volcano GPU device plugin: %w", err)
 	}

@@ -1,4 +1,3 @@
-{{- if and .Values.governance.enabled .Values.governance.rbac.create }}
 # Resource checks these rules exactly before provisioning a tenant.
 # This is an unbound role template; tenant-specific bindings are managed separately.
 apiVersion: rbac.authorization.k8s.io/v1
@@ -45,4 +44,3 @@ rules:
   - apiGroups: ["snapshot.storage.k8s.io"]
     resources: ["volumesnapshots"]
     verbs: ["create", "delete"]
-{{- end }}

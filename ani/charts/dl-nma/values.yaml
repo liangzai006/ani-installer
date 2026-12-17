@@ -1,0 +1,49 @@
+# Default values for dl-nma.
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+global:
+  imageRegistry: ""
+
+image:
+  repository: docker.changqingyun.cn/ani/dl-nma
+  pullPolicy: IfNotPresent
+  # Overrides the image tag whose default is the chart appVersion.
+  tag: "v1.0.0-202611041733"
+
+# The agent and its DLML check run before the device plugin creates dlrt.
+modprobePath: /usr/local/bin/dl-modprobe
+securityContext:
+  privileged: true
+
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+resources: {}
+  # We usually recommend not to specify default resources and to leave this as a conscious
+  # choice for the user. This also increases chances charts run on environments with little
+  # resources, such as Minikube. If you do want to specify resources, uncomment the following
+  # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
+  # limits:
+  #   cpu: 100m
+  #   memory: 128Mi
+  # requests:
+  #   cpu: 100m
+  #   memory: 128Mi
+
+nodeSelector:
+  feature.node.kubernetes.io/pci-1e27.present: "true"
+
+priorityClassName: "system-node-critical"
+
+tolerations:
+  - key: denglinai.com/gpu
+    operator: Exists
+    effect: NoSchedule
+  - key: denglinai.com/gpu.upgrade
+    operator: Exists
+    effect: NoSchedule
+
+# Driver and runtime are installed on the node, outside the GPU operator.
+validatorDependence: ""

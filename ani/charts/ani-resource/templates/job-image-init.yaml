@@ -1,4 +1,3 @@
-{{- if and .Values.migration.enabled .Values.governance.enabled }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -101,5 +100,3 @@ spec:
         emptyDir:
           medium: Memory
           sizeLimit: 2Mi
-
-{{- end }}

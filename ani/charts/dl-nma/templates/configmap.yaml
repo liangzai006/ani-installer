@@ -1,0 +1,10 @@
+{{- $files := .Files -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nma-configmap
+  labels:
+    {{- include "dl-nma.labels" . | nindent 4 }}
+data:
+  nmaconfig.json: |
+    {{- $files.Get "nma-config/nmaconfig.json" | nindent 4 }}

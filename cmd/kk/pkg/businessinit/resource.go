@@ -73,12 +73,6 @@ func PrepareResource(rt connector.Runtime, harborURL string, vpcCIDRs []string, 
 	if len(site) > 0 {
 		ApplyResourceConfig(values, site[0])
 	}
-	for path, expected := range map[string]interface{}{"governance.enabled": true} {
-		actual, err := values.PathValue(path)
-		if err != nil || actual != expected {
-			return fmt.Errorf("Resource Chart value %s disagrees with its initialization", path)
-		}
-	}
 	if err := chartutil.ValidateAgainstSchema(chart, values); err != nil {
 		return err
 	}
@@ -143,10 +137,10 @@ func PrepareResource(rt connector.Runtime, harborURL string, vpcCIDRs []string, 
 			}
 		}
 	}
-	if err := checkResourceCRDs(ctx, crds, values); err != nil {
+	if err := checkResourceCRDs(ctx, crds); err != nil {
 		return err
 	}
-	if err := checkResourceStorageClasses(ctx, client, values); err != nil {
+	if err := checkResourceStorageClasses(ctx, client, settings); err != nil {
 		return err
 	}
 	h, err := harbor.NewHarborAPI(ctx, client.CoreV1(), &harbor.HarborConfig{
@@ -169,13 +163,11 @@ func PrepareResource(rt connector.Runtime, harborURL string, vpcCIDRs []string, 
 	return prepareResourceRuntime(ctx, client, values, &harborAPI{origin: h.Origin, password: h.Password, ca: h.CA})
 }
 
-func checkResourceCRDs(ctx context.Context, client apiextclient.Interface, v chartutil.Values) error {
-	required := []string{"vpcs.networking.kubercloud.com", "subnets.networking.kubercloud.com"}
-	if enabled, _ := v.PathValue("governance.instanceEnabled"); enabled == true {
-		required = append(required, "notebooks.kubeflow.org")
-	}
-	if enabled, _ := v.PathValue("governance.vmEnabled"); enabled == true {
-		required = append(required, "virtualmachines.kubevirt.io", "datavolumes.cdi.kubevirt.io")
+func checkResourceCRDs(ctx context.Context, client apiextclient.Interface) error {
+	required := []string{
+		"vpcs.networking.kubercloud.com", "subnets.networking.kubercloud.com",
+		"notebooks.kubeflow.org",
+		"virtualmachines.kubevirt.io", "datavolumes.cdi.kubevirt.io",
 	}
 	for _, name := range required {
 		crd, err := client.ApiextensionsV1().CustomResourceDefinitions().Get(ctx, name, metav1.GetOptions{})
@@ -225,18 +217,8 @@ func resolveResourceVMStorageClass(ctx context.Context, client kubernetes.Interf
 	return nil
 }
 
-func checkResourceStorageClasses(ctx context.Context, client kubernetes.Interface, v chartutil.Values) error {
-	settings, err := parseResourceSettings(v)
-	if err != nil {
-		return err
-	}
-	needed := map[string]bool{}
-	if enabled, _ := v.PathValue("governance.instanceEnabled"); enabled == true {
-		needed[settings.InstanceStorageClass] = true
-	}
-	if enabled, _ := v.PathValue("governance.vmEnabled"); enabled == true {
-		needed[settings.VMStorageClass] = true
-	}
+func checkResourceStorageClasses(ctx context.Context, client kubernetes.Interface, settings *resourceSettings) error {
+	needed := map[string]bool{settings.InstanceStorageClass: true, settings.VMStorageClass: true}
 	for name := range needed {
 		if _, err := client.StorageV1().StorageClasses().Get(ctx, name, metav1.GetOptions{}); err != nil {
 			return fmt.Errorf("Resource requires storage class %s", name)
@@ -254,14 +236,11 @@ func prepareResourceRuntime(ctx context.Context, client kubernetes.Interface, v 
 	}
 	namespace, release := "ani-system", "ani-resource"
 	value := func(path string) interface{} { actual, _ := v.PathValue(path); return actual }
-	vmUID := ""
-	if value("governance.vmEnabled") == true {
-		class, err := client.StorageV1().StorageClasses().Get(ctx, c.VMStorageClass, metav1.GetOptions{})
-		if err != nil || class.UID == "" {
-			return fmt.Errorf("Resource VM requires the declared storage class UID")
-		}
-		vmUID = string(class.UID)
+	class, err := client.StorageV1().StorageClasses().Get(ctx, c.VMStorageClass, metav1.GetOptions{})
+	if err != nil || class.UID == "" {
+		return fmt.Errorf("Resource VM requires the declared storage class UID")
 	}
+	vmUID := string(class.UID)
 	// Site settings can change without rotating persistent signing/encryption
 	// keys. Bind only identity and source references, not all business values.
 	configuration, _ := json.Marshal([]interface{}{namespace, release, c.InstallationID, c.RuntimeSecret, c.ComputeSecret, c.NetworkSecret, c.ImageSecret, c.HarborNamespace, c.HarborAdminSecret, c.HarborTLSSecret, c.HarborURL, c.HarborUsername, c.PlatformProject, vmUID})
@@ -358,14 +337,13 @@ func prepareResourceRuntime(ctx context.Context, client kubernetes.Interface, v 
 	}
 	network["cluster_id"], network["cursor_signing_key"] = c.ClusterID, string(data["network-cursor-key"])
 	image, _ := resourceObject(c.Configuration, "image")
+	image["enabled"] = true
 	image["installation_id"], image["pull_secret_cluster_id"], image["harbor_url"] = c.InstallationID, c.ClusterID, h.origin
-	if value("imageRuntime.enabled") == true {
-		if err := allowModelDevImageCaller(image, c.ClusterID); err != nil {
-			return err
-		}
-		if err := allowInferenceImageCaller(image, c.ClusterID); err != nil {
-			return err
-		}
+	if err := allowModelDevImageCaller(image, c.ClusterID); err != nil {
+		return err
+	}
+	if err := allowInferenceImageCaller(image, c.ClusterID); err != nil {
+		return err
 	}
 	instanceService, _ := resourceObject(c.Instance, "Service")
 	instanceService["ClusterID"] = c.ClusterID

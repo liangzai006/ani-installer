@@ -1,4 +1,3 @@
-{{- if and .Values.governance.enabled .Values.governance.rbac.create }}
 # Read-only Sandbox runtime dependencies. Tenant RoleBindings and the
 # provisioning permissions are deliberately not granted here.
 apiVersion: rbac.authorization.k8s.io/v1
@@ -48,4 +47,3 @@ subjects:
   - kind: ServiceAccount
     name: {{ .Values.governance.serviceAccountName }}
     namespace: {{ .Release.Namespace }}
-{{- end }}

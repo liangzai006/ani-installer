@@ -53,18 +53,16 @@ for kind in compute network image; do
   printf 'postgresql://postgres:%s@%s:5432/ani_resource_%s?sslmode=disable&application_name=ani-resource-database' \
     "$admin_password" "$POSTGRES_SERVICE" "$kind" > "$kind-access.dsn"
 done
-if [ "$RESOURCE_GOVERNANCE_ENABLED" = true ]; then
-  curl --noproxy '*' --silent --show-error --fail --cacert "$identity/ca.crt" \
-    --header @authorization --connect-timeout 10 --max-time 30 \
-    "$api/api/v1/namespaces/$RESOURCE_NAMESPACE/secrets/$RESOURCE_CONFIG_SECRET" > config.json
-  jq --arg network "$network" --arg image "$image" '
-    {data: {"image-database.dsn": ($image | @base64), "config.yaml":
-      (.data["config.yaml"] | @base64d | fromjson | .network.database_dsn = $network | tojson | @base64)}}
-  ' config.json > patch.json
-  curl --noproxy '*' --silent --show-error --fail --cacert "$identity/ca.crt" \
-    --header @authorization --connect-timeout 10 --max-time 30 --request PATCH \
-    --header 'Content-Type: application/merge-patch+json' --data-binary @patch.json \
-    "$api/api/v1/namespaces/$RESOURCE_NAMESPACE/secrets/$RESOURCE_CONFIG_SECRET" > /dev/null
-  rm -f config.json patch.json
-fi
+curl --noproxy '*' --silent --show-error --fail --cacert "$identity/ca.crt" \
+  --header @authorization --connect-timeout 10 --max-time 30 \
+  "$api/api/v1/namespaces/$RESOURCE_NAMESPACE/secrets/$RESOURCE_CONFIG_SECRET" > config.json
+jq --arg network "$network" --arg image "$image" '
+  {data: {"image-database.dsn": ($image | @base64), "config.yaml":
+    (.data["config.yaml"] | @base64d | fromjson | .network.database_dsn = $network | tojson | @base64)}}
+' config.json > patch.json
+curl --noproxy '*' --silent --show-error --fail --cacert "$identity/ca.crt" \
+  --header @authorization --connect-timeout 10 --max-time 30 --request PATCH \
+  --header 'Content-Type: application/merge-patch+json' --data-binary @patch.json \
+  "$api/api/v1/namespaces/$RESOURCE_NAMESPACE/secrets/$RESOURCE_CONFIG_SECRET" > /dev/null
+rm -f config.json patch.json
 rm -f authorization

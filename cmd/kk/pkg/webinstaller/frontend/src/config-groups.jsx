@@ -74,16 +74,18 @@ function fields({ val, set, remove, defaults = {} }) {
         />
       </Field>
     ),
-    multiline: (path, label) => (
+    multiline: (path, label, options = {}) => (
       <Field
         key={path}
         label={label}
         configKey={path.replace(/^spec\.[^.]+\./, "")}
+        help={options.help}
       >
         <Input.TextArea
           aria-label={path}
           className="mono"
           autoSize={{ minRows: 3, maxRows: 10 }}
+          placeholder={options.placeholder}
           value={val(path)}
           onChange={(e) => set(path, e.target.value)}
         />
@@ -269,7 +271,6 @@ export function KubernetesConfiguration(props) {
           ])}
           {f.boolean(base + "autoRenewCerts", "自动续期证书")}
           {f.boolean(base + "nodelocaldns", "NodeLocalDNS")}
-          {f.boolean(base + "nodeFeatureDiscovery.enabled", "节点特性发现")}
         </div>
       </Section>
       <AdvancedConfiguration>
@@ -443,8 +444,14 @@ export function DNSConfiguration(props) {
   return (
     <>
       <Section title="域名映射（Hosts）">
-        {f.multiline("spec.dns.dnsEtcHosts", "节点与 Pod 域名映射")}
-        {f.multiline("spec.dns.nodeEtcHosts", "仅节点域名映射")}
+        {f.multiline("spec.dns.dnsEtcHosts", "节点与 Pod 域名映射", {
+          placeholder: "每行一条，格式：IP 域名（多个域名空格分隔），示例：\n192.168.1.10 docker.ani.local\n192.168.1.20 api.example.com harbor.example.com",
+          help: "自定义域名解析，将写入 CoreDNS / NodeLocalDNS，对集群节点与 Pod 同时生效。",
+        })}
+        {f.multiline("spec.dns.nodeEtcHosts", "仅节点域名映射", {
+          placeholder: "每行一条，格式：IP 域名（多个域名空格分隔），示例：\n192.168.1.10 docker.ani.local\n192.168.1.20 files.internal.local",
+          help: "自定义域名解析，仅写入各节点 /etc/hosts，不注入 Pod DNS。",
+        })}
       </Section>
       <AdvancedConfiguration>
         <Section title="CoreDNS">
@@ -705,6 +712,8 @@ export function StorageConfiguration(props) {
   const f = fields(props);
   const [{ nodes: disks = [], loading, error }, readDisks] = useNodeInventory(hosts, api.storageDisks);
   const nodes = val("spec.storage.ceph.nodes", []);
+  const storageNodes = nodes.filter((node) => node.devices?.length).length;
+  const autoReplicas = storageNodes > 0 ? Math.min(3, storageNodes) : hosts.length > 0 ? Math.min(3, hosts.length) : null;
 
   function setDevices(name, devices) {
     let next;
@@ -723,9 +732,10 @@ export function StorageConfiguration(props) {
         </Button>
       }>
         <div className="two-cols">
-          <Field label="副本数" configKey="replicaSize" help="留空时按存储节点数确定，最多 3 副本。">
+          <Field label="副本数" configKey="replicaSize" help="留空时按存储节点数自动确定（超过 3 个节点最大为 3 副本）。">
             <InputNumber
               aria-label="Ceph 副本数" min={1} precision={0} className="full-width"
+              placeholder={autoReplicas ? `默认：${autoReplicas}（按节点数自动确定，最多 3）` : "留空按存储节点数自动确定，最多 3"}
               value={val("spec.storage.ceph.replicaSize", null)}
               onChange={(value) => value === null
                 ? remove("spec.storage.ceph.replicaSize")
@@ -862,13 +872,9 @@ export function ANIConfiguration(props) {
             {f.array("spec.ani.resource.tenantNamespaces", "租户命名空间")}
             {f.array("spec.ani.resource.mediaNamespaces", "媒体命名空间")}
           </div>
-          {f.boolean("spec.ani.resource.instance.enabled", "Instance")}
         </Section>
         <Section title="虚拟机（vm）">
-          <div className="two-cols">
-            {f.boolean("spec.ani.resource.vm.enabled", "启用虚拟机")}
-            {f.text("spec.ani.resource.vm.mediaStorageClass", "媒体存储类")}
-          </div>
+          {f.text("spec.ani.resource.vm.mediaStorageClass", "媒体存储类")}
           {f.array("spec.ani.resource.vm.defaultDNSServers", "虚拟机默认 DNS")}
           {f.text(
             "spec.ani.resource.vm.imageUpload.externalUploadOrigin",

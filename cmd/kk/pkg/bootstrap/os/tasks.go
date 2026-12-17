@@ -19,6 +19,7 @@ package os
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/containerd/cgroups/v3"
@@ -438,7 +439,13 @@ func (i *InstallPackage) Execute(runtime connector.Runtime) error {
 
 	var pkg []string
 	if _, ok := r.(*repository.Debian); ok {
-		pkg = i.KubeConf.Cluster.System.Debs
+		pkg = slices.Clone(i.KubeConf.Cluster.System.Debs)
+		switch strings.ToLower(host.GetGPU()) {
+		case common.Nvidia:
+			pkg = append(pkg, "nvidia-container-toolkit")
+		case common.Denglin:
+			pkg = append(pkg, "denglin-container-runtime")
+		}
 	} else if _, ok := r.(*repository.RedhatPackageManager); ok {
 		pkg = i.KubeConf.Cluster.System.Rpms
 	}

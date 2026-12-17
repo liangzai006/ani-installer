@@ -35,6 +35,7 @@ fluent-bit:
           storage.path /var/lib/fluent-bit/buffers
           storage.sync normal
           storage.checksum off
+          storage.max_chunks_up 64
           storage.backlog.mem_limit 10M
     inputs: |
       [INPUT]
@@ -52,7 +53,7 @@ fluent-bit:
           Name kubernetes
           Match kube.*
           Cache_Use_Docker_Id On
-          Buffer_Size 1M
+          Buffer_Size 2M
           Merge_Log On
           Merge_Log_Key log_processed
           Keep_Log On
@@ -60,6 +61,10 @@ fluent-bit:
           K8S-Logging.Exclude On
           Labels Off
           Annotations Off
+      [FILTER]
+          Name grep
+          Match kube.*
+          Exclude $kubernetes['namespace_name'] ^(notebook-controller-system|volcano-system)$
       [FILTER]
           Name record_modifier
           Match kube.*

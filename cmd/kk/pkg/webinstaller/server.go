@@ -24,6 +24,8 @@ type ServerOptions struct {
 	Output  io.Writer
 }
 type Server struct {
+	scale         *scaleOutController
+	deletion      *deleteNodeController
 	opts          ServerOptions
 	probeMu       sync.Mutex
 	mu            sync.Mutex
@@ -63,6 +65,8 @@ func NewServer(opts ServerOptions) (*Server, error) {
 			return nil, err
 		}
 	}
+	s.scale = newScaleOutController(s)
+	s.deletion = newDeleteNodeController(s)
 	return s, nil
 }
 
@@ -175,12 +179,12 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/bootstrap", s.bootstrap)
 	mux.HandleFunc("GET /api/v1/config", s.getConfig)
-	mux.HandleFunc("PUT /api/v1/config", s.putConfig)
+	mux.HandleFunc("PUT /api/v1/config", s.deletion.guardInstall(s.putConfig))
 	mux.HandleFunc("POST /api/v1/config/validate", s.validateConfig)
-	mux.HandleFunc("POST /api/v1/runs", s.startRun)
+	mux.HandleFunc("POST /api/v1/runs", s.deletion.guardInstall(s.startRun))
 	mux.HandleFunc("GET /api/v1/runs/{id}", s.getRun)
-	mux.HandleFunc("POST /api/v1/runs/{id}/resume", s.resumeRun)
-	mux.HandleFunc("POST /api/v1/runs/{id}/steps/{step}/retry", s.retryStep)
+	mux.HandleFunc("POST /api/v1/runs/{id}/resume", s.deletion.guardInstall(s.resumeRun))
+	mux.HandleFunc("POST /api/v1/runs/{id}/steps/{step}/retry", s.deletion.guardInstall(s.retryStep))
 	mux.HandleFunc("POST /api/v1/runs/{id}/stop", s.stopRun)
 	mux.HandleFunc("GET /api/v1/runs/{id}/steps/{step}/logs", s.getLogs)
 	mux.HandleFunc("GET /api/v1/runs/{id}/events", func(w http.ResponseWriter, r *http.Request) { s.serveEvents(w, r, r.PathValue("id")) })
@@ -188,6 +192,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/nodes/parse", parseNodeAddresses)
 	mux.HandleFunc("POST /api/v1/storage/disks", s.probeHosts(storageDisks))
 	mux.HandleFunc("POST /api/v1/network/interfaces", s.probeHosts(networkInterfaces))
+	s.scale.routes(mux)
+	s.deletion.routes(mux)
 	if ui, err := uiHandler(); err == nil {
 		mux.Handle("GET /", ui)
 	}

@@ -3,12 +3,12 @@ global:
   namespaceRewrite: {}
 image:
   repository: docker.changqingyun.cn/ani/governance
-  tag: atlas-b2f38585-34c577b8cc
+  tag: v1.8.0-rc.2
   digest: ''
   pullPolicy: IfNotPresent
 adminImage:
   repository: docker.changqingyun.cn/ani/governance-admin
-  tag: main-b2f38585-34c577b8cc
+  tag: v1.8.0-rc.2
   digest: ''
   pullPolicy: IfNotPresent
 atlasImage:

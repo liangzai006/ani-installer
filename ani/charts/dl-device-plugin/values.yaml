@@ -1,0 +1,73 @@
+# Default values for dl-device-plugin.
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+deprecatedAPIVersion: false
+
+nameOverride: ""
+fullnameOverride: ""
+
+global:
+  imageRegistry: ""
+  labels: {}
+  annotations: {}
+
+podSecurityPolicy:
+  enabled: false
+
+devicePlugin:
+  # config
+  # mode must be one of simple/detail/profile
+  mode: simple
+  # unitsize is the virtual device memory size, unit is MB
+  unitSize: 4096
+  # the number of shared devices in each native device (default 16)
+  shareReplicas: 16
+  # the number of shared devices in each mig device (default 4)
+  migShareReplicas: 4
+
+  isPrivileged: true
+  # Driver binary on the host. A driver installed with --prefix=/usr uses /usr/bin/dl-modprobe.
+  modprobePath: /usr/local/bin/dl-modprobe
+  image:
+    repository: docker.changqingyun.cn/ani/dl-device-plugin
+    pullPolicy: IfNotPresent
+    name: dl-device-plugin-ctr
+    # Overrides the image tag whose default is the chart appVersion.
+    tag: "v1.0.0-202611041733"
+
+  imagePullSecrets: []
+
+  podSecurityContext: {}
+  securityContext: {}
+
+  tolerations:
+    # This toleration is deprecated. Kept here for backward compatibility
+    # See https://kubernetes.io/docs/tasks/administer-cluster/guaranteed-scheduling-critical-addon-pods/
+    - key: CriticalAddonsOnly
+      operator: Exists
+    - key: denglinai.com/gpu
+      operator: Exists
+      effect: NoSchedule
+    - key: denglinai.com/gpu.upgrade
+      operator: Exists
+      effect: NoSchedule
+
+  debug: false
+
+  resources: {}
+  nodeSelector:
+    feature.node.kubernetes.io/pci-1e27.present: "true"
+  affinity: {}
+
+scheduler:
+  # Leave empty when using the Kubernetes scheduler.
+  namespace: ""
+  service:
+    httpPort: 443
+    grpcPort: 1080
+    labels: {}
+    annotations: {}
+
+# The host provides the driver. No driver DaemonSet is required by the validator.
+validatorDependence: ""

@@ -28,6 +28,7 @@ import (
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/kubernetes"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/loadbalancer"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/plugins/network"
+	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/plugins/storage"
 )
 
 func DeleteNodePipeline(runtime *common.KubeRuntime) error {
@@ -36,11 +37,14 @@ func DeleteNodePipeline(runtime *common.KubeRuntime) error {
 		&confirm.DeleteNodeConfirmModule{Skip: runtime.Arg.SkipConfirmCheck},
 		&kubernetes.CompareConfigAndClusterInfoModule{},
 		&network.KCNRemovePreflightModule{},
+		&storage.CephRemovePreflightModule{},
+		&storage.CephRemoveModule{},
 		&kubernetes.DeleteKubeNodeModule{},
 		&network.KCNReconcileModule{RemoveNode: true},
 		&anigpu.Module{Reconcile: true, RemoveNode: true},
 		&aniobservability.Module{Reconcile: true},
 		&os.ClearNodeOSModule{},
+		&storage.CephCleanNodeDisksModule{},
 		&loadbalancer.DeleteVIPModule{Skip: !runtime.Cluster.ControlPlaneEndpoint.IsInternalLBEnabledVip()},
 	}
 

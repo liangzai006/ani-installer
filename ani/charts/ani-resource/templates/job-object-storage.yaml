@@ -1,4 +1,3 @@
-{{- if and .Values.governance.enabled .Values.objectStorage.enabled -}}
 {{- $name := printf "%s-object-storage" (include "ani-resource.fullname" . | trunc 48 | trimSuffix "-") -}}
 {{- $sourceName := printf "%s-%s" $name .Release.Namespace | trunc 63 | trimSuffix "-" -}}
 apiVersion: v1
@@ -166,4 +165,3 @@ spec:
         - name: work
           emptyDir:
             medium: Memory
-{{- end }}

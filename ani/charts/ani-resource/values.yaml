@@ -4,7 +4,7 @@ global:
 
 image:
   repository: docker.changqingyun.cn/ani/ani-resource-service
-  tag: preview-close-194ef89c-eca267e6-atlas
+  tag: v1.8.0-rc.2
   digest: ''
   pullPolicy: IfNotPresent
 bootstrapImage:
@@ -19,24 +19,17 @@ replicaCount: 1
 compute:
   clusterID: 7ee169fd-f432-4dfa-a65c-ec17d9507378
 imageRuntime:
-  enabled: true
   port: 19094
 storageRuntime:
-  enabled: true
   port: 19095
 governance:
-  enabled: true
   installationID: ''
   runtimeSecret: ani-resource-governance-runtime
   clientTlsSecret: ani-resource-client-tls
-  instanceEnabled: true
-  vmEnabled: true
   serviceAccountName: ani-resource-service
   tenantNamespaces: []
   mediaNamespaces: []
   kcnNamespace: kcn-system
-  rbac:
-    create: true
   terminalPort: 19092
 database:
   server:
@@ -73,7 +66,6 @@ nodeSelector: {}
 tolerations: []
 affinity: {}
 migration:
-  enabled: true
   networkSecret: ani-resource-network-migration
   networkRuntimeRole: ani_resource_net_runtime
   imageSecret: ani-resource-image-migration
@@ -125,7 +117,6 @@ runtime:
       ca_file: /run/ani-resource/object-storage-ca.crt
       tenant_bucket_prefix: ani-obj-
     image:
-      enabled: true
       database_dsn_file: /run/ani-resource/image-database.dsn
       harbor_url: https://harbor.example.invalid:30003
       harbor_ca_file: /run/ani-resource/harbor-ca.crt
@@ -175,7 +166,6 @@ runtime:
         UploadDeadline: 24h
         TokenTTL: 5m
 objectStorage:
-  enabled: true
   namespace: ani-platform
   service: ani-rustfs-svc
   credentialsSecret: ani-rustfs-root

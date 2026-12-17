@@ -10,7 +10,7 @@ spec:
     - name: node1
       address: 192.0.2.11
       internalAddress: 192.0.2.11
-      # 需要 NVIDIA GPU 时填写；未填写表示此节点不安装 NVIDIA 设备插件。
+      # NVIDIA 填 nvidia，海光 HCU 填 hygon，登临填 denglin，普通节点省略 gpu。
       # gpu: nvidia
       user: root
       port: 22
@@ -41,7 +41,6 @@ spec:
   system:
     timezone: Asia/Shanghai
     debs:
-      - nvidia-container-toolkit
       - jq
       - python3
       - python3-yaml
@@ -106,10 +105,7 @@ spec:
       # 为已有租户补充资源和镜像访问权限时填写命名空间。
       tenantNamespaces: []
       mediaNamespaces: []
-      instance:
-        enabled: true
       vm:
-        enabled: true
         # 沿用旧安装器缺省值；可按现场 DNS 配置覆盖。
         defaultDNSServers:
           - 114.114.114.114

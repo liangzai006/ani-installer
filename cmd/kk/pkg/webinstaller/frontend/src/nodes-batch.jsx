@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Alert, Button, Checkbox, Form, Input, Modal, Select, Table } from "antd";
-import { NodeAuthenticationFields, roleNodeNames, roles } from "./nodes.jsx";
+import { gpuOptions, NodeAuthenticationFields, roleNodeNames, roles } from "./nodes.jsx";
 
 function parseNodes({ addresses: _addresses, namePrefix, roles: chosen, roleRanges, ...common }, hosts, addresses) {
   const names = new Set(hosts.map((host) => host.name));
@@ -122,9 +122,7 @@ export function BatchNodeEditor({ open, hosts, namePrefix, parseAddresses, onCan
             <Input />
           </Form.Item>
           <Form.Item name="gpu" label="GPU 类型（gpu）">
-            <Select
-              options={[{ value: "", label: "无 GPU" }, { value: "nvidia", label: "NVIDIA" }]}
-            />
+            <Select options={gpuOptions} />
           </Form.Item>
         </div>
         <Form.Item

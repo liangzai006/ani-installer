@@ -3,7 +3,7 @@ global:
   namespaceRewrite: {}
 image:
   repository: docker.changqingyun.cn/ani/ani-session-gateway
-  tag: main-9258402
+  tag: v1.8.0-rc.2
 issuer: ani-ca
 clusterID: 7ee169fd-f432-4dfa-a65c-ec17d9507378
 resourceAddress: ani-resource-grpc.ani-system.svc:19092

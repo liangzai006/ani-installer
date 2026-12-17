@@ -74,6 +74,12 @@ state = "/run/containerd"
     runtime_type = "io.containerd.runc.v2"
     [plugins."io.containerd.grpc.v1.cri".containerd.runtimes."nvidia".options]
       BinaryName = "/usr/bin/nvidia-container-runtime"
+  {{- else if .DenglinRuntime }}
+  [plugins."io.containerd.grpc.v1.cri".containerd.runtimes."dlrt"]
+    runtime_type = "io.containerd.runc.v2"
+    [plugins."io.containerd.grpc.v1.cri".containerd.runtimes."dlrt".options]
+      BinaryName = "/usr/local/bin/dlgpu_runtime"
+      SystemdCgroup = true
   {{- end }}
   [plugins."io.containerd.grpc.v1.cri"]
     sandbox_image = "{{ .SandBoxImage }}"

@@ -1,0 +1,165 @@
+#  Copyright (c) 2021, DLGPU CORPORATION. All rights reserved
+
+
+{{- if .Values.deprecatedAPIVersion }}
+apiVersion: extensions/v1beta1
+{{- else }}
+apiVersion: apps/v1
+{{- end }}
+kind: DaemonSet
+metadata:
+  name: {{ include "dl-device-plugin.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dl-device-plugin.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.deprecatedAPIVersion }}
+  selector:
+    matchLabels:
+      {{- include "dl-device-plugin.selectorLabels" . | nindent 6 }}
+  {{- end }}
+  updateStrategy:
+      type: OnDelete
+  template:
+    metadata:
+      annotations:
+        scheduler.alpha.kubernetes.io/critical-pod: ""
+        releaseTime: {{ dateInZone "2006-01-02 15:04:05Z" (now) "UTC"| quote }}
+      labels:
+        {{- include "dl-device-plugin.selectorLabels" . | nindent 8 }}
+        denglinai.com/webhook: ignore
+    spec:
+      priorityClassName: "system-node-critical"
+      serviceAccountName: dl-device-plugin
+      hostPID: true
+      {{- with .Values.devicePlugin.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.devicePlugin.podSecurityContext | nindent 8 }}
+      containers:
+      - name: {{ .Values.devicePlugin.image.name }}
+        securityContext:
+        {{- if ne (len .Values.devicePlugin.securityContext) 0 }}
+          {{- toYaml .Values.devicePlugin.securityContext | nindent 10 }}
+        {{- else if .Values.devicePlugin.isPrivileged }}
+          privileged: true
+        {{- else }}
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ "ALL" ]
+        {{- end }}
+        image: {{ include "dl-device-plugin.fullimagename" . }}
+        imagePullPolicy: {{ .Values.devicePlugin.image.pullPolicy }}
+        env:
+          - name: NODE_NAME
+            valueFrom:
+              fieldRef:
+                fieldPath: spec.nodeName
+          - name: DLI_POD_NAMESPACE
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.namespace
+          - name: DLI_POD_NAME
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.name
+          - name: DLI_CONTAINER_NAME
+            value: {{ .Values.devicePlugin.image.name }}
+          - name: DL_MODPROBE_PATH
+            value: /host/usr/local/bin/dl-modprobe
+          {{- if .Values.devicePlugin.debug }}
+          - name: LOGGER_LEVEL
+            value: "5"
+          - name: DLGPU_LOG_LEVEL
+            value: "debug"
+          {{- end }}
+        args:
+        - dl-device-plugin
+        - -mode={{ .Values.devicePlugin.mode }}
+        - -unitsize={{ .Values.devicePlugin.unitSize }}
+        - -share-replicas={{ .Values.devicePlugin.shareReplicas }}
+        - -mig-share-replicas={{ .Values.devicePlugin.migShareReplicas }}
+        {{- with .Values.scheduler.namespace }}
+        - -scheduler-endpoint=dl-scheduler.{{ . }}.svc:{{ $.Values.scheduler.service.grpcPort }}
+        {{- end }}
+        {{- range .Values.devicePlugin.extraArgs }}
+        - {{ . }}
+        {{- end }}
+        volumeMounts:
+          - name: device-plugin
+            mountPath: /var/lib/kubelet/device-plugins
+          - name: device-plugin-vgpu
+            mountPath: /usr/local/vgpu
+          - name: cgroup
+            mountPath: /sys/fs/cgroup
+            readOnly: true
+          - name: dev
+            mountPath: /dev
+          - name: dl-modprobe
+            mountPath: /host/usr/local/bin/dl-modprobe
+            readOnly: true
+        {{- with .Values.devicePlugin.resources }}
+        resources:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+      initContainers:
+      - name: validator
+        image: {{ include "dl-device-plugin.fullimagename" . }}
+        imagePullPolicy: {{ .Values.devicePlugin.image.pullPolicy }}
+        command: ["/root/validator"]
+        env:
+          - name: DLGPU_VALIDATOR_DEPENDENCE
+            value: {{ .Values.validatorDependence | quote }}
+      - name: check
+        image: {{ include "dl-device-plugin.fullimagename" . }}
+        imagePullPolicy: {{ .Values.devicePlugin.image.pullPolicy }}
+        command: ["/root/check_dlml"]
+        securityContext:
+          privileged: true
+        env:
+          - name: DL_MODPROBE_PATH
+            value: /host/usr/local/bin/dl-modprobe
+        volumeMounts:
+        - name: dev
+          mountPath: /dev
+        - name: rundir
+          mountPath: /run/dlgpu
+          mountPropagation: HostToContainer
+        - name: dl-modprobe
+          mountPath: /host/usr/local/bin/dl-modprobe
+          readOnly: true
+      volumes:
+        - name: device-plugin
+          hostPath:
+            path: /var/lib/kubelet/device-plugins
+        - name: device-plugin-vgpu
+          hostPath:
+            path: /usr/local/vgpu
+        - name: cgroup
+          hostPath:
+            type: Directory
+            path: /sys/fs/cgroup
+        - name: rundir
+          hostPath:
+            path: /run/dlgpu/
+        - name: dev
+          hostPath:
+            path: /dev
+        - name: dl-modprobe
+          hostPath:
+            path: {{ .Values.devicePlugin.modprobePath | quote }}
+            type: File
+      {{- with .Values.devicePlugin.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.devicePlugin.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.devicePlugin.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

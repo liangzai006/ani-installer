@@ -1,4 +1,3 @@
-{{- if and .Values.governance.enabled .Values.governance.rbac.create .Values.governance.vmEnabled }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -27,4 +26,3 @@ rules:
   - apiGroups: ["cdi.kubevirt.io"]
     resources: ["datavolumes"]
     verbs: ["create", "delete"]
-{{- end }}

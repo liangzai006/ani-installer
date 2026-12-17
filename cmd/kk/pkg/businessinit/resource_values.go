@@ -134,9 +134,6 @@ func parseResourceSettings(values chartutil.Values) (*resourceSettings, error) {
 	if _, exists := image["harbor_password"]; exists {
 		return nil, fmt.Errorf("Harbor password must come from a Secret")
 	}
-	if image["enabled"] != true {
-		return nil, fmt.Errorf("Resource Image must be enabled for platform initialization")
-	}
 	for _, k := range []string{"server"} {
 		if _, err := resourceObject(result.Configuration, k); err != nil {
 			return nil, err

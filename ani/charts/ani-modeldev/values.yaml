@@ -3,9 +3,9 @@ global:
   namespaceRewrite: {}
 clusterID: ''
 images:
-  service: docker.changqingyun.cn/ani/ani-modeldev-service:atlas-e9e07571-39f59a0078
-  webhook: docker.changqingyun.cn/ani/ani-modeldev-webhook:main-658066c
-  step: docker.changqingyun.cn/ani/ani-modeldev-step:main-658066c
+  service: docker.changqingyun.cn/ani/ani-modeldev-service:v1.8.0-rc.2
+  webhook: docker.changqingyun.cn/ani/ani-modeldev-webhook:v1.8.0-rc.2
+  step: docker.changqingyun.cn/ani/ani-modeldev-step:v1.8.0-rc.2
   pullPolicy: IfNotPresent
 imagePullSecrets:
 - name: ani-modeldev-harbor-pull
@@ -83,11 +83,11 @@ registry:
   anonymousImages: []
 training:
   cpu:
-    image: docker.changqingyun.cn/ani/ani-modeldev-training-cpu:main-658066c
+    image: docker.changqingyun.cn/ani/ani-modeldev-training-cpu:v1.8.0-rc.2
     imageID: ''
     imageVersion: '1'
   gpu:
-    image: docker.changqingyun.cn/ani/ani-modeldev-training-gpu:main-658066c
+    image: docker.changqingyun.cn/ani/ani-modeldev-training-gpu:v1.8.0-rc.2
     imageID: ''
     imageVersion: '1'
 workspace:
@@ -95,7 +95,7 @@ workspace:
   size: 64Gi
   accessMode: ReadWriteMany
 datasetImport:
-  image: docker.changqingyun.cn/ani/ani-modeldev-importer:main-658066c
+  image: docker.changqingyun.cn/ani/ani-modeldev-importer:v1.8.0-rc.2
   huggingfaceEndpoint: https://huggingface.co
   modelscopeEndpoint: https://www.modelscope.cn
   storageClass: ani-block

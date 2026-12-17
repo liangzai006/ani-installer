@@ -5,3 +5,7 @@ home: https://github.com/Project-HAMi/volcano-vgpu-device-plugin
 name: volcano-vgpu-device-plugin
 type: application
 version: 1.13.0
+dependencies:
+  - name: gpu-feature-discovery
+    version: 0.20.2
+    repository: https://nvidia.github.io/k8s-device-plugin/stable

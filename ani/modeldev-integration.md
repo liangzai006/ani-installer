@@ -1,6 +1,6 @@
 # ModelDev 接入
 
-源码使用 `/root/ani-stack/ani-modeldev-service` 的 `658066c04fe19bdefe81f928b6a1a14020bd858c`。服务、Webhook、step、importer 及 CPU/GPU 训练镜像使用 `main-658066c`。训练镜像从上游固定摘要的官方 LlamaFactory 基础镜像构建，并嵌入新版 step；能力报告已按新镜像摘要重新采集。
+主服务、Webhook、step、importer、CPU/GPU 训练镜像和编译材料使用 `v1.8.0-rc.2`。新装时两个 Deployment 使用同一份 Webhook 镜像复制材料。存量站点升级前需完成[租户 Namespace 标签迁移](README.md)，重新采集准入策略摘要。若保留旧材料包，还需按[上游说明](https://cnb.cool/ani-stack/ani-modeldev-service/-/blob/be6c297d01169945a61c01f2cf1c6eb747745631/deploy/README.md)保留原材料复制镜像引用。KK 当前只支持安装时编译材料并使用同一份 Webhook 镜像。
 
 ## 安装流程
 
@@ -18,7 +18,7 @@ Governance 服务仍在业务流程最后。集群身份在业务安装前读取
 
 发布以本次编译的 IR 为准，覆盖 MLP、SFT LoRA 两种实现各自的 CPU 和 GPU 流程。脚本按固定名称查找流程，以 `ir-<IR 摘要前 16 位>` 命名版本，并从 KFP 读回内容与本地 IR 比对。发布失败会中止安装。重跑时脚本复用已匹配的流程与版本，补齐缺少的登记。若 IR 内容变化，会在原流程下登记新版本。[发布脚本](modeldev/tools/register-pipelines.py)
 
-平台配置的 Pipeline/Version ID 留空。ModelDev 普通 Ensure 按流程名和版本名解析现场 ID。Gov 的租户开通入口从上游提交 `8f03490d` 起也会执行这一步。版本 `ac7d034` 的 Gov 入口会在 ID 为空时返回 `PIPELINE_NOT_REGISTERED`，即使四套流程已发布。安装期间不会创建训练 Run。
+平台配置的 Pipeline/Version ID 留空。ModelDev 普通 Ensure 与 Governance 租户开通入口均按流程名和版本名解析现场 ID。安装期间不会创建训练 Run。
 
 ## 配置与存储
 
@@ -31,7 +31,7 @@ Governance 服务仍在业务流程最后。集群身份在业务安装前读取
 `ani/modeldev/` 保存编译和发布工具、策略模板和运行能力报告，`source.json` 记录编译材料的源码版本。编译镜像包含 Fedora 42、Python 3.13、KFP 2.16.0、材料生成器和训练入口源码。原来的 `compiler/kfp-python-2.16.0-amd64.tar.gz` 仅用于构建镜像。
 
 ```bash
-bash ani/modeldev/compiler/build-image.sh docker.changqingyun.cn/ani/modeldev-compiler:main-658066c-kfp2.16.0 /root/ani-stack/ani-modeldev-service
+bash ani/modeldev/compiler/build-image.sh docker.changqingyun.cn/ani/modeldev-compiler:v1.8.0-rc.2 /root/ani-stack/ani-modeldev-service
 ```
 
 发布该镜像后，原生 Manifest 会在导出时收集它。安装时 Job 从现场仓库拉取编译镜像，使用本次安装的镜像登记结果生成 IR 并完成发布。编译容器使用非 root 用户，安装机不执行 `chroot`。

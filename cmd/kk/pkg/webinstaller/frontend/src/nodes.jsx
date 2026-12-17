@@ -11,6 +11,13 @@ import {
 } from "antd";
 import { AdvancedConfiguration, MapInput } from "./config-fields.jsx";
 
+export const gpuOptions = [
+  { value: "", label: "无 GPU" },
+  { value: "nvidia", label: "NVIDIA" },
+  { value: "hygon", label: "海光 HCU" },
+  { value: "denglin", label: "登临" },
+];
+
 export const roles = [
   { value: "control-plane", label: "Control Plane" },
   { value: "etcd", label: "Etcd" },
@@ -29,7 +36,7 @@ export function roleNodeNames(entries) {
   });
 }
 
-export function NodeEditor({ node, copyFrom, open, names, onCancel, onSave }) {
+export function NodeEditor({ node, copyFrom, open, names, title, onCancel, onSave }) {
   const [form] = Form.useForm();
   useEffect(() => {
     if (open) {
@@ -50,7 +57,7 @@ export function NodeEditor({ node, copyFrom, open, names, onCancel, onSave }) {
   }, [open, node, copyFrom]);
   return (
     <Modal
-      title={node ? "编辑节点（Edit Node）" : copyFrom ? "复制节点（Copy Node）" : "添加节点（Add Node）"}
+      title={title || (node ? "编辑节点（Edit Node）" : copyFrom ? "复制节点（Copy Node）" : "添加节点（Add Node）")}
       open={open}
       width={650}
       okText="保存节点"
@@ -102,12 +109,7 @@ export function NodeEditor({ node, copyFrom, open, names, onCancel, onSave }) {
             <Input placeholder="用于集群内部通信" />
           </Form.Item>
           <Form.Item name="gpu" label="GPU 类型（gpu）">
-            <Select
-              options={[
-                { value: "", label: "无 GPU" },
-                { value: "nvidia", label: "NVIDIA" },
-              ]}
-            />
+            <Select options={gpuOptions} />
           </Form.Item>
         </div>
         <Form.Item
