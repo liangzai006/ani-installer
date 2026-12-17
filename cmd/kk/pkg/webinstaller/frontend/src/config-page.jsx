@@ -247,7 +247,7 @@ export function ConfigPage({ draft, setDraft, workDir, defaults, templateRegistr
         const doc = parseDocument(yaml);
         if (doc.errors.length || doc.get("kind") !== "Cluster" ||
             doc.get("apiVersion") !== "kubekey.kubesphere.io/v1alpha2" || !doc.getIn(["metadata", "name"])) {
-          throw new Error("请选择有效的 KubeKey v1alpha2 Cluster YAML");
+          throw new Error("请导入有效的 ANI 集群配置文件");
         }
         originalRegistry.current = null;
         setDraft({ ...draft, yaml });

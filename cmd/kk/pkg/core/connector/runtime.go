@@ -51,11 +51,11 @@ func NewBaseRuntime(name string, connector Connector, verbose bool, ignoreErr bo
 		deprecatedHosts: make(map[string]string),
 	}
 	if err := base.GenerateWorkDir(); err != nil {
-		fmt.Printf("[ERRO]: Failed to create KubeKey work dir: %s\n", err)
+		fmt.Printf("[ERRO]: Failed to create the ANI Installer working directory: %s\n", err)
 		os.Exit(1)
 	}
 	if err := base.InitLogger(); err != nil {
-		fmt.Printf("[ERRO]: Failed to init KubeKey log entry: %s\n", err)
+		fmt.Printf("[ERRO]: Failed to initialize ANI Installer logging: %s\n", err)
 		os.Exit(1)
 	}
 	return base

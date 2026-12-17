@@ -50,7 +50,7 @@ func NewCmdArtifactExport() *cobra.Command {
 	o := NewArtifactExportOptions()
 	cmd := &cobra.Command{
 		Use:   "export",
-		Short: "Export a KubeKey offline installation package",
+		Short: "Export an ANI offline installation package",
 		Run: func(cmd *cobra.Command, args []string) {
 			util.CheckErr(o.Complete(cmd, args))
 			util.CheckErr(o.Validate(args))
@@ -65,7 +65,7 @@ func NewCmdArtifactExport() *cobra.Command {
 
 func (o *ArtifactExportOptions) Complete(_ *cobra.Command, _ []string) error {
 	if o.Output == "" {
-		o.Output = "kubekey-artifact.tar.gz"
+		o.Output = "ani-artifact.tar.gz"
 	}
 	return nil
 }
@@ -94,7 +94,7 @@ func (o *ArtifactExportOptions) Run() error {
 
 func (o *ArtifactExportOptions) AddFlags(cmd *cobra.Command) {
 	cmd.Flags().StringVarP(&o.ManifestFile, "manifest", "m", "", "Path to a manifest file")
-	cmd.Flags().StringVarP(&o.Output, "output", "o", "", "Path to a output path")
+	cmd.Flags().StringVarP(&o.Output, "output", "o", "", "Output path for the ANI offline package")
 	cmd.Flags().StringVarP(&o.DownloadCmd, "download-cmd", "", "curl -L -o %s %s",
 		`The user defined command to download the necessary binary files. The first param '%s' is output path, the second param '%s', is the URL`)
 	cmd.Flags().IntVarP(&o.ImageStartIndex, "image-start-index", "", 0, "Save images from specific index, default to 0")

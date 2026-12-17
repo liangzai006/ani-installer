@@ -23,7 +23,7 @@ import (
 func NewPhaseCommand() *cobra.Command {
 	cmds := &cobra.Command{
 		Use:   "phase",
-		Short: "KubeKey upgrade phase",
+		Short: "Run an ANI cluster upgrade phase",
 		Long:  `This is the upgrade phase run cmd`,
 	}
 

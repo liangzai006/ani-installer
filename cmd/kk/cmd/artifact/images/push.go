@@ -80,7 +80,7 @@ func (o *ArtifactImagesPushOptions) Complete(_ *cobra.Command, _ []string) error
 
 func (o *ArtifactImagesPushOptions) Validate(_ []string) error {
 	if o.ClusterCfgFile == "" {
-		return errors.New("kubekey config file is required")
+		return errors.New("specify the ANI cluster configuration file with --filename")
 	}
 	if o.ImageDirPath != "" && o.Artifact != "" {
 		return errors.New("only one of --image-dir or --artifact can be specified")
@@ -101,8 +101,8 @@ func (o *ArtifactImagesPushOptions) Run() error {
 }
 
 func (o *ArtifactImagesPushOptions) AddFlags(cmd *cobra.Command) {
-	cmd.Flags().StringVarP(&o.ImageDirPath, "images-dir", "", "", "Path to a KubeKey artifact images directory")
-	cmd.Flags().StringVarP(&o.Artifact, "artifact", "a", "", "Path to a KubeKey artifact")
+	cmd.Flags().StringVarP(&o.ImageDirPath, "images-dir", "", "", "Path to the images directory of an ANI offline package")
+	cmd.Flags().StringVarP(&o.Artifact, "artifact", "a", "", "Path to an ANI offline package")
 	cmd.Flags().StringVarP(&o.ClusterCfgFile, "filename", "f", "", "Path to a configuration file")
 	cmd.Flags().StringVarP(&o.ImageTransport, "image-transport", "", "", "Image transport to push to, take values from [docker, docker-daemon]")
 }

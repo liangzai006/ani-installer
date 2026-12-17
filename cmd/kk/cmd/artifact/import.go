@@ -43,7 +43,7 @@ func NewCmdArtifactImport() *cobra.Command {
 	o := NewArtifactImportOptions()
 	cmd := &cobra.Command{
 		Use:   "import",
-		Short: "Import a KubeKey offline installation package",
+		Short: "Import an ANI offline installation package",
 		Run: func(cmd *cobra.Command, args []string) {
 			util.CheckErr(o.Validate(args))
 			util.CheckErr(o.Run())
