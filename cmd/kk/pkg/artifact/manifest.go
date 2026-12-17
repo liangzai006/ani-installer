@@ -187,7 +187,7 @@ func CreateManifest(arg common.Argument, name string, registry bool) error {
 		return errors.Wrap(err, fmt.Sprintf("write file %s failed", arg.FilePath))
 	}
 
-	fmt.Println("Generate KubeKey manifest file successfully")
+	fmt.Println("ANI offline package manifest generated successfully")
 	return nil
 }
 
@@ -324,7 +324,7 @@ func CreateManifestSpecifyVersion(arg common.Argument, name, version string, reg
 		return errors.Wrap(err, fmt.Sprintf("write file %s failed", arg.FilePath))
 	}
 
-	fmt.Println("Generate KubeKey manifest file successfully")
+	fmt.Println("ANI offline package manifest generated successfully")
 	return nil
 }
 

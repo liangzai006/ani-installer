@@ -38,7 +38,7 @@ func NewCmdArtifact() *cobra.Command {
 	o := NewArtifactOptions()
 	cmd := &cobra.Command{
 		Use:   "artifact",
-		Short: "Manage a KubeKey offline installation package",
+		Short: "Manage an ANI offline installation package",
 	}
 
 	o.CommonOptions.AddCommonFlag(cmd)

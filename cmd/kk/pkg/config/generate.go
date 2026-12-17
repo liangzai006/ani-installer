@@ -91,7 +91,7 @@ func GenerateKubeKeyConfig(arg common.Argument, name string) error {
 		}
 	}
 
-	fmt.Println("Generate KubeKey config file successfully")
+	fmt.Println("ANI cluster configuration generated successfully")
 	return nil
 }
 

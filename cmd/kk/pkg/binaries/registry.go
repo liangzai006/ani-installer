@@ -88,7 +88,7 @@ func RegistryBinariesDownload(manifest *common.ArtifactManifest, path, arch stri
 		if arch == "amd64" {
 			binaries = append(binaries, harbor)
 		} else {
-			logger.Log.Warningf("Harbor only supports amd64, the KubeKey artifact will not contain the Harbor %s", arch)
+			logger.Log.Warningf("Harbor only supports amd64. The ANI offline package will omit Harbor for %s.", arch)
 		}
 	}
 

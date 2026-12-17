@@ -49,11 +49,11 @@ type ChownWorkDirModule struct {
 
 func (c *ChownWorkDirModule) Init() {
 	c.Name = "ChownWorkerModule"
-	c.Desc = "Change kubekey work dir mode and owner"
+	c.Desc = "Update installation directory permissions and ownership"
 
 	userKubeDir := &task.LocalTask{
 		Name:   "ChownFileAndDir",
-		Desc:   "Chown ./kubekey dir",
+		Desc:   "Update installation directory ownership",
 		Action: &LocalTaskChown{Path: c.Runtime.GetWorkDir()},
 	}
 

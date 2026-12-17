@@ -53,7 +53,7 @@ func Reconcile(ctx context.Context, client kubernetes.Interface, nodes map[strin
 			if !approved {
 				item.Status.Conditions = append(item.Status.Conditions, certv1.CertificateSigningRequestCondition{
 					Type: certv1.CertificateApproved, Status: corev1.ConditionTrue,
-					Reason: "KubeKeyDeclaredNode", Message: "Validated serving request against the declared node identity and InternalIP",
+					Reason: "ANIDeclaredNode", Message: "Validated serving request against the declared node identity and InternalIP",
 					LastUpdateTime: metav1.Now(), LastTransitionTime: metav1.Now(),
 				})
 				if _, err := client.CertificatesV1().CertificateSigningRequests().UpdateApproval(ctx, item.Name, &item, metav1.UpdateOptions{}); err != nil {

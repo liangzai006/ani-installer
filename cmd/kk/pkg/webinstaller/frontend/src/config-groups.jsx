@@ -57,8 +57,12 @@ export const configGroups = [
 
 function fields({ val, set, remove, defaults = {} }) {
   const clear = (path) => remove(path.split("."));
-  const placeholder = (path) =>
-    defaults[path] === undefined ? undefined : `KK 默认：${defaults[path]}`;
+  const placeholder = (path, options = []) => {
+    const value = defaults[path];
+    if (value === undefined) return undefined;
+    const label = options.find((option) => option.value === value)?.label;
+    return `系统默认：${label ?? value}`;
+  };
   return {
     text: (path, label) => (
       <Field
@@ -137,7 +141,7 @@ function fields({ val, set, remove, defaults = {} }) {
           aria-label={path}
           className="full-width"
           value={val(path, null) ?? undefined}
-          placeholder={placeholder(path)}
+          placeholder={placeholder(path, options)}
           allowClear
           options={options.map((v) =>
             typeof v === "string" ? { value: v, label: v } : v,
@@ -356,9 +360,9 @@ export function EtcdConfiguration(props) {
       <Section title="Etcd">
         <div className="two-cols">
           {f.choice(base + "type", "安装类型", [
-            "kubekey",
-            "kubeadm",
-            "external",
+            { value: "kubekey", label: "独立部署（推荐）" },
+            { value: "kubeadm", label: "Kubeadm 管理" },
+            { value: "external", label: "外部 Etcd" },
           ])}
         </div>
         {props.val(base + "type") === "external" && (

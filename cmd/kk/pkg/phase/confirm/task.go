@@ -171,9 +171,7 @@ func (c *CreateK8sConfirm) Execute(runtime connector.Runtime) error {
 	}
 
 	fmt.Println("")
-	fmt.Println("This is a simple check of your environment.")
-	fmt.Println("Before installation, ensure that your machines meet all requirements specified at")
-	fmt.Println("https://github.com/kubesphere/kubekey#requirements-and-recommendations")
+	fmt.Println("Review the environment checks above before installing ANI.")
 	fmt.Println("")
 
 	if k8sVersion, err := versionutil.ParseGeneric(c.KubeConf.Cluster.Kubernetes.Version); err == nil {
@@ -182,7 +180,6 @@ func (c *CreateK8sConfirm) Execute(runtime connector.Runtime) error {
 			fmt.Println("Incorrect runtime. Please specify a container runtime other than Docker to install Kubernetes v1.24 or later.")
 			fmt.Println("You can set \"spec.kubernetes.containerManager\" in the configuration file to \"containerd\" or add \"--container-manager containerd\" to the \"./kk create cluster\" command.")
 			fmt.Println("For more information, see:")
-			fmt.Println("https://github.com/kubesphere/kubekey/blob/master/docs/commands/kk-create-cluster.md")
 			fmt.Println("https://kubernetes.io/docs/setup/production-environment/container-runtimes/#container-runtimes")
 			fmt.Println("https://kubernetes.io/blog/2022/02/17/dockershim-faq/")
 			fmt.Println("")

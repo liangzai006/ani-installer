@@ -135,7 +135,7 @@ func (d *DefaultLoader) Load() (*kubekeyapiv1alpha2.Cluster, error) {
 	allInOne.Spec.Kubernetes.AutoRenewCerts = &enableAutoRenewCerts
 
 	// must be a lower case
-	allInOne.Name = "kubekey" + time.Now().Format("2006-01-02")
+	allInOne.Name = "ani-" + time.Now().Format("2006-01-02")
 	return &allInOne, nil
 }
 

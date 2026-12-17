@@ -100,8 +100,8 @@ func NewDefaultKubeKeyCommandWithArgs(o KubeKeyOptions) *cobra.Command {
 func NewKubeKeyCommand(o KubeKeyOptions) *cobra.Command {
 	cmds := &cobra.Command{
 		Use:   "kk",
-		Short: "ANI Kubernetes Deploy Tool",
-		Long:  "Deploy and manage ANI clusters using KubeKey's native Registry, artifact, Kubernetes and node lifecycle.",
+		Short: "ANI Installer",
+		Long:  "Deploy and manage ANI clusters with ANI Installer.",
 	}
 
 	cmds.AddCommand(initOs.NewCmdInit())

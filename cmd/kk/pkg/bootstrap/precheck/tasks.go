@@ -35,7 +35,7 @@ type GreetingsTask struct {
 }
 
 func (h *GreetingsTask) Execute(runtime connector.Runtime) error {
-	hello, err := runtime.GetRunner().SudoCmd("echo 'Greetings, KubeKey!'", false)
+	hello, err := runtime.GetRunner().SudoCmd("echo 'Greetings, ANI!'", false)
 	if err != nil {
 		return err
 	}

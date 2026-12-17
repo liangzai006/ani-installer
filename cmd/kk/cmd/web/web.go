@@ -37,7 +37,7 @@ func NewCmdWeb() *cobra.Command {
 					return err
 				}
 				if requested != installDir {
-					return fmt.Errorf("--work-dir must match the native KK installation directory %s", installDir)
+					return fmt.Errorf("--work-dir must match the ANI Installer directory %s", installDir)
 				}
 			}
 			out := cmd.OutOrStdout()

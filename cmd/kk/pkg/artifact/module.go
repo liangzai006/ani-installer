@@ -78,24 +78,24 @@ func (u *UnArchiveModule) IsSkip() bool {
 
 func (u *UnArchiveModule) Init() {
 	u.Name = "UnArchiveArtifactModule"
-	u.Desc = "UnArchive the KubeKey artifact"
+	u.Desc = "Extract the ANI offline package"
 
 	md5Check := &task.LocalTask{
 		Name:   "CheckArtifactMd5",
-		Desc:   "Check the KubeKey artifact md5 value",
+		Desc:   "Verify the MD5 checksum of the ANI offline package",
 		Action: new(Md5Check),
 	}
 
 	unArchive := &task.LocalTask{
 		Name:    "UnArchiveArtifact",
-		Desc:    "UnArchive the KubeKey artifact",
+		Desc:    "Extract the ANI offline package",
 		Prepare: &Md5AreEqual{Not: true},
 		Action:  new(UnArchive),
 	}
 
 	createMd5File := &task.LocalTask{
 		Name:    "CreateArtifactMd5File",
-		Desc:    "Create the KubeKey artifact Md5 file",
+		Desc:    "Write the MD5 checksum of the ANI offline package",
 		Prepare: &Md5AreEqual{Not: true},
 		Action:  new(CreateMd5File),
 	}

@@ -38,7 +38,7 @@ func NewCmdArtifactImages() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "images",
 		Aliases: []string{"image", "i"},
-		Short:   "manage KubeKey artifact image",
+		Short:   "Manage images in an ANI offline package",
 	}
 
 	o.CommonOptions.AddCommonFlag(cmd)

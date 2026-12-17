@@ -19,7 +19,7 @@ func nativeRuntimes(cfg *Config, req installRequest) (Runtimes, error) {
 	}
 	base, err := filepath.Abs(filepath.Dir(os.Args[0]))
 	if err != nil || filepath.Join(base, common.KubeKey) != work {
-		return Runtimes{}, fmt.Errorf("work directory must be the native kubekey directory")
+		return Runtimes{}, fmt.Errorf("work directory must match the ANI Installer working directory")
 	}
 	f, err := os.CreateTemp(filepath.Join(work, ".kk-web"), ".install-config-*.yaml")
 	if err != nil {

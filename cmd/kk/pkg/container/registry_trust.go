@@ -96,7 +96,7 @@ func PlanRegistryTrust(original, address, owner, ca string) (*RegistryTrustPlan,
 	p.CAPath, p.HostsPath, p.OwnerPath = filepath.Join(dir, "ca.crt"), filepath.Join(dir, "hosts.toml"), filepath.Join(dir, ".kubekey-trust")
 	// Both clients with --hosts-dir and nodes already using config_path can
 	// consume the same scoped file. No credentials or insecure fallback.
-	p.HostsConfig = fmt.Sprintf("# Managed by KubeKey registryTrust\nserver = %q\n[host.%q]\n  capabilities = [\"pull\", \"resolve\"]\n  ca = %q\n  skip_verify = false\n", origin, origin, p.CAPath)
+	p.HostsConfig = fmt.Sprintf("# Managed by ANI Installer registryTrust\nserver = %q\n[host.%q]\n  capabilities = [\"pull\", \"resolve\"]\n  ca = %q\n  skip_verify = false\n", origin, origin, p.CAPath)
 	configPath, validPath := registry["config_path"].(string)
 	if registry["config_path"] != nil && !validPath {
 		return nil, fmt.Errorf("invalid containerd registry config_path")

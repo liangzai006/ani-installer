@@ -23,7 +23,7 @@ import (
 func NewPhaseCommand() *cobra.Command {
 	cmds := &cobra.Command{
 		Use:   "phase",
-		Short: "KubeKey create phase",
+		Short: "Run an ANI cluster creation phase",
 		Long:  `This is the create phase run cmd`,
 	}
 	cmds.AddCommand(NewCmdCreateBinary())
