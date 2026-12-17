@@ -253,10 +253,10 @@ func scaleOutModules(rt *common.KubeRuntime, s *scaleState, ctx context.Context)
 		m["A19"] = []module.Module{&etcd.ConfigureModule{Skip: skip}}
 		m["A20"] = []module.Module{&etcd.BackupModule{Skip: skip}}
 	}
-	m["A24"] = []module.Module{&loadbalancer.HaproxyModule{Skip: !rt.Cluster.ControlPlaneEndpoint.IsInternalLBEnabled()}}
 	m["A21"] = []module.Module{&kkube.InstallKubeBinariesModule{}}
 	m["A22"] = []module.Module{&kkube.JoinNodesModule{}}
-	m["A23"] = []module.Module{&network.KCNReconcileModule{}}
+	m["A23"] = []module.Module{&loadbalancer.HaproxyModule{Skip: !rt.Cluster.ControlPlaneEndpoint.IsInternalLBEnabled()}}
+	m["A24"] = []module.Module{&network.KCNReconcileModule{}}
 	m["A25"] = []module.Module{&kkube.ConfigureKubernetesModule{}}
 	m["A27"] = []module.Module{&anigpu.Module{Reconcile: true}}
 	m["A28"] = []module.Module{&aniobservability.Module{Reconcile: true}}

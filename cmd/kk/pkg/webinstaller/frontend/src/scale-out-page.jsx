@@ -15,7 +15,7 @@ const descriptions = [
   "读取集群状态", "解包离线材料", "新节点软件源与依赖", "节点二进制文件", "操作系统配置",
   "镜像仓库证书", "容器运行时", "拉取镜像", "Kube-vip", "重启 Kubelet",
   "Etcd 状态", "Etcd 证书", "Etcd 二进制文件", "Etcd 成员配置", "Etcd 备份",
-  "Kubernetes 二进制文件", "节点入群", "KCN 网络对齐", "HAProxy", "Kubernetes 配置与就绪检查",
+  "Kubernetes 二进制文件", "节点入群", "HAProxy", "KCN 网络对齐", "Kubernetes 配置与就绪检查",
   "Ceph 存储扩容与 OSD 就绪", "加速卡资源", "可观测性", "Metrics Server", "Harbor",
   "文件权限", "证书自动续期",
 ];
