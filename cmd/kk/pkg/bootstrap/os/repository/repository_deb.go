@@ -32,11 +32,11 @@ func NewDeb() Interface {
 }
 
 func (d *Debian) Backup(runtime connector.Runtime) error {
-	if _, err := runtime.GetRunner().SudoCmd("mv /etc/apt/sources.list /etc/apt/sources.list.kubekey.bak", false); err != nil {
+	if _, err := runtime.GetRunner().SudoCmd("mv /etc/apt/sources.list /etc/apt/sources.list.ani.bak", false); err != nil {
 		return err
 	}
 
-	if _, err := runtime.GetRunner().SudoCmd("mv /etc/apt/sources.list.d /etc/apt/sources.list.d.kubekey.bak", false); err != nil {
+	if _, err := runtime.GetRunner().SudoCmd("mv /etc/apt/sources.list.d /etc/apt/sources.list.d.ani.bak", false); err != nil {
 		return err
 	}
 
@@ -60,7 +60,7 @@ func (d *Debian) Add(runtime connector.Runtime, path string) error {
 		return err
 	}
 
-	if _, err := runtime.GetRunner().SudoCmd(fmt.Sprintf("echo 'deb [trusted=yes]  file://%s   /' > /etc/apt/sources.list.d/kubekey.list", path),
+	if _, err := runtime.GetRunner().SudoCmd(fmt.Sprintf("echo 'deb [trusted=yes]  file://%s   /' > /etc/apt/sources.list.d/ani.list", path),
 		true); err != nil {
 		return err
 	}
@@ -94,11 +94,11 @@ func (d *Debian) Reset(runtime connector.Runtime) error {
 		return err
 	}
 
-	if _, err := runtime.GetRunner().SudoCmd("mv /etc/apt/sources.list.kubekey.bak /etc/apt/sources.list", false); err != nil {
+	if _, err := runtime.GetRunner().SudoCmd("mv /etc/apt/sources.list.ani.bak /etc/apt/sources.list", false); err != nil {
 		return err
 	}
 
-	if _, err := runtime.GetRunner().SudoCmd("mv /etc/apt/sources.list.d.kubekey.bak /etc/apt/sources.list.d", false); err != nil {
+	if _, err := runtime.GetRunner().SudoCmd("mv /etc/apt/sources.list.d.ani.bak /etc/apt/sources.list.d", false); err != nil {
 		return err
 	}
 

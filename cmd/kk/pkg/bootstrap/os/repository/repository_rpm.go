@@ -32,7 +32,7 @@ func NewRPM() Interface {
 }
 
 func (r *RedhatPackageManager) Backup(runtime connector.Runtime) error {
-	if _, err := runtime.GetRunner().SudoCmd("mv /etc/yum.repos.d /etc/yum.repos.d.kubekey.bak", false); err != nil {
+	if _, err := runtime.GetRunner().SudoCmd("mv /etc/yum.repos.d /etc/yum.repos.d.ani.bak", false); err != nil {
 		return err
 	}
 
@@ -102,7 +102,7 @@ func (r *RedhatPackageManager) Reset(runtime connector.Runtime) error {
 		return err
 	}
 
-	if _, err := runtime.GetRunner().SudoCmd("mv /etc/yum.repos.d.kubekey.bak /etc/yum.repos.d", false); err != nil {
+	if _, err := runtime.GetRunner().SudoCmd("mv /etc/yum.repos.d.ani.bak /etc/yum.repos.d", false); err != nil {
 		return err
 	}
 
