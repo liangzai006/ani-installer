@@ -7,6 +7,7 @@
 | [cdi](cdi/Chart.yaml) | 0.1.0 / 未注明 | 未注明 | 项目内 Chart，安装 CDI 资源；上游来源和版本需另行核实 |
 | [cdi-operator](cdi-operator/Chart.yaml) | 0.1.0 / 未注明 | 未注明 | 项目内 Chart，包含 CDI Operator CRD；上游来源和版本需另行核实 |
 | [cert-manager](cert-manager/Chart.yaml) | v1.21.2 / v1.21.2 | https://cert-manager.io | 本地 Chart，与 ANI CA 安装流程配套 |
+| [cloudnative-pg](cloudnative-pg/Chart.yaml) | 0.30.0 / 1.31.0 | https://cloudnative-pg.io | 增加 `_images.tpl` 对接 ANI 私有镜像仓库改写，Operator 容器和 `OPERATOR_IMAGE_NAME` 使用同一镜像 |
 | [dl-device-plugin](dl-device-plugin/Chart.yaml) | 0.5.0 / 0.5.0 | 登临 dl-k8s v1.0.7 | 镜像 v1.0.0-202611041733，适配 KK 镜像仓库、NFD 厂商标签和宿主驱动，管理 dlrt RuntimeClass |
 | [dl-gpu-exporter](ani-observability/charts/dl-gpu-exporter/Chart.yaml) | 0.1.0 / 0.1.0 | 登临 dl-k8s v1.0.7 | 镜像 v1.0.1-202611041733，随 ani-observability 安装，适配 KK 镜像仓库、NFD 厂商标签和宿主驱动。父 Chart 管理 ServiceMonitor 和 GPU 记录规则 |
 | [dl-nma](dl-nma/Chart.yaml) | 0.2.0 / 0.2.0 | 登临 dl-k8s v1.0.7 | 镜像 v1.0.0-202611041733，适配 KK 镜像仓库、NFD 厂商标签和宿主驱动，通过 features.d 发布硬件信息 |

@@ -35,7 +35,7 @@ var materialPaths = []string{
 	"charts/dl-nma", "charts/dl-device-plugin",
 	"charts/ani-kfp", "charts/ani-kfp-argo", "charts/ani-kfp-mysql", "charts/ani-kfp-entry", "charts/ani-modeldev", "charts/ani-accelerator", "charts/ani-boss-console", "charts/ani-console", "charts/ani-governance", "charts/ani-inference", "charts/ani-model", "charts/ani-observability", "charts/ani-postgresql", "charts/ani-resource", "charts/ani-session-gateway", "charts/ani-valkey",
 	"charts/cdi", "charts/cdi-operator", "charts/cert-manager", "charts/harbor", "charts/higress", "charts/kserve", "charts/kserve-crd", "charts/kube-prometheus-stack", "charts/kubeflow-trainer", "charts/kubevirt", "charts/kubevirt-operator", "charts/llmisvc-crd", "charts/llmisvc-resources", "charts/lws", "charts/metrics-server", "charts/milvus", "charts/nats", "charts/opensearch", "charts/rustfs", "charts/volcano",
-	"charts/notebook-controller",
+	"charts/cloudnative-pg", "charts/notebook-controller",
 }
 
 const ModelDevCompilerImage = "docker.changqingyun.cn/ani/modeldev-compiler:v1.8.0-rc.2"

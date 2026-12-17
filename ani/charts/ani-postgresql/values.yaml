@@ -3,13 +3,25 @@ global:
   namespaceRewrite: {}
 name: postgresql
 image:
-  repository: registry.example.invalid/library/postgres
-  tag: 17.11-bookworm
+  repository: registry.example.invalid/ani/cnpg-postgresql
+  tag: 17.11-standard-bookworm
   pullPolicy: IfNotPresent
+instances: 3
 auth:
   createSecrets: true
   existingSecret: ani-postgres-admin
   passwordKey: postgres-password
+  superuserSecret: ani-postgres-superuser
 persistence:
   storageClass: ""
   size: 10Gi
+postgresql:
+  parameters:
+    max_connections: "300"
+    shared_buffers: "256MB"
+synchronous:
+  enabled: true
+  number: 1
+  dataDurability: preferred
+affinity:
+  podAntiAffinityType: preferred

@@ -2,62 +2,91 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "ani-postgresql values",
   "type": "object",
+  "additionalProperties": false,
+  "required": ["global", "name", "image", "instances", "auth", "persistence", "postgresql", "synchronous", "affinity"],
   "properties": {
     "global": {
       "type": "object",
+      "additionalProperties": false,
+      "required": ["imageRegistry", "namespaceRewrite"],
       "properties": {
-        "imageRegistry": {
-          "type": "string"
+        "imageRegistry": { "type": "string" },
+        "namespaceRewrite": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "policy": { "type": "string" },
+            "src": { "type": ["array", "null"], "items": { "type": "string" } },
+            "dest": { "type": "string" }
+          }
         }
       }
     },
-    "name": {
-      "type": "string",
-      "minLength": 1
-    },
+    "name": { "type": "string", "minLength": 1 },
     "image": {
       "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "tag", "pullPolicy"],
       "properties": {
-        "repository": {
-          "type": "string",
-          "minLength": 1
-        },
-        "tag": {
-          "type": "string",
-          "minLength": 1
-        }
-      },
-      "required": [
-        "repository",
-        "tag"
-      ]
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string", "minLength": 1 },
+        "pullPolicy": { "type": "string", "enum": ["Always", "IfNotPresent", "Never"] }
+      }
     },
+    "instances": { "type": "integer", "minimum": 1 },
     "auth": {
       "type": "object",
-      "required": [
-        "existingSecret",
-        "passwordKey"
-      ],
+      "additionalProperties": false,
+      "required": ["createSecrets", "existingSecret", "passwordKey", "superuserSecret"],
       "properties": {
-        "existingSecret": {},
-        "passwordKey": {}
+        "createSecrets": { "type": "boolean" },
+        "existingSecret": { "type": "string", "minLength": 1 },
+        "passwordKey": { "type": "string", "minLength": 1 },
+        "superuserSecret": { "type": "string", "minLength": 1 }
       }
     },
     "persistence": {
       "type": "object",
-      "required": [
-        "size"
-      ],
+      "additionalProperties": false,
+      "required": ["storageClass", "size"],
       "properties": {
-        "size": {}
+        "storageClass": { "type": "string" },
+        "size": { "type": "string", "minLength": 1 }
+      }
+    },
+    "postgresql": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["parameters"],
+      "properties": {
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["max_connections", "shared_buffers"],
+          "properties": {
+            "max_connections": { "type": "string", "minLength": 1 },
+            "shared_buffers": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    "synchronous": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "number", "dataDurability"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "number": { "type": "integer", "minimum": 1 },
+        "dataDurability": { "type": "string", "enum": ["preferred", "required"] }
+      }
+    },
+    "affinity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["podAntiAffinityType"],
+      "properties": {
+        "podAntiAffinityType": { "type": "string", "enum": ["preferred", "required"] }
       }
     }
-  },
-  "required": [
-    "global",
-    "name",
-    "auth",
-    "persistence",
-    "image"
-  ]
+  }
 }

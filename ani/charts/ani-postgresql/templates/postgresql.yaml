@@ -1,55 +1,64 @@
-{{- $name := required "name is required" .Values.name -}}
-{{- $secretName := required "auth.existingSecret is required" .Values.auth.existingSecret -}}
-{{- $class := default "" .Values.persistence.storageClass -}}
-{{- $size := required "persistence.size is required" .Values.persistence.size -}}
-{{- $passwordKey := required "auth.passwordKey is required" .Values.auth.passwordKey -}}
-{{- $image := printf "%s:%s" (required "image.repository is required" (include "ani-common.registryImage" (dict "root" . "image" .Values.image.repository))) (required "image.tag is required" .Values.image.tag) -}}
+{{- $name := .Values.name -}}
 {{- $sts := lookup "apps/v1" "StatefulSet" .Release.Namespace $name -}}
-{{- $pvcName := printf "data-%s-0" $name -}}
-{{- $pvc := lookup "v1" "PersistentVolumeClaim" .Release.Namespace $pvcName -}}
-{{- if and $pvc (not $sts) -}}
-{{- fail "existing PostgreSQL PVC has no matching StatefulSet; refusing automatic adoption" -}}
+{{- $pvc := lookup "v1" "PersistentVolumeClaim" .Release.Namespace (printf "data-%s-0" $name) -}}
+{{- if or $sts $pvc -}}
+{{- fail "legacy standalone PostgreSQL StatefulSet or PVC exists; refusing in-place conversion to CloudNativePG to protect existing data" -}}
 {{- end -}}
-{{- if and $pvc $class (ne (default "" $pvc.spec.storageClassName) $class) -}}
-{{- fail "existing PostgreSQL PVC uses a different storage class" -}}
+{{- $class := .Values.persistence.storageClass -}}
+{{- $cluster := lookup "postgresql.cnpg.io/v1" "Cluster" .Release.Namespace $name -}}
+{{- if $cluster -}}
+{{- $annotations := default dict $cluster.metadata.annotations -}}
+{{- if or (ne (index $annotations "meta.helm.sh/release-name") .Release.Name) (ne (index $annotations "meta.helm.sh/release-namespace") .Release.Namespace) -}}
+{{- fail "existing CloudNativePG Cluster belongs to a different release" -}}
 {{- end -}}
-{{- if $sts -}}
-{{- $annotations := default dict $sts.metadata.annotations -}}
-{{- if or (ne (default "" (index $annotations "meta.helm.sh/release-name")) .Release.Name) (ne (default "" (index $annotations "meta.helm.sh/release-namespace")) .Release.Namespace) -}}
-{{- fail "existing PostgreSQL StatefulSet belongs to a different release" -}}
+{{- if ne $cluster.spec.storage.size .Values.persistence.size -}}
+{{- fail "existing CloudNativePG Cluster uses a different storage size" -}}
 {{- end -}}
-{{- if not $sts.spec.volumeClaimTemplates -}}
-{{- fail "existing PostgreSQL StatefulSet has no data claim template" -}}
+{{- if and $class (ne (default "" $cluster.spec.storage.storageClass) $class) -}}
+{{- fail "existing CloudNativePG Cluster uses a different storage class" -}}
 {{- end -}}
-{{- $claim := index $sts.spec.volumeClaimTemplates 0 -}}
-{{- if or (ne (default "" $claim.metadata.name) "data") (and $class (ne (default "" $claim.spec.storageClassName) $class)) (ne (default "" $claim.spec.resources.requests.storage) $size) -}}
-{{- fail "existing PostgreSQL claim template differs; storage changes require a separate migration" -}}
-{{- end -}}
-{{- $secretFound := false -}}
-{{- range $volume := $sts.spec.template.spec.volumes -}}
-{{- if eq $volume.name "admin-secret" -}}
-{{- if eq (default "" $volume.secret.secretName) $secretName -}}
-{{- range $item := $volume.secret.items -}}
-{{- if and (eq $item.path "postgres-password") (eq $item.key $passwordKey) -}}
-{{- $secretFound = true -}}
+{{- if lt (int .Values.instances) (int $cluster.spec.instances) -}}
+{{- fail (printf "refusing to scale down existing CloudNativePG Cluster from %v to %v instances" $cluster.spec.instances .Values.instances) -}}
 {{- end -}}
 {{- end -}}
-{{- end -}}
-{{- end -}}
-{{- end -}}
-{{- if not $secretFound -}}
-{{- fail "existing PostgreSQL StatefulSet uses a different admin Secret or key" -}}
-{{- end -}}
-{{- $imageFound := false -}}
-{{- range $container := $sts.spec.template.spec.containers -}}
-{{- if and (eq $container.name "postgresql") (eq $container.image $image) -}}
-{{- $imageFound = true -}}
-{{- end -}}
-{{- end -}}
-{{- if not $imageFound -}}
-{{- fail "existing PostgreSQL image differs; upgrades require a separate migration" -}}
-{{- end -}}
-{{- end }}
+{{- $image := include "ani-common.registryImage" (dict "root" . "image" .Values.image.repository) -}}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ $name | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  instances: {{ .Values.instances }}
+  imageName: {{ printf "%s:%s" $image .Values.image.tag | quote }}
+  imagePullPolicy: {{ .Values.image.pullPolicy | quote }}
+  enableSuperuserAccess: true
+  superuserSecret:
+    name: {{ .Values.auth.superuserSecret | quote }}
+  storage:
+    size: {{ .Values.persistence.size | quote }}
+    {{- if $class }}
+    storageClass: {{ $class | quote }}
+    {{- end }}
+  postgresql:
+    parameters:
+      {{- toYaml .Values.postgresql.parameters | nindent 6 }}
+    pg_hba:
+      - "host all all all scram-sha-256"
+    {{- if and (ge (int .Values.instances) 3) .Values.synchronous.enabled }}
+    synchronous:
+      method: any
+      number: {{ .Values.synchronous.number }}
+      dataDurability: {{ .Values.synchronous.dataDurability | quote }}
+    {{- end }}
+  {{- if gt (int .Values.instances) 1 }}
+  affinity:
+    enablePodAntiAffinity: true
+    topologyKey: kubernetes.io/hostname
+    podAntiAffinityType: {{ .Values.affinity.podAntiAffinityType | quote }}
+  {{- end }}
+  monitoring:
+    enablePodMonitor: false
+---
 apiVersion: v1
 kind: Service
 metadata:
@@ -58,91 +67,10 @@ metadata:
 spec:
   type: ClusterIP
   selector:
-    app: {{ $name | quote }}
+    cnpg.io/cluster: {{ $name | quote }}
+    cnpg.io/instanceRole: primary
+    cnpg.io/podRole: instance
   ports:
     - name: postgres
       port: 5432
       targetPort: 5432
----
-apiVersion: apps/v1
-kind: StatefulSet
-metadata:
-  name: {{ $name | quote }}
-  namespace: {{ .Release.Namespace | quote }}
-spec:
-  serviceName: {{ $name | quote }}
-  replicas: 1
-  selector:
-    matchLabels:
-      app: {{ $name | quote }}
-  template:
-    metadata:
-      labels:
-        app: {{ $name | quote }}
-    spec:
-      securityContext:
-        fsGroup: 999
-        fsGroupChangePolicy: OnRootMismatch
-      containers:
-        - name: postgresql
-          image: {{ $image | quote }}
-          imagePullPolicy: {{ .Values.image.pullPolicy | quote }}
-          ports:
-            - name: postgres
-              containerPort: 5432
-          env:
-            - name: POSTGRES_USER
-              value: postgres
-            - name: POSTGRES_DB
-              value: postgres
-            - name: POSTGRES_INITDB_ARGS
-              value: --auth-host=scram-sha-256 --auth-local=trust
-            - name: POSTGRES_PASSWORD_FILE
-              value: /etc/postgres-admin/postgres-password
-            - name: PGDATA
-              value: /var/lib/postgresql/data/pgdata
-          volumeMounts:
-            - name: data
-              mountPath: /var/lib/postgresql/data
-            - name: admin-secret
-              mountPath: /etc/postgres-admin
-              readOnly: true
-          readinessProbe:
-            exec:
-              command:
-                - pg_isready
-                - -U
-                - postgres
-                - -d
-                - postgres
-            initialDelaySeconds: 10
-            periodSeconds: 10
-          livenessProbe:
-            exec:
-              command:
-                - pg_isready
-                - -U
-                - postgres
-                - -d
-                - postgres
-            initialDelaySeconds: 30
-            periodSeconds: 20
-      volumes:
-        - name: admin-secret
-          secret:
-            secretName: {{ $secretName | quote }}
-            items:
-              - key: {{ $passwordKey | quote }}
-                path: postgres-password
-  volumeClaimTemplates:
-    - metadata:
-        name: data
-      spec:
-        {{- if $class }}
-        storageClassName: {{ $class | quote }}
-        {{- end }}
-        accessModes:
-          - ReadWriteOnce
-        resources:
-          requests:
-            storage: {{ $size | quote }}
