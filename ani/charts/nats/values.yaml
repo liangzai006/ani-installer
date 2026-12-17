@@ -16,7 +16,7 @@ tlsCA:
   key: ca.crt
 config:
   cluster:
-    enabled: false
+    enabled: true
     port: 6222
     replicas: 3
     noAdvertise: true
@@ -267,7 +267,10 @@ statefulSet:
 podTemplate:
   configChecksumAnnotation: false
   terminationGracePeriodSeconds: 60
-  topologySpreadConstraints: {}
+  topologySpreadConstraints:
+    kubernetes.io/hostname:
+      maxSkew: 1
+      whenUnsatisfiable: ScheduleAnyway
   merge: {}
   patch: []
 headlessService:
