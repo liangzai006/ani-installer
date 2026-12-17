@@ -285,7 +285,7 @@ RUSTFS_VOLUMES on spaces, one pool per expression).
 */}}
 {{- define "rustfs.volumes" -}}
 {{- $protocol := "http" -}}
-{{- if .Values.mtls.enabled -}}
+{{- if or .Values.mtls.enabled .Values.ani.certificate -}}
   {{- $protocol = "https" -}}
 {{- end -}}
 {{- $headless := printf "%s-headless" (include "rustfs.fullname" .) -}}

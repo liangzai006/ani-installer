@@ -9,7 +9,7 @@ global:
 # Number of StatefulSet pods (nodes in the distributed cluster).
 # In distributed mode this must be >= 2 (RustFS requires at least two nodes
 # for an erasure-coded cluster).
-replicaCount: 1
+replicaCount: 3
 
 # Number of data drives (PVCs) per pod. Combined with replicaCount this
 # determines the total drive count seen by rustfs.
@@ -25,7 +25,7 @@ replicaCount: 1
 # because Kubernetes forbids updates to volumeClaimTemplates. To change the
 # drive count you must delete the StatefulSet (with --cascade=orphan to keep
 # pods/PVCs) and recreate it, or perform a full reinstall.
-drivesPerNode: null
+drivesPerNode: 2
 
 # Kubernetes cluster DNS domain used to build in-cluster FQDNs for
 # RUSTFS_VOLUMES (distributed mode) and mTLS server certificate SANs.
@@ -48,7 +48,7 @@ startupWaitTimeoutSeconds: 300
 # RUSTFS_LOCAL_ENDPOINT_HOST explicitly for DNS-free startup. Set true for a
 # credentials-only existing Secret or false to suppress chart injection.
 localEndpointHost:
-  autoInject: null
+  autoInject: true
 
 # This sets the container image more information can be found here: https://kubernetes.io/docs/concepts/containers/images/
 image:
@@ -79,7 +79,7 @@ fullnameOverride: ani-rustfs
 
 mode:
   standalone:
-    enabled: true
+    enabled: false
     strategy:
       type: RollingUpdate
       rollingUpdate:
@@ -89,7 +89,7 @@ mode:
       dataClaim: ""
       logsClaim: ""
   distributed:
-    enabled: false
+    enabled: true
 
 # Server pools for horizontal capacity expansion (distributed mode only).
 # Disabled by default: the chart then behaves exactly like the classic
@@ -252,6 +252,8 @@ config:
 extraEnv:
   - name: RUSTFS_TLS_PATH
     value: /opt/tls
+  - name: SSL_CERT_FILE
+    value: /opt/tls/ca.crt
 # extraEnv:
 #   - name: RUSTFS_ERASURE_SET_DRIVE_COUNT
 #     value: "16"
@@ -269,6 +271,8 @@ extraVolumes:
           path: rustfs_cert.pem
         - key: tls.key
           path: rustfs_key.pem
+        - key: ca.crt
+          path: ca.crt
 extraVolumeMounts:
   - name: native-tls
     mountPath: /opt/tls
@@ -428,6 +432,8 @@ ani:
       - ani-rustfs-svc.ani-platform
       - ani-rustfs-svc.ani-platform.svc
       - ani-rustfs-svc.ani-platform.svc.cluster.local
+      - "*.ani-rustfs-headless"
+      - "*.ani-rustfs-headless.ani-platform.svc.cluster.local"
     ipAddresses:
       - 127.0.0.1
   verifyHTTPS: true
@@ -483,14 +489,14 @@ topologySpreadConstraints:
 
 storageclass:
   name: ""
-  dataStorageSize: 10Gi
+  dataStorageSize: 100Gi
   logStorageSize: 256Mi
   pvcAnnotations:
     data: {}
     logs: {}
 
 pdb:
-  create: false
+  create: true
   # Minimum number/percentage of pods that should remain scheduled
   minAvailable: ""
   # Maximum number/percentage of pods that may be made unavailable

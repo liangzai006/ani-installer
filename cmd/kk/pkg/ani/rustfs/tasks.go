@@ -8,13 +8,18 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	anishared "github.com/kubesphere/kubekey/v3/cmd/kk/pkg/ani/internal/shared"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/common"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/connector"
+	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/localexec"
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -53,11 +58,26 @@ func EnsureRustFSCredential(ctx context.Context, client kubernetes.Interface) er
 	if deployment != nil && (deployment.Annotations["meta.helm.sh/release-name"] != "ani-rustfs" || deployment.Annotations["meta.helm.sh/release-namespace"] != ns) {
 		return fmt.Errorf("RustFS Deployment belongs to another release")
 	}
-	pvc, err := client.CoreV1().PersistentVolumeClaims(ns).Get(ctx, "ani-rustfs-data", metav1.GetOptions{})
+	sts, err := client.AppsV1().StatefulSets(ns).Get(ctx, "ani-rustfs", metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
-		pvc = nil
+		sts = nil
 	} else if err != nil {
 		return err
+	}
+	if sts != nil && (sts.Annotations["meta.helm.sh/release-name"] != "ani-rustfs" || sts.Annotations["meta.helm.sh/release-namespace"] != ns) {
+		return fmt.Errorf("RustFS StatefulSet belongs to another release")
+	}
+	var pvc *corev1.PersistentVolumeClaim
+	for _, pvcName := range []string{"ani-rustfs-data", "data-rustfs-0-ani-rustfs-0", "data-ani-rustfs-0"} {
+		found, getErr := client.CoreV1().PersistentVolumeClaims(ns).Get(ctx, pvcName, metav1.GetOptions{})
+		if apierrors.IsNotFound(getErr) {
+			continue
+		}
+		if getErr != nil {
+			return getErr
+		}
+		pvc = found
+		break
 	}
 	secrets := client.CoreV1().Secrets(ns)
 	check := func(secret *corev1.Secret) error {
@@ -73,7 +93,7 @@ func EnsureRustFSCredential(ctx context.Context, client kubernetes.Interface) er
 		if err := check(secret); err != nil {
 			return err
 		}
-		if pvc != nil && deployment == nil {
+		if pvc != nil && deployment == nil && sts == nil {
 			if pvc.Annotations["meta.helm.sh/release-name"] != "ani-rustfs" || pvc.Annotations["meta.helm.sh/release-namespace"] != ns {
 				return fmt.Errorf("RustFS PVC belongs to another release")
 			}
@@ -83,7 +103,7 @@ func EnsureRustFSCredential(ctx context.Context, client kubernetes.Interface) er
 	if !apierrors.IsNotFound(err) {
 		return err
 	}
-	if deployment != nil || pvc != nil {
+	if deployment != nil || sts != nil || pvc != nil {
 		return fmt.Errorf("RustFS credential missing for existing workload or PVC")
 	}
 	data := make(map[string][]byte)
@@ -112,7 +132,7 @@ func EnsureRustFSCredential(ctx context.Context, client kubernetes.Interface) er
 type InstallRustFS struct{ common.KubeAction }
 
 func (a *InstallRustFS) Execute(rt connector.Runtime) error {
-	chart := anishared.MaterialPath(rt, "ani/charts/rustfs")
+	chart := anishared.ShellQuote(anishared.MaterialPath(rt, "ani/charts/rustfs"))
 	options, err := anishared.HelmRegistryOptions(a.KubeConf, "global.imageRegistry")
 	if err != nil {
 		return err
@@ -131,6 +151,62 @@ func (a *InstallRustFS) Execute(rt connector.Runtime) error {
 		}
 		options += overrides
 	}
-	_, err = anishared.NewLocalRunner(rt).Cmd("helm upgrade --install ani-rustfs "+chart+" --namespace ani-platform"+options+" --wait --wait-for-jobs --timeout 15m", true)
+	runner := anishared.NewLocalRunner(rt)
+	distributed, replicas, drivesPerNode := rustfsTopology(runner)
+	if distributed {
+		options += fmt.Sprintf(" --set mode.standalone.enabled=false --set mode.distributed.enabled=true --set replicaCount=%d --set drivesPerNode=%d --set pdb.create=true", replicas, drivesPerNode)
+	} else {
+		options += " --set mode.standalone.enabled=true --set mode.distributed.enabled=false --set replicaCount=1 --set pdb.create=false"
+	}
+	_, err = runner.Cmd("helm upgrade --install ani-rustfs "+chart+" --namespace ani-platform"+options+" --wait --wait-for-jobs --timeout 15m", true)
 	return err
+}
+
+func rustfsTopology(runner localexec.Runner) (bool, int, int) {
+	if out, err := runner.Cmd("kubectl -n ani-platform get statefulset ani-rustfs -o json --ignore-not-found", false); err == nil && strings.TrimSpace(out) != "" {
+		var sts appsv1.StatefulSet
+		if json.Unmarshal([]byte(out), &sts) == nil && sts.Name == "ani-rustfs" {
+			replicas := 3
+			if sts.Spec.Replicas != nil && *sts.Spec.Replicas >= 2 {
+				replicas = int(*sts.Spec.Replicas)
+			}
+			drives := 0
+			for _, claim := range sts.Spec.VolumeClaimTemplates {
+				if claim.Name == "data" || strings.HasPrefix(claim.Name, "data-rustfs-") {
+					drives++
+				}
+			}
+			if drives < 1 {
+				drives = 2
+			}
+			return true, replicas, drives
+		}
+	}
+	if out, err := runner.Cmd("kubectl -n ani-platform get deployment ani-rustfs -o jsonpath='{.metadata.name}' --ignore-not-found", false); err == nil && strings.TrimSpace(out) == "ani-rustfs" {
+		return false, 1, 1
+	}
+	out, err := runner.Cmd("kubectl get nodes -o json", false)
+	var nodes corev1.NodeList
+	if err != nil || json.Unmarshal([]byte(out), &nodes) != nil {
+		return false, 1, 1
+	}
+	ready := 0
+	for i := range nodes.Items {
+		node := &nodes.Items[i]
+		if node.Spec.Unschedulable || slices.ContainsFunc(node.Spec.Taints, func(t corev1.Taint) bool {
+			return (t.Key == "node-role.kubernetes.io/control-plane" || t.Key == "node-role.kubernetes.io/master") &&
+				(t.Effect == corev1.TaintEffectNoSchedule || t.Effect == corev1.TaintEffectNoExecute)
+		}) {
+			continue
+		}
+		if slices.ContainsFunc(node.Status.Conditions, func(c corev1.NodeCondition) bool {
+			return c.Type == corev1.NodeReady && c.Status == corev1.ConditionTrue
+		}) {
+			ready++
+			if ready == 3 {
+				return true, 3, 2
+			}
+		}
+	}
+	return false, 1, 1
 }
