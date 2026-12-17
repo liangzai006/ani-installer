@@ -48,7 +48,7 @@ func NewLogger(outputPath string, verbose bool) *KubeKeyLog {
 	}
 	logger.SetFormatter(formatter)
 
-	path := filepath.Join(outputPath, "./kubekey.log")
+	path := filepath.Join(outputPath, "./ani.log")
 	writer, _ := rotatelogs.New(
 		path+".%Y%m%d",
 		rotatelogs.WithLinkName(path),

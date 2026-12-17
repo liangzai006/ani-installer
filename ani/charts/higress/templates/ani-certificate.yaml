@@ -5,7 +5,7 @@ metadata:
   name: ani-higress-public-tls
   namespace: {{ .Release.Namespace }}
   labels:
-    ani.io/bootstrap: kubekey
+    ani.io/bootstrap: ani
 spec:
   secretName: ani-higress-public-tls
   duration: 2160h

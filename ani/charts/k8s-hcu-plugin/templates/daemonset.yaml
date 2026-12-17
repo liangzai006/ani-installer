@@ -1,7 +1,7 @@
 {{/*
 SPDX-License-Identifier: Apache-2.0
 Copyright 2026 Hygon Information Technology Co., Ltd.
-Modified for KubeKey Registry image resolution.
+Modified for ANI Registry image resolution.
 */}}
 apiVersion: apps/v1
 kind: DaemonSet
