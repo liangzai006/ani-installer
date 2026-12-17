@@ -246,7 +246,7 @@ export function ConfigPage({ draft, setDraft, workDir, defaults, templateRegistr
         const yaml = await file.text();
         const doc = parseDocument(yaml);
         if (doc.errors.length || doc.get("kind") !== "Cluster" ||
-            doc.get("apiVersion") !== "kubekey.kubesphere.io/v1alpha2" || !doc.getIn(["metadata", "name"])) {
+            doc.get("apiVersion") !== "ani.io/v1alpha2" || !doc.getIn(["metadata", "name"])) {
           throw new Error("请导入有效的 ANI 集群配置文件");
         }
         originalRegistry.current = null;

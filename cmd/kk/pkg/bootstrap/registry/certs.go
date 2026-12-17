@@ -34,7 +34,7 @@ import (
 )
 
 const (
-	RegistryCertificateBaseName = "dockerhub.kubekey.local"
+	RegistryCertificateBaseName = "dockerhub.ani.local"
 	LocalCertsDir               = "localCertsDir"
 	CertsFileList               = "certsFileList"
 )

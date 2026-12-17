@@ -25,7 +25,7 @@ func NewCmdWeb() *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// Ensure native KubeKey templates (e.g. haproxy.cfg for non-root UID 99)
 			// are written with standard 0644 permissions even if launched under umask 0077;
-			// sensitive .kk-web files explicitly set 0700/0600.
+			// sensitive .ani-web files explicitly set 0700/0600.
 			syscall.Umask(0o022)
 			installDir, err := filepath.Abs(filepath.Dir(os.Args[0]))
 			if err != nil {

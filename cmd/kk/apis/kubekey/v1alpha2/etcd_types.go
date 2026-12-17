@@ -17,7 +17,7 @@
 package v1alpha2
 
 const (
-	KubeKey  = "kubekey"
+	KubeKey  = "ani"
 	Kubeadm  = "kubeadm"
 	External = "external"
 )

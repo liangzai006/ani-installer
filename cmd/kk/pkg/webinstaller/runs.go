@@ -64,7 +64,7 @@ func (s *Server) startRun(w http.ResponseWriter, r *http.Request) {
 	}
 	s.events.reset()
 	s.redact = newRedactor(cfg)
-	req := installRequest{RunID: id, ClusterYAML: d.YAML, Artifact: d.Artifact, WorkDir: s.opts.WorkDir, LogDir: filepath.Join(s.opts.WorkDir, ".kk-web", "logs"), StorageMode: d.StorageMode, Ports: d.Ports, InitializeRegistry: d.InitializeRegistry}
+	req := installRequest{RunID: id, ClusterYAML: d.YAML, Artifact: d.Artifact, WorkDir: s.opts.WorkDir, LogDir: filepath.Join(s.opts.WorkDir, ".ani-web", "logs"), StorageMode: d.StorageMode, Ports: d.Ports, InitializeRegistry: d.InitializeRegistry}
 	ch, err := s.startInstallation(req, lock)
 	if err == nil {
 		lock = nil
@@ -156,7 +156,7 @@ func (s *Server) resume(w http.ResponseWriter, r *http.Request, stepID string) {
 		}
 	}
 	s.redact = newRedactor(cfg)
-	req := installRequest{RunID: id, ClusterYAML: d.YAML, Artifact: d.Artifact, WorkDir: s.opts.WorkDir, LogDir: filepath.Join(s.opts.WorkDir, ".kk-web", "logs"), StorageMode: d.StorageMode, Ports: d.Ports, InitializeRegistry: d.InitializeRegistry, Resume: true, RetryStep: stepID}
+	req := installRequest{RunID: id, ClusterYAML: d.YAML, Artifact: d.Artifact, WorkDir: s.opts.WorkDir, LogDir: filepath.Join(s.opts.WorkDir, ".ani-web", "logs"), StorageMode: d.StorageMode, Ports: d.Ports, InitializeRegistry: d.InitializeRegistry, Resume: true, RetryStep: stepID}
 	ch, err := s.startInstallation(req, lock)
 	if err == nil {
 		lock = nil
@@ -169,7 +169,7 @@ func (s *Server) resume(w http.ResponseWriter, r *http.Request, stepID string) {
 	s.waitAccepted(w, r, id, ch)
 }
 func (s *Server) stepPath(stage int, id string) string {
-	return filepath.Join(s.opts.WorkDir, ".kk-web", "logs", fmt.Sprintf("stage-%d", stage), id+".log")
+	return filepath.Join(s.opts.WorkDir, ".ani-web", "logs", fmt.Sprintf("stage-%d", stage), id+".log")
 }
 
 type runMarker struct {
@@ -182,7 +182,7 @@ func (s *Server) startInstallation(req installRequest, lock *WorkLock) (<-chan s
 	if err != nil {
 		return nil, err
 	}
-	if err := atomicPrivateFile(filepath.Join(s.opts.WorkDir, ".kk-web", "run.json"), marker); err != nil {
+	if err := atomicPrivateFile(filepath.Join(s.opts.WorkDir, ".ani-web", "run.json"), marker); err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(s.ctx)

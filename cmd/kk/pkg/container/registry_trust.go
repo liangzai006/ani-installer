@@ -93,7 +93,7 @@ func PlanRegistryTrust(original, address, owner, ca string) (*RegistryTrustPlan,
 	}
 	p := &RegistryTrustPlan{Origin: origin, Host: host, Owner: fmt.Sprintf("%s\n%s\nsha256:%x\n", owner, origin, sha256.Sum256([]byte(ca))), CA: ca, OriginalConfig: original, Config: original}
 	dir := filepath.Join(registryTrustDir, host)
-	p.CAPath, p.HostsPath, p.OwnerPath = filepath.Join(dir, "ca.crt"), filepath.Join(dir, "hosts.toml"), filepath.Join(dir, ".kubekey-trust")
+	p.CAPath, p.HostsPath, p.OwnerPath = filepath.Join(dir, "ca.crt"), filepath.Join(dir, "hosts.toml"), filepath.Join(dir, ".ani-trust")
 	// Both clients with --hosts-dir and nodes already using config_path can
 	// consume the same scoped file. No credentials or insecure fallback.
 	p.HostsConfig = fmt.Sprintf("# Managed by ANI Installer registryTrust\nserver = %q\n[host.%q]\n  capabilities = [\"pull\", \"resolve\"]\n  ca = %q\n  skip_verify = false\n", origin, origin, p.CAPath)

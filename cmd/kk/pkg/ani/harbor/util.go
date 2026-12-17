@@ -18,7 +18,7 @@ import (
 	"k8s.io/client-go/kubernetes"
 )
 
-const HarborProbeLabel = "kubekey.kubesphere.io/harbor-check"
+const HarborProbeLabel = "ani.io/harbor-check"
 
 func HarborNamespace(a *HarborConfig) string {
 	if a.Namespace == "" {

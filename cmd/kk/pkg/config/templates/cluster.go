@@ -27,7 +27,7 @@ import (
 // Cluster defines the template of cluster configuration file default.
 var Cluster = template.Must(template.New("Cluster").Parse(
 	dedent.Dedent(`
-apiVersion: kubekey.kubesphere.io/v1alpha2
+apiVersion: ani.io/v1alpha2
 kind: Cluster
 metadata:
   name: {{ .Options.Name }}
@@ -77,7 +77,7 @@ spec:
     - python3
     - python3-yaml
   etcd:
-    type: kubekey
+    type: ani
   network:
     plugin: kcn
     kubePodsCIDR: 10.233.64.0/18

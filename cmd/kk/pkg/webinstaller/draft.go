@@ -210,7 +210,7 @@ func sameSSHTarget(a, b api.HostCfg) bool {
 
 func readDraft(dir string) (Draft, error) {
 	var d Draft
-	raw, err := os.ReadFile(filepath.Join(dir, ".kk-web", "draft.json"))
+	raw, err := os.ReadFile(filepath.Join(dir, ".ani-web", "draft.json"))
 	if err != nil {
 		return d, err
 	}
@@ -258,5 +258,5 @@ func saveDraft(dir string, d Draft) error {
 	if err != nil {
 		return err
 	}
-	return atomicPrivateFile(filepath.Join(dir, ".kk-web", "draft.json"), b)
+	return atomicPrivateFile(filepath.Join(dir, ".ani-web", "draft.json"), b)
 }

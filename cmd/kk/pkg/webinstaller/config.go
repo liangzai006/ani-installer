@@ -36,8 +36,8 @@ func ParseConfig(raw []byte) (*Config, error) {
 	if err := node.Decode(&doc); err != nil {
 		return nil, fmt.Errorf("invalid Cluster: %w", err)
 	}
-	if doc.APIVersion != "kubekey.kubesphere.io/v1alpha2" || doc.Kind != "Cluster" || doc.Metadata.Name == "" {
-		return nil, fmt.Errorf("expected a named kubekey.kubesphere.io/v1alpha2 Cluster")
+	if doc.APIVersion != "ani.io/v1alpha2" || doc.Kind != "Cluster" || doc.Metadata.Name == "" {
+		return nil, fmt.Errorf("expected a named ani.io/v1alpha2 Cluster")
 	}
 	var extra yaml.Node
 	if err := decoder.Decode(&extra); err != io.EOF {

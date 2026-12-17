@@ -60,7 +60,7 @@ func (s *deleteState) snapshot() any {
 type deleteStore struct{ scaleStore }
 
 func (d deleteStore) path(parts ...string) string {
-	return filepath.Join(append([]string{d.work, ".kk-web", "delete-node"}, parts...)...)
+	return filepath.Join(append([]string{d.work, ".ani-web", "delete-node"}, parts...)...)
 }
 
 func (d deleteStore) load(id string) (*deleteState, error) {

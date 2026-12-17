@@ -41,7 +41,7 @@ import (
 var (
 	// ClusterCfgTempl defines the template of cluster configuration file for the existing cluster.
 	ClusterCfgTempl = template.Must(template.New("ClusterCfg").Parse(
-		dedent.Dedent(`apiVersion: kubekey.kubesphere.io/v1alpha2
+		dedent.Dedent(`apiVersion: ani.io/v1alpha2
 kind: Cluster
 metadata:
   name: {{ .Options.Name }}

@@ -8,7 +8,7 @@ set -euo pipefail
 status=$(request --output existing-secret.json --write-out '%{http_code}' "$target/secrets/$MILVUS_SECRET")
 legacy=false
 if [ "$status" = 200 ]; then
-  legacy=$(jq -r '(.metadata.annotations["kubekey.kubesphere.io/rustfs-binding"] // "") != ""' existing-secret.json)
+  legacy=$(jq -r '(.metadata.annotations["ani.io/rustfs-binding"] // "") != ""' existing-secret.json)
 fi
 access=ani-milvus-app
 root_access=$(cat root-access)

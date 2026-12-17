@@ -72,7 +72,7 @@ func (o *ArtifactImagesPushOptions) Complete(_ *cobra.Command, _ []string) error
 		if err != nil {
 			return errors.Wrap(err, "failed to get current directory")
 		}
-		o.ImageDirPath = filepath.Join(currentDir, "kubekey", "images")
+		o.ImageDirPath = filepath.Join(currentDir, "ani-installer", "images")
 	}
 
 	return nil

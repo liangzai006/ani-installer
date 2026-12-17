@@ -168,7 +168,7 @@ credentials() {
     else .data.secret_key|@base64d end | select(type=="string" and length>0)' "$secret_name.json" > password
   access=$(cat access)
   password=$(cat password)
-  legacy=$(jq -r '(.metadata.annotations["kubekey.kubesphere.io/rustfs-binding"] // "") != ""' "$secret_name.json")
+  legacy=$(jq -r '(.metadata.annotations["ani.io/rustfs-binding"] // "") != ""' "$secret_name.json")
 }
 
 if [ "$PROFILE" = kb ]; then
@@ -279,7 +279,7 @@ fi
 owner_status=$(request --output previous-owner.json --write-out '%{http_code}' "$target/secrets/ani-modeldev-storage")
 case "$owner_status" in
  200)
-  previous_identity=$(jq -r '.metadata.annotations["kubekey.kubesphere.io/modeldev-storage"] // ""' previous-owner.json)
+  previous_identity=$(jq -r '.metadata.annotations["ani.io/modeldev-storage"] // ""' previous-owner.json)
   if [ -n "$previous_identity" ]; then INSTALLATION_ID=${previous_identity%%:*}; fi
   ;;
  404) ;;

@@ -175,7 +175,7 @@ func HasANIMetricsCA(ctx context.Context, client kubernetes.Interface) (bool, er
 	if err != nil {
 		return false, err
 	}
-	return cm.Annotations["kubekey.kubesphere.io/addon"] == "ani-metrics-server", nil
+	return cm.Annotations["ani.io/addon"] == "ani-metrics-server", nil
 }
 
 type InstallMetricsServer struct{ common.KubeAction }

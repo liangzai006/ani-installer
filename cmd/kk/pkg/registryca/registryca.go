@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-const ownerAnnotation = "kubekey.kubesphere.io/addon"
+const ownerAnnotation = "ani.io/addon"
 
 func Bundle(ca, system string, now time.Time) (string, error) {
 	// Require only CA certificate PEMs from the KK-owned file; reject keys.

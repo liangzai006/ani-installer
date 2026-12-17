@@ -70,7 +70,7 @@ func ModelDevRegistrationObjects(name, cluster, key, image, resourceImage, boots
 		accelerator = common.Nvidia
 	}
 	request, _ := json.Marshal(map[string]interface{}{"idempotency_key": "modeldev-v160-training_" + key + "-" + suffix, "image_reference": image, "display_name": "ModelDev training_" + key, "description": "ModelDev 1.6.0", "purposes": []string{"training", "finetuning"}, "accelerator": accelerator})
-	operator, _ := json.Marshal(map[string]string{"subject": "kubekey", "actor": "operator:kubekey", "installation_id": cluster, "secret_output_directory": "/run/ani-resource/output"})
+	operator, _ := json.Marshal(map[string]string{"subject": "ani-installer", "actor": "operator:ani-installer", "installation_id": cluster, "secret_output_directory": "/run/ani-resource/output"})
 	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "ani-system"}, Data: map[string]string{"request.json": string(request), "operator.json": string(operator)}}
 	no, yes := false, true
 	user, mode, zero := int64(65532), int32(0440), int32(0)

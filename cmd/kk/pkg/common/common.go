@@ -32,13 +32,13 @@ const (
 	ETCD          = "etcd"
 	K8s           = "k8s"
 	Registry      = "registry"
-	KubeKey       = "kubekey"
+	KubeKey       = "ani-installer"
 	Harbor        = "harbor"
 	DockerCompose = "compose"
 
 	KubeBinaries = "KubeBinaries"
 
-	TmpDir                       = "/tmp/kubekey"
+	TmpDir                       = "/tmp/ani"
 	BinDir                       = "/usr/local/bin"
 	KubeConfigDir                = "/etc/kubernetes"
 	KubeAddonsDir                = "/etc/kubernetes/addons"

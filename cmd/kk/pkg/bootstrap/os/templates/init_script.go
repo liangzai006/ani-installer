@@ -191,7 +191,6 @@ modinfo br_netfilter > /dev/null 2>&1
 if [ $? -eq 0 ]; then
    modprobe br_netfilter
    mkdir -p /etc/modules-load.d
-   rm -f /etc/modules-load.d/kubekey-br_netfilter.conf
    echo 'br_netfilter' > /etc/modules-load.d/ani-br_netfilter.conf
 fi
 
@@ -222,7 +221,6 @@ else
 fi
 sysctl -p
 
-sed -i ':a;$!{N;ba};s@# kubekey hosts BEGIN.*# kubekey hosts END@@' /etc/hosts
 sed -i ':a;$!{N;ba};s@# ani hosts BEGIN.*# ani hosts END@@' /etc/hosts
 sed -i '/^$/N;/\n$/N;//D' /etc/hosts
 

@@ -28,7 +28,7 @@ import (
 // Manifest defines the template of manifest file.
 var Manifest = template.Must(template.New("Spec").Parse(
 	dedent.Dedent(`
-apiVersion: kubekey.kubesphere.io/v1alpha2
+apiVersion: ani.io/v1alpha2
 kind: Manifest
 metadata:
   name: {{ .Options.Name }}
