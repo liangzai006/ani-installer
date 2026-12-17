@@ -84,7 +84,7 @@ func PrepareExistingInferenceTenants(ctx context.Context, client kubernetes.Inte
 		}
 	}
 	force := true
-	options := metav1.PatchOptions{FieldManager: "kubekey", Force: &force}
+	options := metav1.PatchOptions{FieldManager: "ani-installer", Force: &force}
 	for _, namespace := range namespaces.Items {
 		if namespace.DeletionTimestamp != nil {
 			continue
