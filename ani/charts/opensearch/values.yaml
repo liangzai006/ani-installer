@@ -1,6 +1,6 @@
 clusterName: ani-opensearch
 nodeGroup: master
-singleNode: true
+singleNode: false
 masterService: ani-opensearch-master
 roles:
 - master
@@ -224,6 +224,11 @@ extraObjects:
     - ani-opensearch-master-headless.ani-observability.svc.cluster.local
     - ani-opensearch-master-0
     - ani-opensearch-master-0.ani-opensearch-master-headless.ani-observability.svc.cluster.local
+    - ani-opensearch-master-1
+    - ani-opensearch-master-1.ani-opensearch-master-headless.ani-observability.svc.cluster.local
+    - ani-opensearch-master-2
+    - ani-opensearch-master-2.ani-opensearch-master-headless.ani-observability.svc.cluster.local
+    - "*.ani-opensearch-master-headless.ani-observability.svc.cluster.local"
     duration: 8760h
     renewBefore: 720h
     privateKey:

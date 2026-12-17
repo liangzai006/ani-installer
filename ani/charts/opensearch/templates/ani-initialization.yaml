@@ -129,7 +129,7 @@ data:
   initialize.sh: |
     {{- .Files.Get "files/initialize.sh" | nindent 4 }}
   log-index-template.json: |
-    {{- .Files.Get "files/log-index-template.json" | nindent 4 }}
+    {{- tpl (.Files.Get "files/log-index-template.json") . | nindent 4 }}
   log-retention-policy.json: |
     {{- tpl (.Files.Get "files/log-retention-policy.json") . | nindent 4 }}
 ---

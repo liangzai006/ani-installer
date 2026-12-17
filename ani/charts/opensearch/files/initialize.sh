@@ -23,7 +23,8 @@ if [ "$RESTART_OPENSEARCH" = true ]; then
     kube_request --output statefulset.json "$statefulset"
     if jq -e --argjson generation "$generation" \
       '.status.observedGeneration >= $generation and
-       .status.readyReplicas >= 1 and .status.updatedReplicas >= 1 and
+       (.status.readyReplicas // 0) == (.spec.replicas // 1) and
+       (.status.updatedReplicas // 0) == (.spec.replicas // 1) and
        .status.currentRevision == .status.updateRevision and
        (.status.updateRevision // "") != ""' statefulset.json >/dev/null; then
       break
@@ -39,7 +40,7 @@ request() {
 }
 
 # The security plugin finishes loading asynchronously after its first restart.
-until request --fail --output /dev/null "$OPENSEARCH_ENDPOINT/_cluster/health"; do
+until request --fail --output /dev/null "$OPENSEARCH_ENDPOINT/_cluster/health?wait_for_status=yellow&timeout=30s"; do
   sleep 5
 done
 
