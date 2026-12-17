@@ -26,7 +26,7 @@ Description=v2 Registry server for Container
 After=network.target
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/registry serve /etc/kubekey/registry/config.yaml
+ExecStart=/usr/local/bin/registry serve /etc/ani/registry/config.yaml
 Restart=on-failure
 [Install]
 WantedBy=multi-user.target

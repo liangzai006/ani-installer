@@ -437,7 +437,7 @@ func (s *SaveKubeConfig) Execute(_ connector.Runtime) error {
 
 	namespace := &corev1.Namespace{
 		ObjectMeta: metav1.ObjectMeta{
-			Name: "kubekey-system",
+			Name: "ani-installer-system",
 		},
 	}
 	if _, err := clientsetForCluster.
@@ -458,7 +458,7 @@ func (s *SaveKubeConfig) Execute(_ connector.Runtime) error {
 
 	if _, err := clientsetForCluster.
 		CoreV1().
-		ConfigMaps("kubekey-system").
+		ConfigMaps("ani-installer-system").
 		Create(context.TODO(), cm, metav1.CreateOptions{}); err != nil {
 		return err
 	}

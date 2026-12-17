@@ -163,6 +163,7 @@ var (
 		"/usr/bin/kubelet",
 		"/var/lib/rook",
 		"/tmp/kubekey",
+		"/etc/ani",
 		"/etc/kubekey",
 	}
 
@@ -243,6 +244,7 @@ func (r *RemoveNodeFiles) Execute(runtime connector.Runtime) error {
 		"/usr/local/bin/kubeadm",
 		"/usr/bin/kubelet",
 		"/tmp/kubekey",
+		"/etc/ani",
 		"/etc/kubekey",
 	}
 

@@ -206,6 +206,7 @@ func (s *Service) RemoveFiles() error {
 		"/etc/systemd/system/kubelet.service",
 		"/etc/systemd/system/kubelet.service.d",
 		"/tmp/kubekey",
+		"/etc/ani",
 		"/etc/kubekey",
 		"/run/kubeadm/*",
 	}

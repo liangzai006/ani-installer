@@ -129,7 +129,7 @@ func InstallRegistry(i *InstallRegistryModule) []task.Interface {
 		Hosts: i.Runtime.GetHostsByRole(common.Registry),
 		Action: &action.Template{
 			Template: templates.RegistryConfigTempl,
-			Dst:      "/etc/kubekey/registry/config.yaml",
+			Dst:      "/etc/ani/registry/config.yaml",
 			Data: util.Data{
 				"Certificate": fmt.Sprintf("%s.pem", i.KubeConf.Cluster.Registry.GetHost()),
 				"Key":         fmt.Sprintf("%s-key.pem", i.KubeConf.Cluster.Registry.GetHost()),

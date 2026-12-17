@@ -419,7 +419,7 @@ release-binary: $(RELEASE_DIR)
 		-o $(RELEASE_DIR)/$(notdir $(RELEASE_BINARY)) $(RELEASE_BINARY)
 
 release-archive: $(RELEASE_DIR)
-	tar -czf $(RELEASE_DIR)/kubekey-$(RELEASE_TAG)-$(GOOS)-$(GOARCH).tar.gz -C $(RELEASE_DIR)/ $(notdir $(RELEASE_BINARY))
+	tar -czf $(RELEASE_DIR)/ani-installer-$(RELEASE_TAG)-$(GOOS)-$(GOARCH).tar.gz -C $(RELEASE_DIR)/ $(notdir $(RELEASE_BINARY))
 	rm -rf  $(RELEASE_DIR)/$(notdir $(RELEASE_BINARY))
 
 .PHONY: manifest-modification

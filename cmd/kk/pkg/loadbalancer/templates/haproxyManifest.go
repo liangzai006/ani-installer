@@ -62,5 +62,5 @@ spec:
   volumes:
   - name: etc-haproxy
     hostPath:
-      path: /etc/kubekey/haproxy
+      path: /etc/ani/haproxy
 `)))
