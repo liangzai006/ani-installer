@@ -29,22 +29,45 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.name
+            {{- if .Values.ha.enabled }}
+            - name: VALKEY_HA
+              value: "true"
+            - name: VALKEY_HEADLESS
+              value: {{ printf "%s-headless.%s.svc.cluster.local" .Values.name .Release.Namespace | quote }}
+            - name: VALKEY_MASTER_NAME
+              value: {{ .Values.ha.masterName | quote }}
+            - name: VALKEY_REPLICAS
+              value: {{ printf "%d" (int .Values.ha.replicas) | quote }}
+            - name: VALKEY_EXPECTED_REPLICAS
+              value: {{ printf "%d" (sub (int .Values.ha.replicas) 1) | quote }}
+            {{- end }}
           command:
             - /bin/sh
             - -ec
             - |
               key="ani-install-check-${POD_NAME}"
               cleanup() {
-                result=$(valkey-cli -h "$VALKEY_HOST" --raw DEL "$key" "${key}-ttl") || exit 1
+                result=$(valkey-cli -h "$VALKEY_HOST" --raw DEL "$key" "${key}-ttl" || true)
                 case "$result" in
-                  0|1|2) ;;
+                  ""|0|1|2) ;;
                   *) echo 'Valkey verification key cleanup failed' >&2; exit 1 ;;
                 esac
               }
               trap cleanup EXIT
-              test "$(valkey-cli -h "$VALKEY_HOST" --raw PING)" = PONG
+
+              ready=0
+              for _ in $(seq 1 30); do
+                if [ "$(valkey-cli -h "$VALKEY_HOST" --raw PING 2>/dev/null || true)" = PONG ]; then
+                  ready=1
+                  break
+                fi
+                sleep 2
+              done
+              test "$ready" = 1
+
               test "$(valkey-cli -h "$VALKEY_HOST" --raw SET "$key" ok EX 30)" = OK
               test "$(valkey-cli -h "$VALKEY_HOST" --raw GET "$key")" = ok
+              test "$(valkey-cli -h "$VALKEY_HOST" -n 1 --raw PING)" = PONG
               test "$(valkey-cli -h "$VALKEY_HOST" --raw SET "${key}-ttl" ok EX 2)" = OK
               sleep 3
               test -z "$(valkey-cli -h "$VALKEY_HOST" --raw GET "${key}-ttl")"
@@ -53,3 +76,34 @@ spec:
                 NOAUTH*) ;;
                 *) echo 'Valkey anonymous authentication check failed' >&2; exit 1 ;;
               esac
+
+              if [ "${VALKEY_HA:-false}" = "true" ]; then
+                synced=0
+                for _ in $(seq 1 30); do
+                  info=$(valkey-cli -h "$VALKEY_HOST" --raw INFO replication | tr -d '\r')
+                  if printf '%s\n' "$info" | grep -qx 'role:master' && \
+                     printf '%s\n' "$info" | grep -qx "connected_slaves:${VALKEY_EXPECTED_REPLICAS}"; then
+                    synced=1
+                    break
+                  fi
+                  sleep 2
+                done
+                test "$synced" = 1
+
+                quorum_ok=0
+                for _ in $(seq 1 30); do
+                  i=0
+                  while [ "$i" -lt "$VALKEY_REPLICAS" ]; do
+                    if valkey-cli -h "${VALKEY_HOST}-${i}.${VALKEY_HEADLESS}" -p 26379 --raw SENTINEL ckquorum "$VALKEY_MASTER_NAME" 2>/dev/null | grep -q '^OK '; then
+                      quorum_ok=1
+                      break
+                    fi
+                    i=$((i + 1))
+                  done
+                  if [ "$quorum_ok" = 1 ]; then
+                    break
+                  fi
+                  sleep 2
+                done
+                test "$quorum_ok" = 1
+              fi

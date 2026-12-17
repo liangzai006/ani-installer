@@ -13,3 +13,17 @@ auth:
 persistence:
   storageClass: ""
   size: 2Gi
+ha:
+  enabled: false
+  replicas: 3
+  masterName: ani-master
+  quorum: 2
+  downAfterMilliseconds: 5000
+  failoverTimeout: 10000
+  podAntiAffinityType: preferred
+proxy:
+  replicas: 2
+  image:
+    repository: registry.example.invalid/library/haproxy
+    tag: 2.9.6-alpine
+    pullPolicy: IfNotPresent

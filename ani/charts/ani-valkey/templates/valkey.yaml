@@ -1,8 +1,15 @@
 {{- $name := required "name is required" .Values.name -}}
-{{- $secret := required "auth.existingConfigSecret is required" .Values.auth.existingConfigSecret -}}
+{{- $authSecret := required "auth.existingAuthSecret is required" .Values.auth.existingAuthSecret -}}
+{{- $configSecret := required "auth.existingConfigSecret is required" .Values.auth.existingConfigSecret -}}
 {{- $class := default "" .Values.persistence.storageClass -}}
 {{- $size := required "persistence.size is required" .Values.persistence.size -}}
 {{- $image := printf "%s:%s" (required "image.repository is required" (include "ani-common.registryImage" (dict "root" . "image" .Values.image.repository))) (required "image.tag is required" .Values.image.tag) -}}
+{{- $ha := .Values.ha.enabled -}}
+{{- $replicas := ternary (int .Values.ha.replicas) 1 $ha -}}
+{{- $headlessName := printf "%s-headless" $name -}}
+{{- $serviceName := ternary $headlessName $name $ha -}}
+{{- $proxyName := printf "%s-proxy" $name -}}
+{{- $proxyImage := printf "%s:%s" (required "proxy.image.repository is required" (include "ani-common.registryImage" (dict "root" . "image" .Values.proxy.image.repository))) (required "proxy.image.tag is required" .Values.proxy.image.tag) -}}
 {{- $sts := lookup "apps/v1" "StatefulSet" .Release.Namespace $name -}}
 {{- $pvc := lookup "v1" "PersistentVolumeClaim" .Release.Namespace (printf "data-%s-0" $name) -}}
 {{- if and $pvc (not $sts) -}}
@@ -16,6 +23,12 @@
 {{- if or (ne (default "" (index $annotations "meta.helm.sh/release-name")) .Release.Name) (ne (default "" (index $annotations "meta.helm.sh/release-namespace")) .Release.Namespace) -}}
 {{- fail "existing Valkey StatefulSet belongs to a different release" -}}
 {{- end -}}
+{{- if ne (default "" $sts.spec.serviceName) $serviceName -}}
+{{- fail (printf "existing Valkey StatefulSet uses serviceName %q, incompatible with requested topology (%q); refusing in-place mode switch to protect existing data" (default "" $sts.spec.serviceName) $serviceName) -}}
+{{- end -}}
+{{- if lt $replicas (int $sts.spec.replicas) -}}
+{{- fail (printf "refusing to scale down existing Valkey StatefulSet from %v to %v replicas" $sts.spec.replicas $replicas) -}}
+{{- end -}}
 {{- if not $sts.spec.volumeClaimTemplates -}}
 {{- fail "existing Valkey StatefulSet has no data claim template" -}}
 {{- end -}}
@@ -25,7 +38,7 @@
 {{- end -}}
 {{- $secretFound := false -}}
 {{- range $volume := $sts.spec.template.spec.volumes -}}
-{{- if and (eq $volume.name "config") (eq (default "" $volume.secret.secretName) $secret) -}}
+{{- if and (eq $volume.name "config") (eq (default "" $volume.secret.secretName) $configSecret) -}}
 {{- $secretFound = true -}}
 {{- end -}}
 {{- end -}}
@@ -42,6 +55,26 @@
 {{- fail "existing Valkey image differs; upgrades require a separate migration" -}}
 {{- end -}}
 {{- end }}
+{{- if $ha }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $headlessName | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app: {{ $name | quote }}
+  ports:
+    - name: valkey
+      port: 6379
+      targetPort: 6379
+    - name: sentinel
+      port: 26379
+      targetPort: 26379
+---
+{{- end }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -50,7 +83,7 @@ metadata:
 spec:
   type: ClusterIP
   selector:
-    app: {{ $name | quote }}
+    app: {{ ternary $proxyName $name $ha | quote }}
   ports:
     - name: valkey
       port: 6379
@@ -62,8 +95,9 @@ metadata:
   name: {{ $name | quote }}
   namespace: {{ .Release.Namespace | quote }}
 spec:
-  serviceName: {{ $name | quote }}
-  replicas: 1
+  serviceName: {{ $serviceName | quote }}
+  podManagementPolicy: OrderedReady
+  replicas: {{ $replicas }}
   selector:
     matchLabels:
       app: {{ $name | quote }}
@@ -72,39 +106,224 @@ spec:
       labels:
         app: {{ $name | quote }}
     spec:
+      {{- if $ha }}
+      affinity:
+        podAntiAffinity:
+          {{- if eq .Values.ha.podAntiAffinityType "required" }}
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  app: {{ $name | quote }}
+          {{- else }}
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: {{ $name | quote }}
+          {{- end }}
+      initContainers:
+        - name: init-config
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy | quote }}
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: VALKEY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $authSecret | quote }}
+                  key: valkey-password
+            - name: STS_NAME
+              value: {{ $name | quote }}
+            - name: HEADLESS_SVC
+              value: {{ printf "%s.%s.svc.cluster.local" $headlessName .Release.Namespace | quote }}
+            - name: REPLICAS
+              value: {{ printf "%d" $replicas | quote }}
+            - name: MASTER_NAME
+              value: {{ .Values.ha.masterName | quote }}
+            - name: QUORUM
+              value: {{ printf "%d" (int .Values.ha.quorum) | quote }}
+            - name: DOWN_AFTER
+              value: {{ printf "%d" (int .Values.ha.downAfterMilliseconds) | quote }}
+            - name: FAILOVER_TIMEOUT
+              value: {{ printf "%d" (int .Values.ha.failoverTimeout) | quote }}
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              MY_HOST="${POD_NAME}.${HEADLESS_SVC}"
+              MASTER_HOST=""
+              i=0
+              while [ "$i" -lt "$REPLICAS" ]; do
+                peer="${STS_NAME}-${i}.${HEADLESS_SVC}"
+                if [ "$peer" != "$MY_HOST" ]; then
+                  ans=$(REDISCLI_AUTH="$VALKEY_PASSWORD" valkey-cli -h "$peer" -p 26379 --raw SENTINEL get-master-addr-by-name "$MASTER_NAME" 2>/dev/null || true)
+                  host=$(printf '%s\n' "$ans" | sed -n '1p')
+                  if [ -n "$host" ]; then
+                    MASTER_HOST="$host"
+                    break
+                  fi
+                fi
+                i=$((i + 1))
+              done
+              if [ -z "$MASTER_HOST" ]; then
+                MASTER_HOST="${STS_NAME}-0.${HEADLESS_SVC}"
+              fi
+
+              cp /etc/valkey-base/valkey.conf /etc/valkey-runtime/valkey.conf
+              {
+                printf 'bind 0.0.0.0\n'
+                printf 'protected-mode yes\n'
+                printf 'masterauth %s\n' "$VALKEY_PASSWORD"
+                printf 'replica-announce-ip %s\n' "$MY_HOST"
+                printf 'replica-announce-port 6379\n'
+                if [ "$MASTER_HOST" != "$MY_HOST" ]; then
+                  printf 'replicaof %s 6379\n' "$MASTER_HOST"
+                fi
+              } >> /etc/valkey-runtime/valkey.conf
+              chmod 0600 /etc/valkey-runtime/valkey.conf
+
+              cat > /etc/valkey-runtime/sentinel.conf <<EOF
+              port 26379
+              dir /tmp
+              bind 0.0.0.0
+              protected-mode yes
+              requirepass ${VALKEY_PASSWORD}
+              sentinel sentinel-pass ${VALKEY_PASSWORD}
+              sentinel resolve-hostnames yes
+              sentinel announce-hostnames yes
+              sentinel announce-ip ${MY_HOST}
+              sentinel announce-port 26379
+              sentinel monitor ${MASTER_NAME} ${MASTER_HOST} 6379 ${QUORUM}
+              sentinel auth-pass ${MASTER_NAME} ${VALKEY_PASSWORD}
+              sentinel down-after-milliseconds ${MASTER_NAME} ${DOWN_AFTER}
+              sentinel parallel-syncs ${MASTER_NAME} 1
+              sentinel failover-timeout ${MASTER_NAME} ${FAILOVER_TIMEOUT}
+              EOF
+              chmod 0600 /etc/valkey-runtime/sentinel.conf
+          volumeMounts:
+            - name: config
+              mountPath: /etc/valkey-base
+              readOnly: true
+            - name: runtime-config
+              mountPath: /etc/valkey-runtime
+      {{- end }}
       containers:
         - name: valkey
           image: {{ $image | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy | quote }}
           command:
             - valkey-server
-            - /etc/valkey/valkey.conf
+            - {{ ternary "/etc/valkey-runtime/valkey.conf" "/etc/valkey/valkey.conf" $ha }}
+          {{- if $ha }}
+          env:
+            - name: REDISCLI_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $authSecret | quote }}
+                  key: valkey-password
+          {{- end }}
           ports:
             - name: valkey
               containerPort: 6379
           volumeMounts:
             - name: data
               mountPath: /data
+            {{- if $ha }}
+            - name: runtime-config
+              mountPath: /etc/valkey-runtime
+            {{- else }}
             - name: config
               mountPath: /etc/valkey
               readOnly: true
+            {{- end }}
           readinessProbe:
+            {{- if $ha }}
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - test "$(valkey-cli --raw PING)" = PONG
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            {{- else }}
             tcpSocket:
               port: 6379
             initialDelaySeconds: 5
             periodSeconds: 10
+            {{- end }}
           livenessProbe:
+            {{- if $ha }}
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - test "$(valkey-cli --raw PING)" = PONG
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 3
+            {{- else }}
             tcpSocket:
               port: 6379
             initialDelaySeconds: 20
             periodSeconds: 20
+            {{- end }}
+        {{- if $ha }}
+        - name: sentinel
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy | quote }}
+          command:
+            - valkey-sentinel
+            - /etc/valkey-runtime/sentinel.conf
+          env:
+            - name: REDISCLI_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $authSecret | quote }}
+                  key: valkey-password
+          ports:
+            - name: sentinel
+              containerPort: 26379
+          volumeMounts:
+            - name: runtime-config
+              mountPath: /etc/valkey-runtime
+          readinessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - test "$(valkey-cli -p 26379 --raw PING)" = PONG
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - test "$(valkey-cli -p 26379 --raw PING)" = PONG
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 3
+        {{- end }}
       volumes:
         - name: config
           secret:
-            secretName: {{ $secret | quote }}
+            secretName: {{ $configSecret | quote }}
             items:
               - key: valkey.conf
                 path: valkey.conf
+        {{- if $ha }}
+        - name: runtime-config
+          emptyDir:
+            medium: Memory
+        {{- end }}
   volumeClaimTemplates:
     - metadata:
         name: data
@@ -117,3 +336,150 @@ spec:
         resources:
           requests:
             storage: {{ $size | quote }}
+{{- if $ha }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $proxyName | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  replicas: {{ .Values.proxy.replicas }}
+  selector:
+    matchLabels:
+      app: {{ $proxyName | quote }}
+  template:
+    metadata:
+      labels:
+        app: {{ $proxyName | quote }}
+    spec:
+      affinity:
+        podAntiAffinity:
+          {{- if eq .Values.ha.podAntiAffinityType "required" }}
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  app: {{ $proxyName | quote }}
+          {{- else }}
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: {{ $proxyName | quote }}
+          {{- end }}
+      initContainers:
+        - name: render-haproxy-cfg
+          image: {{ $proxyImage | quote }}
+          imagePullPolicy: {{ .Values.proxy.image.pullPolicy | quote }}
+          env:
+            - name: VALKEY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $authSecret | quote }}
+                  key: valkey-password
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              cat > /run/haproxy/haproxy.cfg <<'EOF'
+              global
+                maxconn 4096
+                log stdout format raw local0 warning
+
+              defaults
+                mode tcp
+                timeout connect 5s
+                timeout client 30m
+                timeout server 30m
+                timeout check 2s
+
+              resolvers k8s
+                parse-resolv-conf
+                hold valid 5s
+                hold nx 5s
+                resolve_retries 3
+                timeout resolve 1s
+                timeout retry 1s
+
+              frontend valkey_in
+                bind *:6379
+                default_backend valkey_master
+
+              backend valkey_master
+                option tcp-check
+              EOF
+              printf '  tcp-check send AUTH\\ %s\\r\\n\n' "$VALKEY_PASSWORD" >> /run/haproxy/haproxy.cfg
+              cat >> /run/haproxy/haproxy.cfg <<'EOF'
+                tcp-check expect string +OK
+                tcp-check send INFO\ replication\r\n
+                tcp-check expect string role:master
+                tcp-check send QUIT\r\n
+                tcp-check expect string +OK
+                default-server inter 1s fastinter 500ms downinter 1s fall 2 rise 2 on-marked-down shutdown-sessions resolvers k8s init-addr libc,none
+              {{- range $idx := until $replicas }}
+                server {{ $name }}-{{ $idx }} {{ $name }}-{{ $idx }}.{{ $headlessName }}.{{ $.Release.Namespace }}.svc.cluster.local:6379 check
+              {{- end }}
+              EOF
+              chmod 0600 /run/haproxy/haproxy.cfg
+          volumeMounts:
+            - name: haproxy-cfg
+              mountPath: /run/haproxy
+      containers:
+        - name: haproxy
+          image: {{ $proxyImage | quote }}
+          imagePullPolicy: {{ .Values.proxy.image.pullPolicy | quote }}
+          command:
+            - haproxy
+            - -W
+            - -db
+            - -f
+            - /run/haproxy/haproxy.cfg
+          ports:
+            - name: valkey
+              containerPort: 6379
+          volumeMounts:
+            - name: haproxy-cfg
+              mountPath: /run/haproxy
+              readOnly: true
+          readinessProbe:
+            tcpSocket:
+              port: 6379
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: 6379
+            initialDelaySeconds: 15
+            periodSeconds: 10
+      volumes:
+        - name: haproxy-cfg
+          emptyDir:
+            medium: Memory
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  minAvailable: {{ .Values.ha.quorum }}
+  selector:
+    matchLabels:
+      app: {{ $name | quote }}
+{{- if gt (int .Values.proxy.replicas) 1 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $proxyName | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: {{ $proxyName | quote }}
+{{- end }}
+{{- end }}

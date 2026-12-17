@@ -1,5 +1,5 @@
 apiVersion: v2
 name: ani-valkey
-description: Optional single-instance Valkey foundation for ANI
+description: Valkey foundation for ANI (standalone or Sentinel + HAProxy HA)
 type: application
 version: 0.1.0

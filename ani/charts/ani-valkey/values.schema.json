@@ -2,37 +2,87 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "ani-valkey values",
   "type": "object",
+  "additionalProperties": false,
+  "required": ["global", "name", "image", "auth", "persistence", "ha", "proxy"],
   "properties": {
     "global": {
       "type": "object",
+      "additionalProperties": false,
+      "required": ["imageRegistry", "namespaceRewrite"],
       "properties": {
-        "imageRegistry": {
-          "type": "string"
+        "imageRegistry": { "type": "string" },
+        "namespaceRewrite": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "policy": { "type": "string" },
+            "src": { "type": ["array", "null"], "items": { "type": "string" } },
+            "dest": { "type": "string" }
+          }
         }
       }
     },
-    "name": {
-      "type": "string"
-    },
+    "name": { "type": "string", "minLength": 1 },
     "image": {
       "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "tag", "pullPolicy"],
       "properties": {
-        "repository": {
-          "type": "string"
-        },
-        "tag": {
-          "type": "string"
-        }
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string", "minLength": 1 },
+        "pullPolicy": { "type": "string", "enum": ["Always", "IfNotPresent", "Never"] }
       }
     },
     "auth": {
-      "type": "object"
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["createSecrets", "existingAuthSecret", "existingConfigSecret"],
+      "properties": {
+        "createSecrets": { "type": "boolean" },
+        "existingAuthSecret": { "type": "string", "minLength": 1 },
+        "existingConfigSecret": { "type": "string", "minLength": 1 }
+      }
     },
     "persistence": {
-      "type": "object"
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["storageClass", "size"],
+      "properties": {
+        "storageClass": { "type": "string" },
+        "size": { "type": "string", "minLength": 1 }
+      }
+    },
+    "ha": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "replicas", "masterName", "quorum", "downAfterMilliseconds", "failoverTimeout", "podAntiAffinityType"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "replicas": { "type": "integer", "minimum": 3 },
+        "masterName": { "type": "string", "minLength": 1 },
+        "quorum": { "type": "integer", "minimum": 2 },
+        "downAfterMilliseconds": { "type": "integer", "minimum": 1000 },
+        "failoverTimeout": { "type": "integer", "minimum": 1000 },
+        "podAntiAffinityType": { "type": "string", "enum": ["preferred", "required"] }
+      }
+    },
+    "proxy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["replicas", "image"],
+      "properties": {
+        "replicas": { "type": "integer", "minimum": 1 },
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["repository", "tag", "pullPolicy"],
+          "properties": {
+            "repository": { "type": "string", "minLength": 1 },
+            "tag": { "type": "string", "minLength": 1 },
+            "pullPolicy": { "type": "string", "enum": ["Always", "IfNotPresent", "Never"] }
+          }
+        }
+      }
     }
-  },
-  "required": [
-    "global"
-  ]
+  }
 }
