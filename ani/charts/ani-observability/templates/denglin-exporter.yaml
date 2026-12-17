@@ -7,6 +7,8 @@ metadata:
   labels:
     release: ani-metrics
 spec:
+  attachMetadata:
+    node: true
   namespaceSelector:
     matchNames:
       - {{ .Release.Namespace }}
@@ -23,6 +25,9 @@ spec:
         - action: replace
           sourceLabels: [__meta_kubernetes_pod_node_name]
           targetLabel: ani_node_name
+        - action: replace
+          sourceLabels: [__meta_kubernetes_node_label_ani_io_node_uid]
+          targetLabel: ani_node_uid
         - action: replace
           targetLabel: ani_cluster_id
           replacement: {{ .Values.clusterID | quote }}
@@ -56,11 +61,4 @@ spec:
         - action: replace
           targetLabel: ani_cluster_id
           replacement: {{ .Values.clusterID | quote }}
-        {{- range .Values.acceleratorNodes }}
-        - action: replace
-          sourceLabels: [ani_node_name]
-          regex: {{ regexQuoteMeta .name | quote }}
-          targetLabel: ani_node_uid
-          replacement: {{ .uid | quote }}
-        {{- end }}
 {{- end }}

@@ -133,6 +133,8 @@ metadata:
     app.kubernetes.io/managed-by: {{ .Release.Service }}
     release: ani-metrics
 spec:
+  attachMetadata:
+    node: true
   namespaceSelector:
     matchNames:
       - {{ .Values.metricsNamespace }}
@@ -151,6 +153,10 @@ spec:
           sourceLabels:
             - __meta_kubernetes_pod_node_name
           targetLabel: node
+        - action: replace
+          sourceLabels:
+            - __meta_kubernetes_node_label_ani_io_node_uid
+          targetLabel: ani_node_uid
       metricRelabelings:
         - action: keep
           regex: nvidia_smi_(gpu_info|utilization_gpu_ratio|memory_(used|total)_bytes|temperature_gpu|power_draw_(instant|average)_watts|power_draw_watts|energy_joules_total|ecc_.*|retired_pages_.*|remapped_rows_.*|xid_.*|last_collect_.*|nvml_return_code|failed_scrapes_total)|process_start_time_seconds
@@ -202,14 +208,6 @@ spec:
           sourceLabels:
             - node
           targetLabel: ani_node_name
-        {{- range .Values.acceleratorNodes }}
-        - action: replace
-          regex: {{ regexQuoteMeta .name | quote }}
-          replacement: {{ .uid | quote }}
-          sourceLabels:
-            - node
-          targetLabel: ani_node_uid
-        {{- end }}
         - action: replace
           replacement: volcano-hami-mib-v1
           targetLabel: adapter_id
