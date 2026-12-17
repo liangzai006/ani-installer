@@ -24,6 +24,7 @@ import (
 
 	"github.com/pkg/errors"
 
+	kubekeyapiv1alpha2 "github.com/kubesphere/kubekey/v3/cmd/kk/apis/kubekey/v1alpha2"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/common"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/action"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/connector"
@@ -75,6 +76,13 @@ func (g *GenerateHaproxyManifest) Execute(runtime connector.Runtime) error {
 	templateAction.Init(nil, nil)
 	if err := templateAction.Execute(runtime); err != nil {
 		return err
+	}
+
+	// Wait on the worker before switching kubelet and kube-proxy to the local API endpoint.
+	port := kubekeyapiv1alpha2.DefaultApiserverPort
+	cmd := fmt.Sprintf(`timeout 60s sh -c 'until timeout 1s bash -c ": >/dev/tcp/127.0.0.1/%d" 2>/dev/null; do sleep 1; done'`, port)
+	if _, err := runtime.GetRunner().Cmd(cmd, false); err != nil {
+		return errors.Wrapf(err, "waiting for HAProxy on %s at 127.0.0.1:%d (timeout 60s)", host.GetName(), port)
 	}
 	return nil
 }
