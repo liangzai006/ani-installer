@@ -50,7 +50,7 @@ const (
 	ETCDCertDir     = "/etc/ssl/etcd/ssl"
 	RegistryCertDir = "/etc/ssl/registry/ssl"
 
-	HaproxyDir = "/etc/kubekey/haproxy"
+	HaproxyDir = "/etc/ani/haproxy"
 
 	IPv4Regexp = "[\\d]+\\.[\\d]+\\.[\\d]+\\.[\\d]+"
 	IPv6Regexp = "[a-f0-9]{1,4}(:[a-f0-9]{1,4}){7}|[a-f0-9]{1,4}(:[a-f0-9]{1,4}){0,7}::[a-f0-9]{0,4}(:[a-f0-9]{1,4}){0,7}"
