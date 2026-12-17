@@ -162,9 +162,8 @@ var (
 		"/usr/local/bin/kubeadm",
 		"/usr/bin/kubelet",
 		"/var/lib/rook",
-		"/tmp/kubekey",
+		"/tmp/ani",
 		"/etc/ani",
-		"/etc/kubekey",
 	}
 
 	networkResetCmds = []string{
@@ -243,9 +242,8 @@ func (r *RemoveNodeFiles) Execute(runtime connector.Runtime) error {
 		"/usr/local/bin/kubelet",
 		"/usr/local/bin/kubeadm",
 		"/usr/bin/kubelet",
-		"/tmp/kubekey",
+		"/tmp/ani",
 		"/etc/ani",
-		"/etc/kubekey",
 	}
 
 	if cgroups.Mode() == cgroups.Unified || cgroups.Mode() == cgroups.Hybrid {

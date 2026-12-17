@@ -71,9 +71,9 @@ func ScannerMaterials(dir string) (ScannerDatabase, ScannerDatabase, error) {
 	return db, java, nil
 }
 
-const HarborScannerAnnotation = "kubekey.kubesphere.io/harbor-scanner"
+const HarborScannerAnnotation = "ani.io/harbor-scanner"
 
-const HarborScannerChecks = "cd /home/scanner/.cache && sha256sum -c .kubekey-digests"
+const HarborScannerChecks = "cd /home/scanner/.cache && sha256sum -c .ani-digests"
 
 func ScannerBinding(addon *HarborConfig) string {
 	c := addon.Scanner
@@ -211,5 +211,5 @@ func PrepareScannerFiles(addon *HarborConfig, dir string) error {
 			return fmt.Errorf("Trivy %s: %w", entry.name, err)
 		}
 	}
-	return os.WriteFile(filepath.Join(dir, ".kubekey-digests"), []byte(ScannerDigests(c)), 0600)
+	return os.WriteFile(filepath.Join(dir, ".ani-digests"), []byte(ScannerDigests(c)), 0600)
 }

@@ -46,8 +46,8 @@ func NewServer(opts ServerOptions) (*Server, error) {
 		return nil, fmt.Errorf("invalid_workdir")
 	}
 	opts.WorkDir = work
-	if filepath.Base(work) != "kubekey" {
-		return nil, fmt.Errorf("workdir_must_be_kubekey")
+	if filepath.Base(work) != api.DefaultPreDir {
+		return nil, fmt.Errorf("workdir_must_be_ani_installer")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	if opts.Output == nil {
@@ -55,7 +55,7 @@ func NewServer(opts ServerOptions) (*Server, error) {
 	}
 	s := &Server{ctx: ctx, cancel: cancel, install: runInstallation, opts: opts, events: newEventBuffer(1024)}
 	var marker runMarker
-	if b, err := os.ReadFile(filepath.Join(work, ".kk-web", "run.json")); err == nil && json.Unmarshal(b, &marker) == nil {
+	if b, err := os.ReadFile(filepath.Join(work, ".ani-web", "run.json")); err == nil && json.Unmarshal(b, &marker) == nil {
 		s.runID = marker.ID
 		if lock, err := AcquireWorkLock(work); err == nil {
 			s.reconcileRun(marker.ID)
@@ -72,7 +72,7 @@ func NewServer(opts ServerOptions) (*Server, error) {
 
 // Caller holds the work lock and has exclusive access to the run.
 func (s *Server) reconcileRun(id string) {
-	markerPath := filepath.Join(s.opts.WorkDir, ".kk-web", "run.json")
+	markerPath := filepath.Join(s.opts.WorkDir, ".ani-web", "run.json")
 	raw, err := os.ReadFile(markerPath)
 	var marker runMarker
 	if err != nil || json.Unmarshal(raw, &marker) != nil || marker.ID != id {
@@ -317,7 +317,7 @@ func (s *Server) currentRunID() string {
 	defer s.mu.Unlock()
 	if s.runID != "" {
 		if s.cancelInstall == nil {
-			if _, err := os.Stat(filepath.Join(s.opts.WorkDir, ".kk-web", "state.json")); os.IsNotExist(err) {
+			if _, err := os.Stat(filepath.Join(s.opts.WorkDir, ".ani-web", "state.json")); os.IsNotExist(err) {
 				return ""
 			}
 		}

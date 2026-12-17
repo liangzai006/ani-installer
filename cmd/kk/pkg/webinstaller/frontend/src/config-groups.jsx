@@ -360,7 +360,7 @@ export function EtcdConfiguration(props) {
       <Section title="Etcd">
         <div className="two-cols">
           {f.choice(base + "type", "安装类型", [
-            { value: "kubekey", label: "独立部署（推荐）" },
+            { value: "ani", label: "独立部署（推荐）" },
             { value: "kubeadm", label: "Kubeadm 管理" },
             { value: "external", label: "外部 Etcd" },
           ])}

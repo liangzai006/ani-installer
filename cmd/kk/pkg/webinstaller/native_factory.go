@@ -21,7 +21,7 @@ func nativeRuntimes(cfg *Config, req installRequest) (Runtimes, error) {
 	if err != nil || filepath.Join(base, common.KubeKey) != work {
 		return Runtimes{}, fmt.Errorf("work directory must match the ANI Installer working directory")
 	}
-	f, err := os.CreateTemp(filepath.Join(work, ".kk-web"), ".install-config-*.yaml")
+	f, err := os.CreateTemp(filepath.Join(work, ".ani-web"), ".install-config-*.yaml")
 	if err != nil {
 		return Runtimes{}, fmt.Errorf("installation configuration unavailable")
 	}

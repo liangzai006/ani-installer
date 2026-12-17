@@ -5,7 +5,7 @@
 # 镜像由 KK 原生流程收集；系统依赖使用本机 Ubuntu 22.04/24.04 Toolkit ISO。
 # 此前 1.7.3 已通过离线导入和安装；本批重构包不代表已完成现场验证。
 # 现场配置仍需填写实际 Registry、节点及磁盘。
-apiVersion: kubekey.kubesphere.io/v1alpha2
+apiVersion: ani.io/v1alpha2
 kind: Manifest
 metadata:
   name: ani

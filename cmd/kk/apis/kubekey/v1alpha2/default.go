@@ -25,8 +25,8 @@ import (
 )
 
 const (
-	DefaultPreDir                  = "kubekey"
-	DefaultTmpDir                  = "/tmp/kubekey"
+	DefaultPreDir                  = "ani-installer"
+	DefaultTmpDir                  = "/tmp/ani"
 	DefaultSSHPort                 = 22
 	DefaultLBPort                  = 6443
 	DefaultApiserverPort           = 6443

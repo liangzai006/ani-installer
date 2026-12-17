@@ -17,7 +17,7 @@
 package common
 
 const (
-	KubeKey = "kubekey"
+	KubeKey = "ani-installer"
 
 	Pipeline = "Pipeline"
 	Module   = "Module"
@@ -29,7 +29,7 @@ const (
 	FileMode0755 = 0755
 	FileMode0644 = 0644
 
-	TmpDir = "/tmp/kubekey/"
+	TmpDir = "/tmp/ani/"
 
 	// command
 	CopyCmd = "cp -r %s %s"

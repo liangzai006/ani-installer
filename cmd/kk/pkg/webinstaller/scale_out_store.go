@@ -14,7 +14,7 @@ import (
 type scaleStore struct{ work string }
 
 func (d scaleStore) path(parts ...string) string {
-	return filepath.Join(append([]string{d.work, ".kk-web", "scale-out"}, parts...)...)
+	return filepath.Join(append([]string{d.work, ".ani-web", "scale-out"}, parts...)...)
 }
 
 type scaleDiff struct {
@@ -149,7 +149,7 @@ func (d scaleStore) commit(s *scaleState, cfg *Config) error {
 	if !s.FromDraft {
 		return atomicPrivateFile(d.path("baseline.yaml"), cfg.YAML)
 	}
-	path := filepath.Join(d.work, ".kk-web", "draft.json")
+	path := filepath.Join(d.work, ".ani-web", "draft.json")
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return err

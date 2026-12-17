@@ -89,7 +89,7 @@ func validDraft(d Draft, needArtifact bool) (*Config, error) {
 		if len(spec.RoleGroups["master"]) == 0 && len(spec.RoleGroups["control-plane"]) == 0 {
 			return nil, invalidField("spec.roleGroups.control-plane", "nodes_required")
 		}
-		if (spec.Etcd.Type == "" || spec.Etcd.Type == "kubekey") && len(spec.RoleGroups["etcd"]) == 0 {
+		if (spec.Etcd.Type == "" || spec.Etcd.Type == "ani") && len(spec.RoleGroups["etcd"]) == 0 {
 			return nil, invalidField("spec.roleGroups.etcd", "etcd_required")
 		}
 		if d.InitializeRegistry && len(spec.RoleGroups["registry"]) == 0 {

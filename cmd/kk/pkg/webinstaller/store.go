@@ -16,7 +16,7 @@ type Store struct {
 
 // ReadState is read-only and can be used while the installation holds the lock.
 func ReadState(workDir string) (*RunState, error) {
-	b, err := os.ReadFile(filepath.Join(workDir, ".kk-web", "state.json"))
+	b, err := os.ReadFile(filepath.Join(workDir, ".ani-web", "state.json"))
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
@@ -56,7 +56,7 @@ func normalizeState(state *RunState) bool {
 
 // OpenStore must be called while the caller holds the work-directory lock.
 func OpenStore(workDir string) (*Store, error) {
-	dir := filepath.Join(workDir, ".kk-web")
+	dir := filepath.Join(workDir, ".ani-web")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}

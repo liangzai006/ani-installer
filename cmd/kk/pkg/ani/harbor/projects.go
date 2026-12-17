@@ -28,7 +28,7 @@ import (
 	coreclient "k8s.io/client-go/kubernetes/typed/core/v1"
 )
 
-const HarborBindingAnnotation = "kubekey.kubesphere.io/harbor-binding"
+const HarborBindingAnnotation = "ani.io/harbor-binding"
 
 type HarborAPI struct {
 	Origin, Authority, Password, CA string
@@ -274,7 +274,7 @@ func SaveHarborBinding(ctx context.Context, core coreclient.CoreV1Interface, nam
 }
 
 func CheckHarborRobot(robot HarborRobot, credential HarborCredential, binding *HarborBinding, project string, push bool) error {
-	if robot.ID <= 0 || (credential.ID != 0 && credential.ID != robot.ID) || (credential.Name != "" && credential.Name != robot.Name) || !strings.HasSuffix(robot.Name, project+"+"+credential.ShortName) || robot.Description != "KubeKey:"+binding.Token || robot.Level != "project" || robot.Disable || robot.ExpiresAt <= time.Now().Unix() || len(robot.Permissions) != 1 {
+	if robot.ID <= 0 || (credential.ID != 0 && credential.ID != robot.ID) || (credential.Name != "" && credential.Name != robot.Name) || !strings.HasSuffix(robot.Name, project+"+"+credential.ShortName) || robot.Description != "ANI:"+binding.Token || robot.Level != "project" || robot.Disable || robot.ExpiresAt <= time.Now().Unix() || len(robot.Permissions) != 1 {
 		return fmt.Errorf("Harbor robot identity, status or expiry differs from its binding")
 	}
 	p := robot.Permissions[0]
@@ -339,7 +339,7 @@ func (h *HarborAPI) EnsureRobot(ctx context.Context, binding *HarborBinding, pro
 				Name   string `json:"name"`
 				Secret string `json:"secret"`
 			}
-			body := map[string]interface{}{"name": credential.ShortName, "description": "KubeKey:" + binding.Token, "level": "project", "duration": 365, "permissions": HarborPermissions(project, push)}
+			body := map[string]interface{}{"name": credential.ShortName, "description": "ANI:" + binding.Token, "level": "project", "duration": 365, "permissions": HarborPermissions(project, push)}
 			code, err := h.Request(ctx, http.MethodPost, "robots", body, &created)
 			if err != nil || code != http.StatusCreated || created.ID <= 0 {
 				return fmt.Errorf("create Harbor robot failed; saved credential remains available for retry")

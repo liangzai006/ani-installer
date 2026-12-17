@@ -34,7 +34,7 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 )
 
-const resourceBindingAnnotation = "kubekey.kubesphere.io/resource"
+const resourceBindingAnnotation = "ani.io/resource-binding"
 
 type harborAPI struct{ origin, password, ca string }
 

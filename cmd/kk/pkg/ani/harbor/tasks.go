@@ -341,7 +341,7 @@ func HarborOptionalSkip(a common.KubeAction, optional bool) bool {
 	return !ok || !enabled
 }
 
-const HarborURLAnnotation = "kubekey.kubesphere.io/harbor-url"
+const HarborURLAnnotation = "ani.io/harbor-url"
 
 func SaveHarborURL(ctx context.Context, client kubernetes.Interface, address string) error {
 	secrets := client.CoreV1().Secrets("ani-harbor")

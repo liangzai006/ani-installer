@@ -26,7 +26,7 @@ type WorkLock struct {
 }
 
 func AcquireWorkLock(workDir string) (*WorkLock, error) {
-	dir, err := filepath.Abs(filepath.Join(workDir, ".kk-web"))
+	dir, err := filepath.Abs(filepath.Join(workDir, ".ani-web"))
 	if err != nil {
 		return nil, err
 	}

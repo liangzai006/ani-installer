@@ -174,7 +174,7 @@ func VerifyCertificate(data []byte, request *x509.CertificateRequest, roots *x50
 
 func PublishCA(ctx context.Context, client kubernetes.Interface, namespace, name, owner, ca string) error {
 	cm := &corev1.ConfigMap{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace, Annotations: map[string]string{"kubekey.kubesphere.io/addon": owner}},
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace, Annotations: map[string]string{"ani.io/addon": owner}},
 		Data:       map[string]string{"ca.crt": ca},
 	}
 	maps := client.CoreV1().ConfigMaps(cm.Namespace)
@@ -186,7 +186,7 @@ func PublishCA(ctx context.Context, client kubernetes.Interface, namespace, name
 	if err != nil {
 		return err
 	}
-	if current.Annotations["kubekey.kubesphere.io/addon"] != owner || current.Data["ca.crt"] != ca {
+	if current.Annotations["ani.io/addon"] != owner || current.Data["ca.crt"] != ca {
 		return fmt.Errorf("kubelet CA ConfigMap has a different owner or CA; explicit trust migration is required")
 	}
 	return nil
