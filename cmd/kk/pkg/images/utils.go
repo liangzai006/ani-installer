@@ -30,7 +30,7 @@ import (
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/logger"
 )
 
-var defaultUserAgent = "kubekey"
+var defaultUserAgent = "ani-installer"
 
 type dockerImageOptions struct {
 	arch           string

@@ -70,7 +70,7 @@ metadata:
   annotations:
     prometheus.io/port: "9153"
     prometheus.io/scrape: "true"
-    createdby: 'kubekey'
+    createdby: 'ani'
 spec:
   selector:
     k8s-app: kube-dns
@@ -110,7 +110,7 @@ spec:
       labels:
         k8s-app: kube-dns
       annotations:
-        createdby: 'kubekey'
+        createdby: 'ani'
     spec:
       securityContext:
         seccompProfile:

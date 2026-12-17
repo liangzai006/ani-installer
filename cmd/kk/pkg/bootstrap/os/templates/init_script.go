@@ -31,20 +31,7 @@ import (
 
 var InitOsScriptTmpl = template.Must(template.New("initOS.sh").Parse(
 	dedent.Dedent(`#!/usr/bin/env bash
-
-# Copyright 2020 The KubeSphere Authors.
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
+# Managed by ANI Installer
 
 swapoff -a
 sed -i /^[^#]*swap*/s/^/\#/g /etc/fstab
@@ -204,13 +191,14 @@ modinfo br_netfilter > /dev/null 2>&1
 if [ $? -eq 0 ]; then
    modprobe br_netfilter
    mkdir -p /etc/modules-load.d
-   echo 'br_netfilter' > /etc/modules-load.d/kubekey-br_netfilter.conf
+   rm -f /etc/modules-load.d/kubekey-br_netfilter.conf
+   echo 'br_netfilter' > /etc/modules-load.d/ani-br_netfilter.conf
 fi
 
 modinfo overlay > /dev/null 2>&1
 if [ $? -eq 0 ]; then
    modprobe overlay
-   echo 'overlay' >> /etc/modules-load.d/kubekey-br_netfilter.conf
+   echo 'overlay' >> /etc/modules-load.d/ani-br_netfilter.conf
 fi
 
 modprobe ip_vs
@@ -235,14 +223,15 @@ fi
 sysctl -p
 
 sed -i ':a;$!{N;ba};s@# kubekey hosts BEGIN.*# kubekey hosts END@@' /etc/hosts
+sed -i ':a;$!{N;ba};s@# ani hosts BEGIN.*# ani hosts END@@' /etc/hosts
 sed -i '/^$/N;/\n$/N;//D' /etc/hosts
 
 cat >>/etc/hosts<<EOF
-# kubekey hosts BEGIN
+# ani hosts BEGIN
 {{- range .Hosts }}
 {{ . }}
 {{- end }}
-# kubekey hosts END
+# ani hosts END
 EOF
 
 sync
