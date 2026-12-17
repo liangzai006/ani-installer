@@ -127,7 +127,7 @@ function StoragePicker({ cluster, nodes, value, onChange }) {
       const found = result.nodes[0];
       if (found.error) throw new Error(found.error);
       const owned = cluster.ceph.nodes.find((item) => item.name === target)?.devices || [];
-      const available = found.disks.filter((disk) => !disk.unavailable && !owned.includes(disk.name));
+      const available = found.disks.filter((disk) => !disk.unavailable && disk.size > 0 && /^\/dev\/((sd|vd|xvd|hd)[a-z]+|nvme\d+n\d+|mmcblk\d+)$/.test(disk.name) && !owned.includes(disk.name));
       if (!controller.signal.aborted) setChoices(available.map((d) => ({
         value: d.name, label: [d.name, (d.size / 1024 ** 3).toFixed(1) + " GiB", d.model].filter(Boolean).join(" · "),
       })));
@@ -157,7 +157,7 @@ function StoragePicker({ cluster, nodes, value, onChange }) {
         <p>选择存量节点或本次新增节点。只列出未纳管的候选裸盘，执行前会再检查签名和分区。</p>
         <Space wrap>
           <Select placeholder="选择存储节点" style={{ width: 240 }} showSearch value={name}
-            options={candidates.map((n) => ({ value: n.name, label: n.name + " · " + (n.ip || n.address) }))} onChange={inspect} />
+            options={candidates.map((n) => ({ value: n.name, label: n.name + " · " + (n.ip || n.address) }))} onChange={(target) => inspect(target)} />
           <Button disabled={!name} loading={busy} onClick={() => inspect(name)}>重新探测</Button>
           <Select style={{ minWidth: 300 }} mode="multiple" placeholder="选择裸盘" value={selected} options={choices}
             disabled={!name || busy} onChange={(items) => select(name, items)} notFoundContent="没有可用裸盘" />
