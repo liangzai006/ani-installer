@@ -30,12 +30,13 @@ const stateTag = (s) => s.skipped ? <Tag>已跳过</Tag> : <Tag color={color[s.s
 
 export function ClusterNodesTable({ cluster: c, added = [], className = "" }) {
   return (
-    <Table size="small" className={className} dataSource={c.nodes} rowKey="name" scroll={{ x: 790 }}
+    <Table size="small" className={className} dataSource={c.nodes} rowKey="name" scroll={{ x: 900 }}
       rowClassName={(n) => added.includes(n.name) ? "scale-added" : ""}
       pagination={c.nodes.length > 10 ? { pageSize: 10 } : false}
       columns={[
         { title: "节点", dataIndex: "name", render: (name) => <Space>{name}{added.includes(name) && <Tag color="green">本次新增</Tag>}</Space> },
-        { title: "内网 IP", dataIndex: "ip" },
+        { title: "SSH 地址", dataIndex: "address", render: (address, n) => address || n.ip || "—" },
+        { title: "内网 IP", dataIndex: "ip", render: (ip) => ip || "—" },
         { title: "角色", dataIndex: "roles", render: roles },
         { title: "状态", dataIndex: "ready", render: (ready) => <Badge status={ready ? "success" : "error"} text={ready ? "Ready" : "NotReady"} /> },
         { title: "加速卡", dataIndex: "gpu", render: gpu },
@@ -241,10 +242,12 @@ function Changes({ cluster, workDir, onImport, onStart, visible }) {
         <Typography.Text type="secondary">{ssh.user} · {ssh.port} · {ssh.auth}</Typography.Text>
       </Space>
       {inherit && <p>密码框中的占位符代表继承认证信息。填写新凭据可覆盖默认值，开关只影响随后添加的节点。</p>}
-      <Table size="small" rowKey="name" scroll={{ x: 820 }} dataSource={nodes} pagination={false}
+      <Table size="small" rowKey="name" scroll={{ x: 920 }} dataSource={nodes} pagination={false}
         locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={cluster.ceph.enabled ? "仅扩盘时可直接选择下方的 Ceph 存储盘" : "请添加节点"} /> }}
         columns={[
-          { title: "名称", dataIndex: "name" }, { title: "地址", dataIndex: "address" },
+          { title: "名称", dataIndex: "name" },
+          { title: "SSH 地址", dataIndex: "address" },
+          { title: "内网 IP", render: (_, n) => n.internalAddress || n.address },
           { title: "角色", dataIndex: "roles", render: roles }, { title: "加速卡", dataIndex: "gpu", render: gpu },
           { title: "SSH", render: (_, n) => payloadNode(n).inheritSSH ? "继承" : "自定义" },
           { title: "操作", render: (_, n) => <Space>

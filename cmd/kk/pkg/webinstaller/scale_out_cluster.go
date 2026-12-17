@@ -21,6 +21,7 @@ import (
 
 type scaleClusterNode struct {
 	Name        string   `json:"name"`
+	Address     string   `json:"address"`
 	IP          string   `json:"ip"`
 	Roles       []string `json:"roles"`
 	Ready       bool     `json:"ready"`
@@ -145,14 +146,23 @@ func (d scaleStore) observe(ctx context.Context, base *Config) (*scaleCluster, e
 		}
 	}
 	for _, n := range nodes.Items {
-		node := scaleClusterNode{Name: n.Name, GPU: scaleGPU(n.Labels), CephDevices: []string{}}
+		node := scaleClusterNode{Name: n.Name, Address: hosts[n.Name].Address, GPU: scaleGPU(n.Labels), CephDevices: []string{}}
 		if node.GPU == "" {
 			node.GPU = hosts[n.Name].GPU
 		}
+		var extIP string
 		for _, a := range n.Status.Addresses {
-			if a.Type == corev1.NodeInternalIP {
+			if a.Type == corev1.NodeInternalIP && node.IP == "" {
 				node.IP = a.Address
-				break
+			} else if a.Type == corev1.NodeExternalIP && extIP == "" {
+				extIP = a.Address
+			}
+		}
+		if node.Address == "" {
+			if extIP != "" {
+				node.Address = extIP
+			} else {
+				node.Address = node.IP
 			}
 		}
 		for _, cond := range n.Status.Conditions {
