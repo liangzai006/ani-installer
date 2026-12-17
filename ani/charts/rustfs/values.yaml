@@ -489,7 +489,7 @@ topologySpreadConstraints:
 
 storageclass:
   name: ""
-  dataStorageSize: 100Gi
+  dataStorageSize: 50Gi
   logStorageSize: 256Mi
   pvcAnnotations:
     data: {}
