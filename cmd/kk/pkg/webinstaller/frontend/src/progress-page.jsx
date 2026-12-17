@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Alert, App, Button, Card, Space, Spin, Steps, Table, Tag } from "antd";
+import { Alert, App, Button, Card, Progress, Space, Spin, Steps, Table, Tag } from "antd";
 import { api, errorMessage } from "./api.js";
 import { stageNames, stepLabel, stepModule } from "./steps.js";
 
@@ -150,6 +150,10 @@ export function ProgressPage({ runID, run, refresh, watchLog, disconnected, erro
   const expanded = [...new Set([stage.number === currentStage.number && activeStep?.id, historyID].filter(Boolean))];
   const editable = state?.status === "Failed" && !run?.active && currentStage.number <= 2;
   const historical = state && state.stages[0].steps.length === 0;
+  const allSteps = stages.flatMap((item) => item.steps);
+  const doneCount = allSteps.filter((item) => item.status === "Succeeded").length;
+  const totalCount = allSteps.length;
+  const percent = totalCount ? Math.round((100 * doneCount) / totalCount) : 0;
 
   async function request(name, execute) {
     setAction(name);
@@ -169,7 +173,7 @@ export function ProgressPage({ runID, run, refresh, watchLog, disconnected, erro
       action={error.code === "run_not_found" ? <Button href="/">返回安装配置</Button> : <Button onClick={refresh}>重新加载</Button>} />}
     {run?.active && run.cancellationRequested && <Alert type="warning" showIcon message="已请求停止，远端操作是否结束待确认" className="space-bottom" />}
     {state?.error && <Alert type="error" showIcon message={errorMessage(state.error)} className="space-bottom" />}
-    <Card className="progress-card" title="安装阶段" extra={<Space>
+    <Card className="progress-card" title={totalCount ? `安装阶段 · ${doneCount} / ${totalCount}` : "安装阶段"} extra={<Space>
       {run?.active && !run.cancellationRequested && <Button danger loading={action === "stop"} disabled={Boolean(action)} onClick={() => modal.confirm({
         title: "请求停止安装？",
         content: "正在执行的远端操作可能仍会继续。",
@@ -182,6 +186,14 @@ export function ProgressPage({ runID, run, refresh, watchLog, disconnected, erro
         disabled={Boolean(action)} onClick={() => request("resume", () => api.resume(runID))}>继续安装</Button>}
       {onViewResult && <Button onClick={onViewResult}>查看安装结果</Button>}
     </Space>}>
+      {totalCount > 0 && (
+        <div style={{ flexShrink: 0, marginBottom: 10 }}>
+          <Progress
+            percent={percent}
+            status={state?.status === "Failed" ? "exception" : state?.status === "Succeeded" ? "success" : "active"}
+          />
+        </div>
+      )}
       <div className="steps-scroll install-stages">
         <Steps responsive={false} current={stage.number - 1} onChange={(index) => { setSelectedStage(index + 1); setHistoryID(null); }} size="small"
           items={stages.map((item) => ({ title: (historical && ["配置校验", "环境预检"][item.number - 1]) || stageNames[item.number - 1], status: stepStatus[item.status] }))} />

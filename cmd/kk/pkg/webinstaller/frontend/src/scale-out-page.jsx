@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Alert, App, Badge, Button, Card, Collapse, Descriptions, Empty, Form, Input, Modal,
   Popconfirm, Progress, Result, Select, Space, Spin, Steps, Switch, Table, Tag, Typography,
@@ -21,6 +21,7 @@ const descriptions = [
 ];
 const stateText = { Pending: "待执行", Running: "执行中", Succeeded: "已完成", Failed: "失败" };
 const color = { Pending: "default", Running: "processing", Succeeded: "success", Failed: "error" };
+const stepStatus = { Running: "process", Succeeded: "finish", Failed: "error", Pending: "wait" };
 const inherited = "[REDACTED]";
 const gpu = (value) => gpuOptions.find((item) => item.value === (value || ""))?.label || value;
 const roles = (values) => values.map((v) => <Tag key={v}>{v}</Tag>);
@@ -289,9 +290,14 @@ function Changes({ cluster, workDir, onImport, onStart, visible }) {
   </>;
 }
 
-function StepLog({ id, step, stream }) {
+function StepLog({ id, step, stream, follow }) {
   const [content, setContent] = useState("");
-  const pane = useRef();
+  const pane = useRef(null);
+  useLayoutEffect(() => {
+    if (!follow || !pane.current) return;
+    if (step.status !== "Succeeded") pane.current.scrollTop = pane.current.scrollHeight;
+    pane.current.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [content, follow, step.status]);
   useEffect(() => {
     const controller = new AbortController();
     let offset = 0, loading = false, pending = false;
@@ -323,42 +329,78 @@ function StepLog({ id, step, stream }) {
       stream?.removeEventListener("open", read);
     };
   }, [id, step.id, step.status, stream]);
-  useEffect(() => {
-    if (step.status === "Running") pane.current.scrollTop = pane.current.scrollHeight;
-  }, [content, step.status]);
-  return <pre ref={pane} className="step-log">{content || "暂无日志"}</pre>;
+  return <pre ref={pane} className="step-log">{content || (step.status === "Running" ? "等待日志输出…" : "暂无日志")}</pre>;
 }
 
 function ScaleProgress({ run, stream, onEdit, onResume, onStop }) {
+  const [selectedStage, setSelectedStage] = useState(null);
+  const [historyID, setHistoryID] = useState(null);
   const steps = run.stages.flatMap((s) => s.steps);
-  const focus = steps.find((s) => ["Running", "Failed"].includes(s.status))?.id;
-  const [open, setOpen] = useState([]);
-  useEffect(() => { if (focus) setOpen([focus]); }, [focus]);
   const count = steps.filter((s) => s.status === "Succeeded").length;
+  const percent = steps.length ? Math.round((100 * count) / steps.length) : 0;
+  const currentStage = run.stages.find((s) => s.status === "Running" || s.status === "Failed")
+    || run.stages.find((s) => s.status === "Pending") || run.stages.at(-1);
+  const stage = run.stages.find((s) => s.number === selectedStage) || currentStage;
+  const activeStep = currentStage.steps.find((s) => s.status === "Running" || s.status === "Failed");
+  useEffect(() => {
+    setSelectedStage(null);
+    setHistoryID(null);
+  }, [currentStage.number, activeStep?.id]);
+  const expanded = [...new Set([stage.number === currentStage.number && activeStep?.id, historyID].filter(Boolean))];
+
   return <>
-    <Card className="section" title={"扩容进度 · " + count + " / " + steps.length} extra={stateTag(run)}>
-      <Progress percent={Math.round(100 * count / steps.length)} status={run.status === "Failed" ? "exception" : "active"} />
-      {run.status === "Failed" && <Alert type="error" showIcon
-        message={run.error?.code === "interrupted" ? "扩容已中断" : "扩容失败，请查看步骤日志"}
-        description={run.locked ? "已锁定扩容请求，续跑将跳过成功步骤。" : "尚未开始系统安装，可返回修改节点和磁盘。"} />}
+    {run.status === "Failed" && <Alert type="error" showIcon className="space-bottom" style={{ flexShrink: 0 }}
+      message={run.error?.code === "interrupted" ? "扩容已中断" : "扩容失败，请查看步骤日志"}
+      description={run.locked ? "已锁定扩容请求，续跑将跳过成功步骤。" : "尚未开始系统安装，可返回修改节点和磁盘。"} />}
+    <Card
+      className="progress-card"
+      title={<Space wrap><span>{`扩容阶段 · ${count} / ${steps.length}`}</span>{stateTag(run)}</Space>}
+      extra={<Space>
+        {run.status === "Running" ? <Popconfirm title="在当前模块结束后停止扩容？" onConfirm={onStop}>
+          <Button danger>停止扩容</Button>
+        </Popconfirm> : run.locked ? <Button type="primary" onClick={onResume}>继续扩容（断点续跑）</Button>
+          : <Button type="primary" onClick={onEdit}>返回修改配置</Button>}
+      </Space>}
+    >
+      <div style={{ flexShrink: 0, marginBottom: 10 }}>
+        <Progress
+          percent={percent}
+          status={run.status === "Failed" ? "exception" : run.status === "Succeeded" ? "success" : "active"}
+        />
+      </div>
+      <div className="steps-scroll">
+        <Steps responsive={false} size="small" current={stage.number - 1}
+          onChange={(index) => { setSelectedStage(index + 1); setHistoryID(null); }}
+          items={run.stages.map((item) => ({ title: stages[item.number - 1], status: stepStatus[item.status] }))} />
+      </div>
+      <Table key={stage.number} size="small" rowKey="id" pagination={false} dataSource={stage.steps} scroll={{ x: 650, y: "100%" }}
+        locale={{ emptyText: "该阶段没有步骤" }}
+        expandable={{
+          showExpandColumn: false,
+          expandedRowKeys: expanded,
+          rowExpandable: (step) => step.status !== "Pending" && !step.skipped,
+          expandedRowRender: (step) => expanded.includes(step.id) && <>
+            {step.nodes?.length > 0 && <Space wrap className="space-bottom">{step.nodes.map((n) =>
+              <Tag color={color[n.status]} key={n.name}>{n.name} · {n.skipped ? "跳过" : stateText[n.status]}</Tag>
+            )}</Space>}
+            <StepLog key={run.id + step.id} id={run.id} step={step} stream={stream} follow={step.id === (historyID || activeStep?.id)} />
+          </>,
+        }}
+        columns={[
+          { title: "步骤", render: (_, step) => step.id + "　" + descriptions[Number(step.id.slice(1)) - 1] },
+          { title: "状态", width: 108, render: (_, step) => stateTag(step) },
+          { title: "节点", render: (_, step) => step.nodes?.length ? <Space size={[4, 4]} wrap>{step.nodes.map((n) =>
+            <Tag color={color[n.status]} key={n.name}>{n.name} · {n.skipped ? "跳过" : stateText[n.status]}</Tag>
+          )}</Space> : "—" },
+          { title: "操作", width: 120, render: (_, step) => {
+            if (step.skipped || step.status === "Pending" || step.status === "Running") return null;
+            if (activeStep?.id === step.id && stage.number === currentStage.number) return null;
+            return <Button size="small" onClick={() => setHistoryID(historyID === step.id ? null : step.id)}>
+              {historyID === step.id ? "收起日志" : "查看日志"}
+            </Button>;
+          } },
+        ]} />
     </Card>
-    {run.stages.map((stage) => <Card key={stage.number} size="small" className="section"
-      title={stage.number + " · " + stages[stage.number - 1]} extra={stateTag(stage)}>
-      <Collapse ghost activeKey={open} onChange={setOpen} items={stage.steps.map((step) => ({
-        key: step.id, label: step.id + "　" + descriptions[Number(step.id.slice(1)) - 1], extra: stateTag(step),
-        collapsible: step.skipped || step.status === "Pending" ? "disabled" : undefined,
-        children: open.includes(step.id) && <>
-          {step.nodes?.map((n) => <Tag color={color[n.status]} key={n.name}>{n.name} · {n.skipped ? "跳过" : stateText[n.status]}</Tag>)}
-          <StepLog id={run.id} step={step} stream={stream} />
-        </>,
-      }))} />
-    </Card>)}
-    <div className="wizard-actions">
-      {run.status === "Running" ? <Popconfirm title="在当前模块结束后停止扩容？" onConfirm={onStop}>
-        <Button danger>停止</Button>
-      </Popconfirm> : run.locked ? <Button type="primary" onClick={onResume}>继续扩容（断点续跑）</Button>
-        : <Button type="primary" onClick={onEdit}>返回修改配置</Button>}
-    </div>
   </>;
 }
 
@@ -419,8 +461,10 @@ export function ScaleOutPage({ initial: cluster, workDir, onChange, onBack }) {
     <main className="installer-shell scale-out">
       <style>{`.scale-out .scale-added td { background: #f0fff4; }
         body:has(.scale-out) .ant-modal .ant-checkbox-wrapper:has(input[value="registry"]) { display: none; }`}</style>
-      <Button style={{ float: "right" }} onClick={onBack}>返回</Button>
-      <Typography.Title level={2} className="installer-title">扩容节点</Typography.Title>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 22, flexShrink: 0 }}>
+        <Typography.Title level={2} style={{ margin: 0 }}>扩容节点</Typography.Title>
+        <Button onClick={onBack}>返回</Button>
+      </div>
       <div className="steps-scroll">
         <Steps responsive={false} size="small" current={finished ? 2 : id ? 1 : 0}
           items={["配置扩容与确认", "扩容进度", "扩容完成"].map((title) => ({ title }))} />

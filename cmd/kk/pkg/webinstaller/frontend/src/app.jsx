@@ -293,8 +293,10 @@ function Installer() {
   const canManageCluster = Boolean(cluster?.ready && !installActive);
   return (
     <main className="installer-shell">
-      {canManageCluster && <Button style={{ float: "right" }} onClick={() => setView("home")}>返回集群管理</Button>}
-      <Typography.Title level={2} className="installer-title">ANI 集群安装</Typography.Title>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 22, flexShrink: 0 }}>
+        <Typography.Title level={2} style={{ margin: 0 }}>ANI 集群安装</Typography.Title>
+        {canManageCluster && <Button onClick={() => setView("home")}>返回集群管理</Button>}
+      </div>
       <div className="steps-scroll">
         <Steps responsive={false} current={current} size="small" items={titles.map((title) => ({ title }))} />
       </div>
