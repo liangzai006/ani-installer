@@ -94,9 +94,6 @@
         }
       }
     },
-    "acceleratorNodes": {
-      "type": "array"
-    },
     "hasDenglinNodes": {
       "type": "boolean"
     },

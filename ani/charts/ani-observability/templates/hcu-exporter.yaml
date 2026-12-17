@@ -215,6 +215,8 @@ metadata:
     app.kubernetes.io/managed-by: {{ .Release.Service }}
     release: ani-metrics
 spec:
+  attachMetadata:
+    node: true
   selector:
     matchLabels:
       app.kubernetes.io/name: ani-hcu-exporter
@@ -238,14 +240,10 @@ spec:
         - action: replace
           replacement: hygon-hcu-v1
           targetLabel: adapter_id
-        {{- range .Values.acceleratorNodes }}
         - action: replace
           sourceLabels:
-            - __meta_kubernetes_pod_node_name
-          regex: {{ regexQuoteMeta .name | quote }}
-          replacement: {{ .uid | quote }}
+            - __meta_kubernetes_node_label_ani_io_node_uid
           targetLabel: ani_node_uid
-        {{- end }}
       metricRelabelings:
         - action: replace
           sourceLabels:

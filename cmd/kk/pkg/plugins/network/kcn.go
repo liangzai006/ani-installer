@@ -230,14 +230,14 @@ func kcnValues(runtime connector.ModuleRuntime, conf *common.KubeConf) util.Data
 	return kcnValuesForHosts(runtime, conf, runtime.GetHostsByRole(common.K8s), runtime.GetHostsByRole(common.Master))
 }
 
-func kcnValuesForHosts(runtime connector.ModuleRuntime, conf *common.KubeConf, nodes, masters []connector.Host) util.Data {
+func kcnValuesForHosts(runtime connector.ModuleRuntime, conf *common.KubeConf, _, masters []connector.Host) util.Data {
 	cfg := conf.Cluster.Network.KCN
 	if len(masters) == 0 {
 		return util.Data{}
 	}
 	addresses := []string{masters[0].GetInternalIPv4Address()}
 	others := []string{}
-	for _, node := range nodes {
+	for _, node := range masters {
 		if node.GetInternalIPv4Address() != addresses[0] {
 			others = append(others, node.GetInternalIPv4Address())
 		}

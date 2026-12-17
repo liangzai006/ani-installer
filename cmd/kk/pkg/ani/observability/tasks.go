@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 
 	anishared "github.com/kubesphere/kubekey/v3/cmd/kk/pkg/ani/internal/shared"
@@ -21,30 +20,68 @@ type InstallObservability struct {
 	Reconcile bool
 }
 
-type AcceleratorNode struct {
-	Name string `json:"name"`
-	UID  string `json:"uid"`
+const nodeUIDLabel = "ani.io/node-uid"
+
+type clusterNodeList struct {
+	Items []struct {
+		Metadata struct {
+			Name   string            `json:"name"`
+			UID    string            `json:"uid"`
+			Labels map[string]string `json:"labels"`
+		} `json:"metadata"`
+	} `json:"items"`
 }
 
-func ParseAcceleratorNodes(raw string) []AcceleratorNode {
-	seen := make(map[string]string)
-	for _, line := range strings.Split(raw, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
+type cmdRunner interface {
+	Cmd(string, bool) (string, error)
+}
+
+func syncNodeUIDLabels(runner cmdRunner) ([]string, error) {
+	out, err := runner.Cmd("kubectl get nodes -o json", false)
+	if err != nil {
+		return nil, fmt.Errorf("list cluster nodes: %w", err)
+	}
+	var list clusterNodeList
+	if err := json.Unmarshal([]byte(out), &list); err != nil {
+		return nil, fmt.Errorf("parse cluster nodes: %w", err)
+	}
+	nodes := make([]string, 0, len(list.Items))
+	for _, item := range list.Items {
+		name := strings.TrimSpace(item.Metadata.Name)
+		uid := strings.TrimSpace(item.Metadata.UID)
+		if name == "" || uid == "" {
 			continue
 		}
-		fields := strings.Fields(line)
-		if len(fields) < 2 {
-			continue
+		nodes = append(nodes, name)
+		if item.Metadata.Labels[nodeUIDLabel] != uid {
+			cmd := fmt.Sprintf("kubectl label node %s %s=%s --overwrite", name, nodeUIDLabel, uid)
+			if _, err := runner.Cmd(cmd, true); err != nil {
+				return nil, fmt.Errorf("label node %s with %s: %w", name, nodeUIDLabel, err)
+			}
 		}
-		seen[fields[0]] = fields[1]
 	}
-	nodes := make([]AcceleratorNode, 0, len(seen))
-	for name, uid := range seen {
-		nodes = append(nodes, AcceleratorNode{Name: name, UID: uid})
+	return nodes, nil
+}
+
+func needsObservabilityUpgrade(runner cmdRunner, wantDenglin bool) (bool, error) {
+	valOut, err := runner.Cmd("helm get values ani-observability --namespace ani-system -o json", false)
+	if err != nil {
+		return true, nil
 	}
-	sort.Slice(nodes, func(i, j int) bool { return nodes[i].Name < nodes[j].Name })
-	return nodes
+	var deployed struct {
+		HasDenglinNodes bool `json:"hasDenglinNodes"`
+	}
+	if err := json.Unmarshal([]byte(valOut), &deployed); err != nil {
+		return true, nil
+	}
+	if deployed.HasDenglinNodes != wantDenglin {
+		return true, nil
+	}
+	attached, err := runner.Cmd("kubectl -n ani-observability get servicemonitor ani-gpu-nvml-v11 --ignore-not-found -o jsonpath='{.spec.attachMetadata.node}'", false)
+	if err != nil {
+		return true, nil
+	}
+	return strings.TrimSpace(attached) != "true", nil
 }
 
 func (a *InstallObservability) Execute(rt connector.Runtime) (result error) {
@@ -65,11 +102,35 @@ func (a *InstallObservability) Execute(rt connector.Runtime) (result error) {
 		}
 	}
 
+	nodes, err := syncNodeUIDLabels(runner)
+	if err != nil {
+		return err
+	}
+	// A deleted node may still be listed in the Cluster config.
+	hasDenglin := false
+	for _, host := range a.KubeConf.Cluster.Hosts {
+		if strings.EqualFold(host.GPU, common.Denglin) && slices.Contains(nodes, host.Name) {
+			hasDenglin = true
+			break
+		}
+	}
+	if a.Reconcile {
+		upgradeNeeded, err := needsObservabilityUpgrade(runner, hasDenglin)
+		if err != nil {
+			return err
+		}
+		if !upgradeNeeded {
+			return nil
+		}
+	}
+
 	chart := anishared.MaterialPath(rt, "ani/charts/ani-observability")
 	var options string
-	values := map[string]interface{}{}
+	values := map[string]interface{}{
+		"hasDenglinNodes": hasDenglin,
+	}
 	if a.Reconcile {
-		options = " --reset-then-reuse-values"
+		options = " --reset-then-reuse-values --no-hooks"
 	} else {
 		var err error
 		options, err = anishared.HelmRegistryOptions(a.KubeConf, "global.imageRegistry")
@@ -94,21 +155,6 @@ func (a *InstallObservability) Execute(rt connector.Runtime) (result error) {
 	}
 	if clusterID != "" {
 		values["clusterID"] = clusterID
-	}
-
-	nodesOut, err := runner.Cmd(`kubectl get nodes -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.metadata.uid}{"\n"}{end}'`, false)
-	if err != nil {
-		return fmt.Errorf("list cluster node uids: %w", err)
-	}
-	nodes := ParseAcceleratorNodes(nodesOut)
-	values["acceleratorNodes"] = nodes
-	// A deleted node may still be listed in the Cluster config.
-	values["hasDenglinNodes"] = false
-	for _, host := range a.KubeConf.Cluster.Hosts {
-		if strings.EqualFold(host.GPU, common.Denglin) && slices.ContainsFunc(nodes, func(n AcceleratorNode) bool { return n.Name == host.Name }) {
-			values["hasDenglinNodes"] = true
-			break
-		}
 	}
 
 	overrides, err := anishared.HelmOverrideOptions(values)

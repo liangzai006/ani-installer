@@ -50,7 +50,6 @@ hookImage:
   repository: docker.io/natsio/nats-box
   tag: 0.19.7
   pullPolicy: IfNotPresent
-acceleratorNodes: []
 # KK derives this from the live nodes and spec.hosts[].gpu.
 hasDenglinNodes: false
 nvidiaExporter:
