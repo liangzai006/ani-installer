@@ -436,6 +436,7 @@ spec:
         - --mtu={{ .Values.network.mtu }}
 {{- end }}
         - --default-cidr={{ .Values.network.podCIDR }}
+        - --zap-devel=false
         command:
         - /kc-networking/start-controller.sh
         env:

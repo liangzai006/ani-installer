@@ -69,7 +69,7 @@ func (a *InstallObservability) Execute(rt connector.Runtime) (result error) {
 	var options string
 	values := map[string]interface{}{}
 	if a.Reconcile {
-		options = " --reset-then-reuse-values"
+		options = " --reset-then-reuse-values --no-hooks"
 	} else {
 		var err error
 		options, err = anishared.HelmRegistryOptions(a.KubeConf, "global.imageRegistry")
