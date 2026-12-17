@@ -19,6 +19,7 @@ import (
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/core/task"
 	kkube "github.com/kubesphere/kubekey/v3/cmd/kk/pkg/kubernetes"
 	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/plugins/network"
+	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/plugins/storage"
 	"github.com/sirupsen/logrus"
 )
 
@@ -47,8 +48,20 @@ func (s *deleteState) check(c *scaleCluster, cfg, after *Config, allowMissing bo
 			remaining++
 		}
 	}
-	if c.Ceph.automatic || len(cephPaths(c.Ceph.Nodes, s.Node)) > 0 || len(cephPaths(spec.Storage.Ceph.Nodes, s.Node)) > 0 || target != nil && len(target.CephDevices) > 0 {
+	if c.Ceph.automatic {
 		return nil, 0, "delete_ceph_in_use"
+	}
+	if target != nil && target.HasCephMon {
+		return nil, 0, "delete_ceph_mon"
+	}
+	if s.ID != "" {
+		if s.HasCeph && (!c.Ceph.Enabled || c.Ceph.FSID != s.CephFSID) {
+			return nil, 0, "delete_ceph_unhealthy"
+		}
+		// A new storage declaration after preview or after removal invalidates the lock.
+		if (!s.HasCeph || s.completedSteps()["R05"]) && len(cephPaths(c.Ceph.Nodes, s.Node)) > 0 {
+			return nil, 0, "delete_ceph_unhealthy"
+		}
 	}
 	expected := cfg
 	if target == nil {
@@ -127,6 +140,7 @@ func (j *deleteJob) run(ctx context.Context) (err error) {
 		return err
 	}
 	j.p.PipelineCache.Set("dstNode", s.Node)
+	s.CephRemovalInfo.Cache(j.p.PipelineCache)
 	defer j.p.PipelineCache.Clean()
 
 	for _, stage := range s.Stages {
@@ -175,7 +189,7 @@ func (j *deleteJob) step(ctx context.Context, stage int, id string) error {
 		return err
 	}
 	nodes := map[string]string{}
-	skip := (id == "R02" || id == "R04") && j.removed
+	skip := (id == "R02" || id == "R06") && j.removed || (id == "R04" || id == "R05") && !s.HasCeph
 	var runErr error
 	if !skip {
 		runErr = j.execute(ctx, stage, id, nodes)
@@ -204,7 +218,7 @@ func (j *deleteJob) refresh(ctx context.Context) error {
 
 func (j *deleteJob) execute(ctx context.Context, stage int, id string, nodes map[string]string) (err error) {
 	s := j.state
-	f, err := openStepLog(j.path(s.ID, "logs"), stage, id)
+	f, err := openStepLog(j.path(s.ID, "logs"), stage, s.logStep(id))
 	if err != nil {
 		return err
 	}
@@ -243,6 +257,13 @@ func (j *deleteJob) execute(ctx context.Context, stage int, id string, nodes map
 	case "R03":
 		return j.native(&network.KCNRemovePreflightModule{}, nodes)
 	case "R04":
+		return j.native(&storage.CephRemovePreflightModule{}, nodes)
+	case "R05":
+		if err = j.refresh(ctx); err != nil {
+			return err
+		}
+		return j.native(&storage.CephRemoveModule{Ctx: ctx}, nodes)
+	case "R06":
 		if err = j.refresh(ctx); err != nil {
 			return err
 		}
@@ -251,13 +272,13 @@ func (j *deleteJob) execute(ctx context.Context, stage int, id string, nodes map
 			return nil
 		}
 		return j.native(&kkube.DeleteKubeNodeModule{}, nodes)
-	case "R05":
-		return j.native(&network.KCNReconcileModule{RemoveNode: true}, nodes)
-	case "R06":
-		return j.native(&anigpu.Module{Reconcile: true, RemoveNode: true}, nodes)
 	case "R07":
-		return j.native(&aniobservability.Module{Reconcile: true}, nodes)
+		return j.native(&network.KCNReconcileModule{RemoveNode: true}, nodes)
 	case "R08":
+		return j.native(&anigpu.Module{Reconcile: true, RemoveNode: true}, nodes)
+	case "R09":
+		return j.native(&aniobservability.Module{Reconcile: true}, nodes)
+	case "R10":
 		if err = j.refresh(ctx); err != nil {
 			return err
 		}
@@ -270,8 +291,18 @@ func (j *deleteJob) execute(ctx context.Context, stage int, id string, nodes map
 		}
 		if s.SkipNodeCleanup {
 			fmt.Fprintln(out, "按请求跳过节点侧清理")
-		} else if err = j.native(&os.ClearNodeOSModule{}, nodes); err != nil {
-			return err
+		} else {
+			if err = j.native(&os.ClearNodeOSModule{}, nodes); err != nil {
+				return err
+			}
+			if s.HasCeph {
+				if err = ctx.Err(); err != nil {
+					return err
+				}
+				if err = j.native(&storage.CephCleanNodeDisksModule{FSID: s.CephFSID, Devices: s.CephDevices}, nodes); err != nil {
+					return err
+				}
+			}
 		}
 		if err = j.scaleStore.commit(&scaleState{FromDraft: s.FromDraft}, j.after); err != nil {
 			return err
@@ -319,8 +350,13 @@ func (j *deleteJob) native(m module.Module, nodes map[string]string) error {
 	if target, ok := j.p.PipelineCache.GetMustString("dstNode"); !ok || target != j.state.Node {
 		return ErrTopologyChanged
 	}
-	if cleanup, ok := m.(*os.ClearNodeOSModule); ok {
-		for _, t := range cleanup.GetTasks() {
+	switch m.(type) {
+	case *os.ClearNodeOSModule, *storage.CephCleanNodeDisksModule:
+		tasks := m.(interface{ GetTasks() []task.Interface }).GetTasks()
+		if len(tasks) == 0 && len(j.state.CephDevices) > 0 {
+			return ErrTopologyChanged
+		}
+		for _, t := range tasks {
 			remote, ok := t.(*task.RemoteTask)
 			if !ok {
 				return ErrTopologyChanged

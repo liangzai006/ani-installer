@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/plugins/storage"
 	"gopkg.in/yaml.v3"
 )
 
@@ -20,15 +21,27 @@ type deleteRequest struct {
 type deleteState struct {
 	RunState
 	deleteRequest
-	ID        string `json:"id"`
-	NodeUID   string `json:"nodeUID"`
-	FromDraft bool   `json:"fromDraft"`
+	storage.CephRemovalInfo
+	ID         string `json:"id"`
+	NodeUID    string `json:"nodeUID"`
+	FromDraft  bool   `json:"fromDraft"`
+	LegacyLogs bool   `json:"legacyLogs,omitempty"`
+}
+
+func (s *deleteState) logStep(id string) string {
+	if s.LegacyLogs {
+		if n, err := strconv.Atoi(strings.TrimPrefix(id, "R")); err == nil && n >= 6 && n <= 10 {
+			return fmt.Sprintf("R%02d", n-2)
+		}
+	}
+	return id
 }
 
 func (s *deleteState) reset() {
+	s.LegacyLogs = false
 	s.RunState = RunState{SchemaVersion: StateSchemaVersion, Status: Running, Config: s.Config}
 	first := 1
-	for i, last := range []int{3, 4, 7, 8} {
+	for i, last := range []int{4, 6, 9, 10} {
 		stage := StageState{Number: i + 1, Status: Pending}
 		for ; first <= last; first++ {
 			stage.Steps = append(stage.Steps, StepState{ID: fmt.Sprintf("R%02d", first), Status: Pending, NodeObservation: "unavailable"})
@@ -61,6 +74,20 @@ func (d deleteStore) load(id string) (*deleteState, error) {
 	var s deleteState
 	if json.Unmarshal(raw, &s) != nil || s.ID != id || s.ClusterUID == "" || s.Node == "" || len(s.Stages) != 4 || s.SchemaVersion != StateSchemaVersion {
 		return nil, fmt.Errorf("invalid delete state")
+	}
+	// In the previous eight-step layout R04 was drain, not a storage
+	// preflight. Such runs could only start on non-storage workers.
+	if len(s.Stages[0].Steps) == 3 && len(s.Stages[1].Steps) == 1 && len(s.Stages[2].Steps) == 3 && len(s.Stages[3].Steps) == 1 {
+		s.LegacyLogs = true
+		n := 6
+		for i := 1; i < len(s.Stages); i++ {
+			for j := range s.Stages[i].Steps {
+				s.Stages[i].Steps[j].ID = fmt.Sprintf("R%02d", n)
+				n++
+			}
+		}
+		s.Stages[0].Steps = append(s.Stages[0].Steps, StepState{ID: "R04", Status: Succeeded, Skipped: true})
+		s.Stages[1].Steps = append([]StepState{{ID: "R05", Status: Succeeded, Skipped: true}}, s.Stages[1].Steps...)
 	}
 	return &s, nil
 }
@@ -149,6 +176,15 @@ func withoutNode(cfg *Config, target string) (*Config, error) {
 		return nil, ErrTopologyChanged
 	}
 	hosts.Content = kept
+	ceph := mappingField(mappingField(spec, "storage"), "ceph")
+	if nodes := mappingField(ceph, "nodes"); nodes != nil {
+		for i, n := range nodes.Content {
+			if nodeName(n) == target {
+				nodes.Content = append(nodes.Content[:i], nodes.Content[i+1:]...)
+				break
+			}
+		}
+	}
 	for i := 1; i < len(roles.Content); i += 2 {
 		group := roles.Content[i]
 		var members []*yaml.Node

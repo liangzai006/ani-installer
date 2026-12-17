@@ -165,7 +165,11 @@ Object.assign(api, {
 
 Object.assign(errors, {
   delete_role_forbidden: "仅可删除纯 Worker，不能删除控制面、etcd 或镜像仓库节点",
-  delete_ceph_in_use: "该节点已纳管 Ceph 磁盘或启用了自动存储纳管，禁止删除",
+  delete_ceph_in_use: "集群启用了 Ceph 自动存储纳管，禁止删除",
+  delete_ceph_mon: "该节点运行着 Ceph MON，禁止删除",
+  delete_ceph_min_nodes: "移除后的存储节点数不能满足 Ceph 存储池的最大副本数",
+  delete_ceph_capacity: "移除后的 Ceph 容量不足或预计利用率达到 80%，禁止删除",
+  delete_ceph_unhealthy: "Ceph 安全检查未通过，请检查集群就绪状态、FSID、工具箱和 PG 健康状态",
   delete_last_worker: "删除后至少要保留一台就绪且可调度的 Worker",
   delete_baseline: "请先在「扩容节点」中导入原集群的 cluster.yaml",
   delete_identity: "集群不可达或集群身份已变更，请刷新集群状态",

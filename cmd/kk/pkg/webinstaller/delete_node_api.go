@@ -4,7 +4,11 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 
+	api "github.com/kubesphere/kubekey/v3/cmd/kk/apis/kubekey/v1alpha2"
+	"github.com/kubesphere/kubekey/v3/cmd/kk/pkg/plugins/storage"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
@@ -104,6 +108,52 @@ func workloadPods(ctx context.Context, c *scaleCluster, node string) (int, error
 	return count, nil
 }
 
+// Resolve the first Master in KubeKey role order, without initializing a
+// runtime or touching its global logger during the read-only preview.
+func previewCephRemoval(ctx context.Context, cfg *Config, s *deleteState, c *scaleCluster) string {
+	if !c.Ceph.Enabled {
+		s.CephRemovalInfo = storage.CephRemovalInfo{}
+		return ""
+	}
+	spec := &cfg.Cluster.Spec
+	members := spec.RoleGroups["master"]
+	if len(members) == 0 {
+		members = spec.RoleGroups["control-plane"]
+	}
+	if len(members) == 0 {
+		return "delete_inventory"
+	}
+	first := members[0]
+	if match := roleRange.FindStringSubmatch(first); match != nil {
+		n, _ := strconv.Atoi(match[1])
+		first = strings.TrimSuffix(first, match[0]) + strconv.Itoa(n)
+	}
+	for _, h := range api.SetDefaultHostsCfg(spec) {
+		if h.Name != first {
+			continue
+		}
+		r, closeProbe, err := connectProbe(ctx, h)
+		if err != nil {
+			return "delete_ceph_unhealthy"
+		}
+		defer closeProbe()
+		info, err := storage.CheckCephRemoval(ctx, r, s.Node, cephPaths(spec.Storage.Ceph.Nodes, s.Node))
+		if err != nil {
+			code := storage.CephRemovalErrorCode(err)
+			if code == "delete_ceph_automatic" {
+				return "delete_ceph_in_use"
+			}
+			return code
+		}
+		if info.CephFSID != c.Ceph.FSID {
+			return "delete_ceph_unhealthy"
+		}
+		s.CephRemovalInfo = info
+		return ""
+	}
+	return "delete_inventory"
+}
+
 func (a *deleteNodeController) submit(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var req deleteRequest
@@ -183,11 +233,17 @@ func (a *deleteNodeController) submit(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 409, code)
 		return
 	}
-	// A crash can occur between replacing the baseline and persisting R08.
+	// A crash can occur between replacing the baseline and persisting R10.
 	committed := base.SHA256 != cfg.SHA256
-	if committed && (!locked || node != nil || base.SHA256 != after.SHA256 || !s.completedSteps()["R07"]) {
+	if committed && (!locked || node != nil || base.SHA256 != after.SHA256 || !s.completedSteps()["R09"]) {
 		writeError(w, 409, "delete_resume")
 		return
+	}
+	if !locked {
+		if code := previewCephRemoval(r.Context(), cfg, s, c); code != "" {
+			writeError(w, 409, code)
+			return
+		}
 	}
 	if r.URL.Path == "/api/v1/delete-node/validate" {
 		pods, e := workloadPods(r.Context(), c, s.Node)
@@ -196,6 +252,8 @@ func (a *deleteNodeController) submit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, 200, map[string]any{"node": s.Node, "address": node.Address, "ip": node.IP, "roles": node.Roles, "gpu": node.GPU,
+			"hasCeph": s.HasCeph, "cephDevices": s.CephDevices, "cephMigrateBytes": s.CephMigrateBytes,
+			"remainingCephNodes": s.RemainingCephNodes, "cephMinNodes": s.CephMinNodes,
 			"workloadPods": pods, "remainingWorkers": remaining, "skipNodeCleanup": s.SkipNodeCleanup})
 		return
 	}
@@ -221,7 +279,7 @@ func (a *deleteNodeController) submit(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithCancel(srv.ctx)
 	a.active, a.cancel, a.events = s.ID, cancel, newEventBuffer(1024)
-	j := deleteJob{deleteStore: a.deleteStore, state: s, cfg: cfg, after: after, events: a.events, removed: node == nil || s.completedSteps()["R04"], committed: committed}
+	j := deleteJob{deleteStore: a.deleteStore, state: s, cfg: cfg, after: after, events: a.events, removed: node == nil || s.completedSteps()["R06"], committed: committed}
 	srv.tasks.Add(1)
 	started = true
 	go func() {
@@ -263,6 +321,17 @@ func (a *deleteNodeController) logs(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, 404, "run_not_found")
 		return
+	}
+	// Preserve the filenames and offsets of a pre-Ceph run across resume.
+	if s.LegacyLogs {
+		id := r.PathValue("step")
+		stage := s.stepStage(id)
+		if _, step, err := s.findStep(stage, id); err == nil && s.logStep(id) != id {
+			step.ID = s.logStep(id)
+			r.SetPathValue("step", step.ID)
+			s.Stages = make([]StageState, stage)
+			s.Stages[stage-1] = StageState{Number: stage, Steps: []StepState{*step}}
+		}
 	}
 	serveOperationLogs(w, r, &s.RunState, a.path(s.ID, "logs"))
 }

@@ -34,7 +34,8 @@ export function ClusterNodesTable({ cluster: c, added = [], className = "", onDe
     if (node.roles.includes("etcd")) return "不能删除 etcd 节点";
     if (node.roles.includes("registry")) return "不能删除镜像仓库节点";
     if (node.roles.length !== 1 || node.roles[0] !== "worker") return "仅可删除纯 Worker";
-    if (node.cephDevices.length || c.cephAutomatic) return errorMessage({ code: "delete_ceph_in_use" });
+    if (c.cephAutomatic) return errorMessage({ code: "delete_ceph_in_use" });
+    if (node.hasCephMon) return errorMessage({ code: "delete_ceph_mon" });
     if (!c.nodes.some((n) => n.name !== node.name && n.ready && !n.unschedulable && n.roles.includes("worker"))) {
       return errorMessage({ code: "delete_last_worker" });
     }

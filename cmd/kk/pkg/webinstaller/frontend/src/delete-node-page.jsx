@@ -6,16 +6,22 @@ import {
 import { api, errorMessage } from "./api.js";
 import { gpuOptions } from "./nodes.jsx";
 
-const stages = ["前置校验", "驱逐与移出集群", "网络与 ANI 对齐", "节点清理与基线同步"];
+const stages = ["前置校验", "存储摘除与移出集群", "网络与 ANI 对齐", "节点清理与基线同步"];
 const descriptions = {
   R01: "节点安全与连通性预检", R02: "核对集群节点信息", R03: "KCN 缩容拓扑预检",
-  R04: "驱逐 Pod 并移出节点", R05: "KCN 网络对齐", R06: "GPU 插件与调度对齐",
-  R07: "可观测性与采集对齐", R08: "节点系统清理与基线更新",
+  R04: "Ceph 存储缩容预检", R05: "Ceph OSD 数据迁移与摘除", R06: "驱逐 Pod 并移出节点",
+  R07: "KCN 网络对齐", R08: "GPU 插件与调度对齐", R09: "可观测性与采集对齐",
+  R10: "节点系统与磁盘清理、基线更新",
 };
 const stateText = { Pending: "待执行", Running: "执行中", Succeeded: "已完成", Failed: "失败" };
 const color = { Pending: "default", Running: "processing", Succeeded: "success", Failed: "error" };
 const stepStatus = { Running: "process", Succeeded: "finish", Failed: "error", Pending: "wait" };
 const stateTag = (s) => s.skipped ? <Tag>已跳过</Tag> : <Tag color={color[s.status]}>{stateText[s.status]}</Tag>;
+
+function formatMigration(bytes) {
+  const mb = (bytes || 0) / (1024 * 1024);
+  return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb.toFixed(2)} MB`;
+}
 
 export function DeleteNodeConfirm({ clusterUID, preview, onCancel, onStart }) {
   const { message } = App.useApp();
@@ -23,6 +29,8 @@ export function DeleteNodeConfirm({ clusterUID, preview, onCancel, onStart }) {
   const [skipNodeCleanup, setSkip] = useState(false);
   const [busy, setBusy] = useState(false);
   const { node, address, ip, gpu, workloadPods, remainingWorkers } = preview;
+
+  const hasStorage = preview.hasCeph || preview.cephDevices?.length > 0;
 
   async function confirm() {
     if (name !== node || busy) return;
@@ -37,9 +45,9 @@ export function DeleteNodeConfirm({ clusterUID, preview, onCancel, onStart }) {
   }
 
   return (
-    <Modal open title="确认删除节点" width={600} maskClosable={false} closable={!busy}
+    <Modal open title="确认删除节点" width={680} centered maskClosable={false} closable={!busy}
       onCancel={busy ? undefined : onCancel} onOk={confirm} confirmLoading={busy}
-      cancelButtonProps={{ disabled: busy }} okText="确认删除节点"
+      cancelText="取消" cancelButtonProps={{ disabled: busy }} okText="确认删除节点"
       okButtonProps={{ danger: true, disabled: name !== node || busy }}>
       <Space direction="vertical" className="full-width" size="middle">
         <Descriptions size="small" bordered column={2} items={[
@@ -49,7 +57,18 @@ export function DeleteNodeConfirm({ clusterUID, preview, onCancel, onStart }) {
           { key: "ip", label: "内网 IP", children: ip },
           { key: "pods", label: "运行业务 Pod", children: workloadPods },
           { key: "workers", label: "剩余可调度 Worker", children: remainingWorkers },
+          ...(hasStorage ? [
+            { key: "devices", label: "已纳管 Ceph 磁盘", span: 2, children: preview.cephDevices?.join("、") || "无声明磁盘" },
+            { key: "migration", label: "待迁移 Ceph 数据", children: formatMigration(preview.cephMigrateBytes) },
+            { key: "remaining", label: "剩余 Ceph 节点", children: `${preview.remainingCephNodes}（最少需要 ${preview.cephMinNodes}）` },
+          ] : []),
         ]} />
+        {hasStorage && <Alert type="warning" showIcon message="将先自动迁移并摘除 Ceph OSD，再驱逐 Pod 并移出节点"
+          description={<>迁移耗时取决于数据量。{skipNodeCleanup
+            ? "已选择跳过节点侧清理，磁盘和 /var/lib/rook 将保留。"
+            : preview.cephDevices?.length > 0
+              ? "移出后将自动擦除上述磁盘的 BlueStore 盘头并删除 /var/lib/rook，操作不可撤销。"
+              : "未声明磁盘路径，不会擦除磁盘。"}</>} />}
         <Alert type="error" showIcon message="删除操作不可撤销，请先备份数据"
           description="将驱逐业务 Pod 并移出节点。未受控制器管理的 Pod 和 emptyDir 数据可能丢失，业务可能中断。" />
         <Checkbox checked={skipNodeCleanup} disabled={busy} onChange={(e) => setSkip(e.target.checked)}>
@@ -139,7 +158,7 @@ function DeleteProgress({ run, stream }) {
         }}
         columns={[
           { title: "步骤", render: (_, s) => s.id + "　" +
-            (s.id === "R08" && run.skipNodeCleanup ? "跳过节点清理，仅更新基线" : descriptions[s.id]) },
+            (s.id === "R10" && run.skipNodeCleanup ? "跳过节点清理，仅更新基线" : descriptions[s.id]) },
           { title: "状态", width: 108, render: (_, s) => stateTag(s) },
           { title: "节点", render: (_, s) => s.nodes?.length ? <Space size={[4, 4]} wrap>
             {s.nodes.map((n) => <Tag color={color[n.status]} key={n.name}>{n.name} · {n.skipped ? "跳过" : stateText[n.status]}</Tag>)}
@@ -209,7 +228,7 @@ export function DeleteNodePage({ id, onBack }) {
       <Flex align="center" justify="space-between" wrap gap={12} style={{ marginBottom: 22, flexShrink: 0 }}>
         <Typography.Title level={2} style={{ margin: 0 }}>删除节点{run && " · " + run.node}</Typography.Title>
         <Space wrap>
-          {run?.status === "Running" && <Popconfirm title="在当前模块结束后停止删除？" onConfirm={stop}>
+          {run?.status === "Running" && <Popconfirm title="停止删除？迁移等待可中断，其他操作将在当前模块结束后停止。" onConfirm={stop}>
             <Button danger disabled={stopping}>{stopping ? "正在停止…" : "停止删除"}</Button>
           </Popconfirm>}
           {run?.status === "Failed" && run.locked &&

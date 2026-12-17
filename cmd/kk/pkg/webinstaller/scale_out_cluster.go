@@ -29,6 +29,7 @@ type scaleClusterNode struct {
 	uid           string
 	GPU           string   `json:"gpu"`
 	CephDevices   []string `json:"cephDevices"`
+	HasCephMon    bool     `json:"hasCephMon,omitempty"`
 }
 type scaleSSH struct {
 	User string `json:"user"`
@@ -151,6 +152,18 @@ func (d scaleStore) observe(ctx context.Context, base *Config) (*scaleCluster, e
 		return nil, err
 	}
 	c.CephAutomatic = c.Ceph.automatic
+	monHosts := map[string]bool{}
+	if c.Ceph.Enabled {
+		pods, err := client.CoreV1().Pods("rook-ceph").List(ctx, metav1.ListOptions{LabelSelector: "app=rook-ceph-mon"})
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range pods.Items {
+			if p.DeletionTimestamp == nil && p.Status.Phase != corev1.PodSucceeded && p.Status.Phase != corev1.PodFailed {
+				monHosts[p.Spec.NodeName] = true
+			}
+		}
+	}
 	hosts := map[string]api.HostCfg{}
 	if base != nil {
 		for i, h := range api.SetDefaultHostsCfg(&base.Cluster.Spec) {
@@ -171,6 +184,7 @@ func (d scaleStore) observe(ctx context.Context, base *Config) (*scaleCluster, e
 	}
 	for _, n := range nodes.Items {
 		node := scaleClusterNode{uid: string(n.UID), Unschedulable: nodeUnschedulable(n), Name: n.Name, Address: hosts[n.Name].Address, GPU: scaleGPU(n.Labels), CephDevices: []string{}}
+		node.HasCephMon = monHosts[n.Name]
 		if node.GPU == "" {
 			node.GPU = hosts[n.Name].GPU
 		}
