@@ -19,6 +19,7 @@ config:
     plugins.security.ssl.transport.pemcert_filepath: ani-tls/tls.crt
     plugins.security.ssl.transport.pemkey_filepath: ani-tls/tls.key
     plugins.security.ssl.transport.pemtrustedcas_filepath: ani-tls/ca.crt
+    transport.ssl.enforce_hostname_verification: false
     plugins.security.ssl.http.enabled: true
     plugins.security.ssl.http.pemcert_filepath: ani-tls/tls.crt
     plugins.security.ssl.http.pemkey_filepath: ani-tls/tls.key
